@@ -17,6 +17,9 @@ export const BADGE_PURPLE = PURPLE;
 export const BADGE_TEAL = TEAL;
 export const BADGE_YELLOW = YELLOW;
 
+/** Memoized so the TTFs are read once per process, not once per rendered image. */
+let cardFontsPromise: ReturnType<typeof readCardFonts> | undefined;
+
 /**
  * The site's real display/body fonts (Fredoka, Nunito), loaded from local
  * TTFs for `ImageResponse`'s `fonts` option. `next/font/google` only wires
@@ -30,9 +33,6 @@ export function loadCardFonts() {
   });
   return cardFontsPromise;
 }
-
-/** Memoized so the TTFs are read once per process, not once per rendered image. */
-let cardFontsPromise: ReturnType<typeof readCardFonts> | undefined;
 
 async function readCardFonts() {
   const dir = path.join(process.cwd(), "src/lib/cards/fonts");

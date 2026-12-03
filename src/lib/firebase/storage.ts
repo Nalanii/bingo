@@ -63,6 +63,9 @@ export async function getCompletionPhotoDataUri(path: string, size: number): Pro
   const jpeg = await sharp(buffer)
     .rotate()
     .resize(size, size, { fit: "inside", withoutEnlargement: true })
+    // JPEG has no alpha; blend transparency into the export's dark background
+    // (BACKGROUND token) rather than letting it turn pure black.
+    .flatten({ background: "#171325" })
     .jpeg({ quality: 82 })
     .toBuffer();
   return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
