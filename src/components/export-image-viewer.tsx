@@ -34,9 +34,12 @@ function triggerDownload(blob: Blob, fileName: string) {
  * Each page has a Download button, and when there are several pages a "Save
  * all" button shares them in one go (Web Share with files) or falls back to
  * downloading each in turn. Once an image loads, its bytes are fetched into a
- * blob cache (a hit on the browser's HTTP cache, since versioned image URLs are
- * immutable) so Save all can call `navigator.share` synchronously inside the
- * click — iOS Safari drops the user gesture across an `await`.
+ * blob cache (usually a hit on the browser's HTTP cache, since versioned image
+ * URLs are cached for a day) so Save all can call `navigator.share`
+ * synchronously inside the click — iOS Safari drops the user gesture across an
+ * `await`. Save all shares only on touch devices; on desktop it downloads each
+ * file. An image that fails to load shows an inline error with a Retry button,
+ * and flips Save all to "Retry".
  */
 export function ExportImageViewer({
   src,
@@ -108,14 +111,31 @@ export function ExportImageViewer({
   const allCached = urls.every((u) => cachedUrls.has(u));
   const anyFailed = urls.some((u) => failedUrls.has(u));
 
-  function retryFailed() {
-    const failed = urls.filter((u) => failedUrls.has(u));
+  // Per-URL retry counters: bumping one appends `&r=<n>` to that image's src so
+  // the browser reloads it (a plain re-render would keep the broken request).
+  const [retries, setRetries] = useState<Readonly<Record<string, number>>>({});
+
+  const markImageFailed = useCallback(
+    (url: string) => setFailedUrls((prev) => (prev.has(url) ? prev : new Set(prev).add(url))),
+    [],
+  );
+
+  function retryUrls(toRetry: string[]) {
     setFailedUrls((prev) => {
       const next = new Set(prev);
-      failed.forEach((u) => next.delete(u));
+      toRetry.forEach((u) => next.delete(u));
       return next;
     });
-    failed.forEach(prefetch);
+    setRetries((prev) => {
+      const next = { ...prev };
+      toRetry.forEach((u) => (next[u] = (next[u] ?? 0) + 1));
+      return next;
+    });
+    toRetry.forEach(prefetch);
+  }
+
+  function retryFailed() {
+    retryUrls(urls.filter((u) => failedUrls.has(u)));
   }
 
   const downloadOne = useCallback(
@@ -141,8 +161,12 @@ export function ExportImageViewer({
       if (!blob) return; // not ready yet; the button is disabled in that case
       files.push(new File([blob], exportFileName(cardName, i), { type: "image/png" }));
     }
-    if (navigator.canShare?.({ files })) {
-      navigator.share({ files, title: cardName }).catch((err: unknown) => {
+    // Share only on touch devices: desktop Windows/macOS also report canShare
+    // for files, but a share sheet there is worse than plain downloads. No
+    // `title`: extra fields can hide "Save Images" in the iOS share sheet.
+    const isTouch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    if (isTouch && navigator.canShare?.({ files })) {
+      navigator.share({ files }).catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return; // user cancelled
         void downloadAll(files);
       });
@@ -176,9 +200,13 @@ export function ExportImageViewer({
         <ExportImageCard
           key={i}
           src={url}
+          retry={retries[url] ?? 0}
+          failed={failedUrls.has(url)}
           alt={`${alt} — ${labels[i]}`}
           label={labels[i]}
           onLoaded={prefetch}
+          onError={markImageFailed}
+          onRetry={(u) => retryUrls([u])}
           onDownload={() => downloadOne(url, i)}
         />
       ))}
@@ -187,18 +215,29 @@ export function ExportImageViewer({
 }
 
 function ExportImageCard({
-  src,
+  src: baseSrc,
+  retry,
+  failed,
   alt,
   label,
   onLoaded,
+  onError,
+  onRetry,
   onDownload,
 }: {
+  /** The page's URL; also the key the viewer tracks load/failed state under. */
   src: string;
+  /** How many times this image's load has been retried (adds `&r=<n>`). */
+  retry: number;
+  failed: boolean;
   alt: string;
   label: string;
   onLoaded: (src: string) => void;
+  onError: (src: string) => void;
+  onRetry: (src: string) => void;
   onDownload: () => Promise<void>;
 }) {
+  const src = retry > 0 ? `${baseSrc}&r=${retry}` : baseSrc;
   // Tracks which src has actually finished loading, rather than a plain
   // loaded boolean — `loaded` is then derived by comparing it to the
   // current `src` below. That makes a src swap (which reuses the same <img>
@@ -220,8 +259,10 @@ function ExportImageCard({
 
   const markLoaded = useCallback(() => {
     setLoadedSrc(src);
-    onLoaded(src);
-  }, [src, onLoaded]);
+    onLoaded(baseSrc);
+  }, [src, baseSrc, onLoaded]);
+
+  const markError = useCallback(() => onError(baseSrc), [baseSrc, onError]);
 
   // Callback ref instead of onLoad alone: onLoad only fires for the `load`
   // event, which can happen before React attaches the listener (e.g. an
@@ -231,11 +272,16 @@ function ExportImageCard({
   // the ref attaches catches that case; onLoad still covers the normal
   // (slower, uncached) path, including every subsequent src swap — by then
   // the listener is already attached, so there's no race to guard against.
+  // `complete` is also true for a broken image, so success additionally needs
+  // a non-zero naturalWidth; a broken one is reported as failed (its `error`
+  // event may likewise have fired before the listener attached).
   const imgRef = useCallback(
     (img: HTMLImageElement | null) => {
-      if (img?.complete) markLoaded();
+      if (!img?.complete) return;
+      if (img.naturalWidth > 0) markLoaded();
+      else markError();
     },
-    [markLoaded],
+    [markLoaded, markError],
   );
 
   return (
@@ -243,7 +289,7 @@ function ExportImageCard({
       <div className="relative w-full">
         {!loaded && (
           <div className="border-border bg-card flex aspect-square w-full items-center justify-center rounded-[var(--radius-lg)] border-2">
-            <Spinner className="text-muted-foreground h-8 w-8" />
+            {!failed && <Spinner className="text-muted-foreground h-8 w-8" />}
           </div>
         )}
         {/* eslint-disable-next-line @next/next/no-img-element -- this is a
@@ -254,6 +300,7 @@ function ExportImageCard({
           src={src}
           alt={alt}
           onLoad={markLoaded}
+          onError={markError}
           className={cn(
             // The image's own background is near-black, same as this page's —
             // without a visible border it has no edge to see against the page.
@@ -266,6 +313,14 @@ function ExportImageCard({
         <Download className="h-4 w-4" aria-hidden="true" />
         Download
       </Button>
+      {failed && !loaded && (
+        <div role="alert" className="text-destructive flex items-center justify-between gap-2 text-sm">
+          <span>Couldn&apos;t load — retry</span>
+          <Button variant="outline" size="sm" aria-label={`Retry ${label}`} onClick={() => onRetry(baseSrc)}>
+            Retry
+          </Button>
+        </div>
+      )}
       {downloadFailed && (
         <p role="alert" className="text-destructive text-sm">
           Couldn&apos;t download — try again
