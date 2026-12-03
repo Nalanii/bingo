@@ -21,7 +21,7 @@ export const EXPORT_FOOTNOTE_PAGE_SIZE = 9;
  * styling changes so cached images from the old rendering are not reused; it is
  * part of the hash in `computeExportVersion`.
  */
-export const EXPORT_RENDER_VERSION = 1;
+export const EXPORT_RENDER_VERSION = 3;
 
 export type ExportPage =
   | { kind: "board" }

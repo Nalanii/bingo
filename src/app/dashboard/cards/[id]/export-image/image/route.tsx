@@ -326,6 +326,10 @@ const FOOTNOTE_HEADER_HEIGHT = 44;
 const FOOTNOTE_BADGE_DIAMETER = 44;
 const FOOTNOTE_LABEL_FONT_SIZE = 34;
 const FOOTNOTE_GAP_HEADER_GRID = 16;
+const FOOTNOTE_CARD_NAME_FONT_SIZE = 22;
+// One line at FOOTNOTE_CARD_NAME_FONT_SIZE (line-height ~1.2), rounded up.
+const FOOTNOTE_CARD_NAME_HEIGHT = 30;
+const FOOTNOTE_GAP_CARD_NAME_HEADER = 8;
 const FOOTNOTE_GRID_GAP = 16;
 const CAPTION_FONT_BY_COLUMNS = { 1: 28, 2: 22, 3: 17 } as const;
 const CAPTION_NOTE_LINES = 2;
@@ -356,6 +360,8 @@ function captionHeightFor(fontSize: number): number {
 const FOOTNOTE_GRID_AREA_HEIGHT =
   EXPORT_CANVAS -
   PADDING * 2 -
+  FOOTNOTE_CARD_NAME_HEIGHT -
+  FOOTNOTE_GAP_CARD_NAME_HEADER -
   FOOTNOTE_HEADER_HEIGHT -
   FOOTNOTE_GAP_HEADER_GRID -
   GAP_BOARD_FOOTER -
@@ -515,12 +521,17 @@ function ExportFootnoteTile({
   );
 }
 
-/** A footnote page: numbered header, then a centered grid of up to 9 entry tiles. */
+/**
+ * A footnote page: the card name on one muted line, then the numbered header,
+ * then a centered grid of up to 9 entry tiles.
+ */
 function ExportFootnotePage({
+  cardName,
   page,
   photoUrls,
   generatedOn,
 }: {
+  cardName: string;
   page: FootnotePage;
   photoUrls: (string | undefined)[];
   generatedOn: string;
@@ -540,6 +551,36 @@ function ExportFootnotePage({
         padding: PADDING,
       }}
     >
+      <div
+        style={{
+          display: "flex",
+          flexShrink: 0,
+          justifyContent: "center",
+          height: FOOTNOTE_CARD_NAME_HEIGHT,
+          marginBottom: FOOTNOTE_GAP_CARD_NAME_HEADER,
+          width: EXPORT_CANVAS - PADDING * 2,
+        }}
+      >
+        <div
+          style={{
+            display: "-webkit-box",
+            WebkitBoxOrient: "vertical",
+            WebkitLineClamp: 1,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            fontFamily: "Fredoka",
+            fontSize: FOOTNOTE_CARD_NAME_FONT_SIZE,
+            fontWeight: 600,
+            color: MUTED_FOREGROUND,
+            textAlign: "center",
+            maxHeight: FOOTNOTE_CARD_NAME_FONT_SIZE * 1.2,
+            maxWidth: EXPORT_CANVAS - PADDING * 2,
+          }}
+        >
+          {cardName}
+        </div>
+      </div>
+
       <div style={{ display: "flex", alignItems: "center", gap: FOOTNOTE_HEADER_GAP, height: FOOTNOTE_HEADER_HEIGHT }}>
         <FootnoteBadge number={page.number} diameter={FOOTNOTE_BADGE_DIAMETER} />
         <div
@@ -669,7 +710,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     ]);
     // A degraded render (a photo failed to load) must not be cached against `v`.
     return new ImageResponse(
-      <ExportFootnotePage page={page} photoUrls={photoUrls} generatedOn={generatedOn} />,
+      <ExportFootnotePage cardName={card.name} page={page} photoUrls={photoUrls} generatedOn={generatedOn} />,
       { ...optionsFor(photoFailed), fonts },
     );
   }
