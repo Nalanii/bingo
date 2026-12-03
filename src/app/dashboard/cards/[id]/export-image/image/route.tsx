@@ -5,26 +5,21 @@ import { getCompletions, type Completion } from "@/lib/firestore/completions";
 import type { Square } from "@/lib/firestore/cards";
 import { BingoGlyph, loadCardFonts } from "@/lib/cards/bingo-mark";
 import { getCompletionPhotoDataUri } from "@/lib/firebase/storage";
+import { truncateNote } from "@/lib/cards/export-footnotes";
 import {
-  FOOTNOTE_BLOCK_GAP,
-  FOOTNOTE_BLOCK_HEADER_HEIGHT,
-  FOOTNOTE_GRID_GAP,
-  FOOTNOTE_GRID_INDENT,
-  FOOTNOTE_HEADING_HEIGHT,
-  FOOTNOTE_SECTION_TOP_GAP,
-  FOOTNOTE_TILE_CAPTION_HEIGHT,
-  buildFootnoteBlocks,
-  computeFootnoteSectionHeight,
-  computeFootnoteTileWidth,
+  EXPORT_CANVAS,
+  boardSlots,
+  footnoteGridColumns,
   footnoteNumberBySquareId,
-  getFootnoteBlockCandidates,
-  type FootnoteBlock,
-  type FootnoteHistoryEntry,
-} from "@/lib/cards/export-footnotes";
+  parsePageParam,
+  planExport,
+  type ExportPage,
+} from "@/lib/cards/export-pages";
 
 export const contentType = "image/png";
 
-const CANVAS = 1080;
+type FootnotePage = Extract<ExportPage, { kind: "footnote" }>;
+
 const PADDING = 32;
 
 // Fixed vertical budget for everything above/below the board, so the board's
@@ -75,7 +70,7 @@ const CELL_PADDING = 10;
 
 /**
  * Small numbered circle used both as a square's corner marker and as each
- * row's number in the "Notes" section below the board. Rendered as a div
+ * footnote page's header. Rendered as a div
  * (not SVG `<text>`, which satori doesn't support) — same technique as
  * `BingoBadge` in src/lib/cards/bingo-mark.tsx.
  */
@@ -291,43 +286,119 @@ function ExportSquare({
   );
 }
 
-/**
- * One entry in a block's grid: a square tile showing the full photo (not a
- * cropped-down thumbnail) with a caption strip below it for the date and,
- * when the entry also has a note, a couple of truncated lines of it. An
- * entry with no photo shows its note as the tile's main content instead,
- * so every entry still renders as a same-sized tile in the grid.
- */
-function ExportFootnoteTile({ entry, tileWidth }: { entry: FootnoteHistoryEntry; tileWidth: number }) {
+/** Brand credit + generation date, centered; shared by the board and footnote pages. */
+function ExportFooter({ generatedOn }: { generatedOn: string }) {
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
-        width: tileWidth,
-        // Explicit total height (not left to auto/content sizing) so this
-        // always matches computeFootnoteSectionHeight's assumption exactly —
-        // otherwise satori's flex/measurement quirks (see this file's other
-        // layout comments) can let a caption's text overflow its box and
-        // bleed into the next grid row, where it's painted over and
-        // effectively invisible.
-        height: tileWidth + FOOTNOTE_TILE_CAPTION_HEIGHT,
+        alignItems: "center",
+        justifyContent: "center",
+        width: "100%",
+        marginTop: GAP_BOARD_FOOTER,
+        height: FOOTER_HEIGHT,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <BingoGlyph size={28} />
+        {/* Matches SiteHeader's colored-letter wordmark (src/components/site-header.tsx) exactly. */}
+        <div style={{ display: "flex", marginLeft: 8, fontFamily: "Fredoka", fontSize: 18, fontWeight: 700 }}>
+          <div style={{ display: "flex", color: PRIMARY }}>B</div>
+          <div style={{ display: "flex", color: SECONDARY }}>i</div>
+          <div style={{ display: "flex", color: SUCCESS }}>n</div>
+          <div style={{ display: "flex", color: PRIMARY }}>g</div>
+          <div style={{ display: "flex", color: ACCENT }}>o</div>
+          <div style={{ display: "flex", color: FOREGROUND }}>al</div>
+        </div>
+      </div>
+      <div style={{ display: "flex", marginTop: 5, fontSize: 12, color: MUTED_FOREGROUND }}>Generated on {generatedOn}</div>
+    </div>
+  );
+}
+
+// Footnote-page layout, all plain numbers (satori can't measure wrapped text
+// reliably — see ExportSquare). The caption font steps down with the column
+// count so a 1-column tile doesn't use tiny text; the caption's height is
+// derived from that font alone, so tile size can be solved without circularity.
+const FOOTNOTE_HEADER_HEIGHT = 44;
+const FOOTNOTE_BADGE_DIAMETER = 44;
+const FOOTNOTE_LABEL_FONT_SIZE = 34;
+const FOOTNOTE_GAP_HEADER_GRID = 16;
+const FOOTNOTE_GRID_GAP = 16;
+const CAPTION_FONT_BY_COLUMNS = { 1: 28, 2: 22, 3: 17 } as const;
+const CAPTION_NOTE_LINES = 2;
+
+function captionHeightFor(fontSize: number): number {
+  // date line + note lines + vertical padding
+  return Math.ceil(fontSize * 1.3 + 4 + CAPTION_NOTE_LINES * fontSize * 1.25 + 16);
+}
+
+/** Largest square tile size (px) such that `count` tiles with captions fit the page's grid area. */
+function footnoteTileSize(count: number): number {
+  const columns = footnoteGridColumns(count);
+  const rows = Math.ceil(count / columns);
+  const captionHeight = captionHeightFor(CAPTION_FONT_BY_COLUMNS[columns]);
+  const gridAreaHeight =
+    EXPORT_CANVAS -
+    PADDING * 2 -
+    FOOTNOTE_HEADER_HEIGHT -
+    FOOTNOTE_GAP_HEADER_GRID -
+    GAP_BOARD_FOOTER -
+    FOOTER_HEIGHT;
+  const gridAreaWidth = EXPORT_CANVAS - PADDING * 2;
+  const byWidth = (gridAreaWidth - FOOTNOTE_GRID_GAP * (columns - 1)) / columns;
+  const byHeight = (gridAreaHeight - FOOTNOTE_GRID_GAP * (rows - 1)) / rows - captionHeight;
+  return Math.floor(Math.min(byWidth, byHeight));
+}
+
+/**
+ * One entry in a footnote page's grid: a square tile showing the full photo
+ * (letterboxed, not cropped) with a caption strip below for the date and,
+ * when the tile also shows a photo, a couple of truncated lines of the note.
+ * Without a photo the note becomes the tile's main content; with neither, a
+ * muted placeholder, so every entry is still a same-sized tile.
+ */
+function ExportFootnoteTile({
+  completion,
+  photoUrl,
+  tileSize,
+  captionFontSize,
+}: {
+  completion: Completion;
+  photoUrl: string | undefined;
+  tileSize: number;
+  captionFontSize: number;
+}) {
+  const captionHeight = captionHeightFor(captionFontSize);
+  const note = completion.note ? truncateNote(completion.note) : undefined;
+  const bodyFontSize = captionFontSize * 1.1;
+  const bodyLineHeight = bodyFontSize * 1.3;
+  const bodyLines = Math.max(1, Math.floor((tileSize - 32) / bodyLineHeight));
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        width: tileSize,
+        // Explicit total height (not content-sized) so the grid math in
+        // footnoteTileSize holds exactly, regardless of satori's text measuring.
+        height: tileSize + captionHeight,
         borderRadius: 14,
         overflow: "hidden",
         background: "rgba(255, 255, 255, 0.05)",
         border: "1px solid rgba(255, 255, 255, 0.08)",
       }}
     >
-      {entry.photoUrl ? (
-        // object-fit: contain (not cover) so the full photo is visible,
-        // letterboxed within the square rather than cropped — the data URI
-        // itself is already scaled to fit inside this box without cropping
-        // (see getCompletionPhotoDataUri), this just centers it.
+      {photoUrl ? (
+        // object-fit: contain so the full photo is visible, letterboxed
+        // within the square rather than cropped.
         <div
           style={{
             display: "flex",
-            width: tileWidth,
-            height: tileWidth,
+            width: tileSize,
+            height: tileSize,
             flexShrink: 0,
             alignItems: "center",
             justifyContent: "center",
@@ -336,11 +407,11 @@ function ExportFootnoteTile({ entry, tileWidth }: { entry: FootnoteHistoryEntry;
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- satori (next/og's ImageResponse) requires a plain <img>, not next/image. */}
           <img
-            src={entry.photoUrl}
+            src={photoUrl}
             alt=""
-            width={tileWidth}
-            height={tileWidth}
-            style={{ width: tileWidth, height: tileWidth, objectFit: "contain" }}
+            width={tileSize}
+            height={tileSize}
+            style={{ width: tileSize, height: tileSize, objectFit: "contain" }}
           />
         </div>
       ) : (
@@ -348,8 +419,8 @@ function ExportFootnoteTile({ entry, tileWidth }: { entry: FootnoteHistoryEntry;
           style={{
             display: "flex",
             flexDirection: "column",
-            width: tileWidth,
-            height: tileWidth,
+            width: tileSize,
+            height: tileSize,
             flexShrink: 0,
             alignItems: "center",
             justifyContent: "center",
@@ -357,22 +428,28 @@ function ExportFootnoteTile({ entry, tileWidth }: { entry: FootnoteHistoryEntry;
             background: "rgba(155, 123, 255, 0.12)",
           }}
         >
-          <div
-            style={{
-              display: "-webkit-box",
-              WebkitBoxOrient: "vertical",
-              WebkitLineClamp: 5,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              fontSize: 16,
-              lineHeight: 1.3,
-              color: FOREGROUND,
-              textAlign: "center",
-              maxHeight: 16 * 1.3 * 5,
-            }}
-          >
-            {entry.note}
-          </div>
+          {note ? (
+            <div
+              style={{
+                display: "-webkit-box",
+                WebkitBoxOrient: "vertical",
+                WebkitLineClamp: bodyLines,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                fontSize: bodyFontSize,
+                lineHeight: 1.3,
+                color: FOREGROUND,
+                textAlign: "center",
+                maxHeight: bodyLines * bodyLineHeight,
+              }}
+            >
+              {note}
+            </div>
+          ) : (
+            <div style={{ display: "flex", fontSize: bodyFontSize, color: MUTED_FOREGROUND, textAlign: "center" }}>
+              Photo unavailable
+            </div>
+          )}
         </div>
       )}
       <div
@@ -381,30 +458,31 @@ function ExportFootnoteTile({ entry, tileWidth }: { entry: FootnoteHistoryEntry;
           flexDirection: "column",
           flexShrink: 0,
           justifyContent: "center",
-          width: tileWidth,
-          height: FOOTNOTE_TILE_CAPTION_HEIGHT,
+          width: tileSize,
+          height: captionHeight,
           padding: "0 12px",
+          overflow: "hidden",
         }}
       >
-        <div style={{ display: "flex", fontSize: 12, fontStyle: "italic", color: MUTED_FOREGROUND }}>
-          {formatDate(entry.date)}
+        <div style={{ display: "flex", fontSize: captionFontSize, fontStyle: "italic", color: MUTED_FOREGROUND }}>
+          {formatDate(completion.completedAt.toISOString())}
         </div>
-        {entry.photoUrl && entry.note && (
+        {photoUrl && note && (
           <div
             style={{
               display: "-webkit-box",
               WebkitBoxOrient: "vertical",
-              WebkitLineClamp: 2,
+              WebkitLineClamp: CAPTION_NOTE_LINES,
               overflow: "hidden",
               textOverflow: "ellipsis",
-              marginTop: 2,
-              fontSize: 13,
+              marginTop: 4,
+              fontSize: captionFontSize,
               lineHeight: 1.25,
               color: MUTED_FOREGROUND,
-              maxHeight: 13 * 1.25 * 2,
+              maxHeight: captionFontSize * 1.25 * CAPTION_NOTE_LINES,
             }}
           >
-            {entry.note}
+            {note}
           </div>
         )}
       </div>
@@ -412,92 +490,118 @@ function ExportFootnoteTile({ entry, tileWidth }: { entry: FootnoteHistoryEntry;
   );
 }
 
-/**
- * The "Notes" section below the board: one block per square that has at
- * least one completion with a note and/or a photo, in the same numbered
- * order as their corner badges. Each block lays out every qualifying
- * completion, oldest first, as a grid of square tiles so photos show at
- * full size rather than as tiny row thumbnails. Renders nothing when
- * `blocks` is empty, so cards with no notes/photos get no extra markup at
- * all.
- */
-function ExportFootnotes({ blocks, width }: { blocks: FootnoteBlock[]; width: number }) {
-  if (blocks.length === 0) return null;
-
-  const tileWidth = computeFootnoteTileWidth(width - FOOTNOTE_GRID_INDENT);
+/** A footnote page: numbered header, then a centered grid of up to 9 entry tiles. */
+function ExportFootnotePage({
+  page,
+  photoUrls,
+  tileSize,
+  generatedOn,
+}: {
+  page: FootnotePage;
+  photoUrls: (string | undefined)[];
+  tileSize: number;
+  generatedOn: string;
+}) {
+  const columns = footnoteGridColumns(page.completions.length);
+  const captionFontSize = CAPTION_FONT_BY_COLUMNS[columns];
+  const gridWidth = tileSize * columns + FOOTNOTE_GRID_GAP * (columns - 1);
+  const gridAreaHeight =
+    EXPORT_CANVAS -
+    PADDING * 2 -
+    FOOTNOTE_HEADER_HEIGHT -
+    FOOTNOTE_GAP_HEADER_GRID -
+    GAP_BOARD_FOOTER -
+    FOOTER_HEIGHT;
 
   return (
-    <div style={{ display: "flex", justifyContent: "center", marginTop: FOOTNOTE_SECTION_TOP_GAP, width: "100%" }}>
-      <div style={{ display: "flex", flexDirection: "column", width }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        width: "100%",
+        height: "100%",
+        background: BACKGROUND,
+        fontFamily: "Nunito",
+        padding: PADDING,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 14, height: FOOTNOTE_HEADER_HEIGHT }}>
+        <FootnoteBadge number={page.number} diameter={FOOTNOTE_BADGE_DIAMETER} />
+        <div
+          style={{
+            display: "-webkit-box",
+            WebkitBoxOrient: "vertical",
+            WebkitLineClamp: 1,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            fontFamily: "Fredoka",
+            fontSize: FOOTNOTE_LABEL_FONT_SIZE,
+            fontWeight: 700,
+            color: FOREGROUND,
+            maxHeight: FOOTNOTE_LABEL_FONT_SIZE * 1.2,
+          }}
+        >
+          {page.label}
+        </div>
+        {page.part > 1 && (
+          <div style={{ display: "flex", flexShrink: 0, fontSize: 24, color: MUTED_FOREGROUND }}>(cont.)</div>
+        )}
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          marginTop: FOOTNOTE_GAP_HEADER_GRID,
+          width: EXPORT_CANVAS - PADDING * 2,
+          height: gridAreaHeight,
+        }}
+      >
         <div
           style={{
             display: "flex",
-            alignItems: "center",
-            height: FOOTNOTE_HEADING_HEIGHT,
-            fontFamily: "Fredoka",
-            fontSize: 24,
-            fontWeight: 700,
-            color: FOREGROUND,
+            flexWrap: "wrap",
+            justifyContent: "center",
+            alignContent: "center",
+            gap: FOOTNOTE_GRID_GAP,
+            width: gridWidth,
           }}
         >
-          Notes
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: FOOTNOTE_BLOCK_GAP }}>
-          {blocks.map((block) => (
-            <div key={block.squareId} style={{ display: "flex", flexDirection: "column" }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  height: FOOTNOTE_BLOCK_HEADER_HEIGHT,
-                }}
-              >
-                <FootnoteBadge number={block.number} diameter={28} />
-                <div
-                  style={{
-                    display: "-webkit-box",
-                    WebkitBoxOrient: "vertical",
-                    WebkitLineClamp: 1,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    fontSize: 20,
-                    fontWeight: 700,
-                    color: FOREGROUND,
-                    maxHeight: 24,
-                  }}
-                >
-                  {block.label}
-                </div>
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: FOOTNOTE_GRID_GAP, paddingLeft: FOOTNOTE_GRID_INDENT }}>
-                {block.entries.map((entry, index) => (
-                  <ExportFootnoteTile key={index} entry={entry} tileWidth={tileWidth} />
-                ))}
-              </div>
-            </div>
+          {page.completions.map((completion, index) => (
+            <ExportFootnoteTile
+              key={completion.id}
+              completion={completion}
+              photoUrl={photoUrls[index]}
+              tileSize={tileSize}
+              captionFontSize={captionFontSize}
+            />
           ))}
         </div>
       </div>
+
+      <ExportFooter generatedOn={generatedOn} />
     </div>
   );
 }
 
 /**
- * Renders a shareable PNG snapshot of a bingo card: title, board (including
- * each square's completion date and, where applicable, a numbered badge
- * pointing at a "Notes" entry with its note text and/or photo), and a small
- * Bingoal credit + generation date footer — a static image with no
- * interactive chrome (no +/− controls, no tap affordances). See GitHub
- * issues #60 and #64.
+ * Renders one 1080x1080 PNG page of a card's export: `?page=0` (default) is
+ * the board — title, squares with completion dates and numbered footnote
+ * badges, and a Bingoal credit footer — and each later page is one footnote
+ * (up to 9 entries, "(cont.)" for further parts) showing its notes/photos.
+ * `?notes=0` drops footnotes and badges, leaving only the board page. An
+ * out-of-range or malformed `page` is a 404. When the caller passes `?v=` (a
+ * content hash from planExport) the response is cached immutably for a year,
+ * since a changed card yields a new `v`; otherwise it is never cached. Only
+ * the requested page's photos are fetched, and fonts load concurrently with
+ * them. See GitHub issues #60, #64 and #66.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  // Opt-out toggle (GitHub issue #66): ?notes=0 omits the "Notes" footnote
-  // section and its corner badges entirely, producing a board-only image at
-  // the original 1080x1080 canvas size. Defaults to included so existing
-  // sharing behavior (and links/bookmarks without this param) is unchanged.
-  const includeNotes = new URL(request.url).searchParams.get("notes") !== "0";
+  const { searchParams } = new URL(request.url);
+  const includeNotes = searchParams.get("notes") !== "0";
+  const v = searchParams.get("v");
   const result = await getOwnedCard(id);
   if (!result.ok) {
     // getOwnedCard collapses "not signed in" and "card missing/not yours" into
@@ -509,6 +613,46 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { card } = result;
 
   const completions = await getCompletions(id);
+  const { pages } = planExport(card, completions, includeNotes);
+  const pageIndex = parsePageParam(searchParams.get("page"), pages.length);
+  if (pageIndex === null) {
+    return new Response("Page not found", { status: 404 });
+  }
+  const page = pages[pageIndex];
+
+  const generatedOn = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const options = {
+    width: EXPORT_CANVAS,
+    height: EXPORT_CANVAS,
+    headers: {
+      "Cache-Control": v ? "private, max-age=31536000, immutable" : "private, no-store",
+    },
+  };
+
+  if (page.kind === "footnote") {
+    // Photos render at 1x tile size: the canvas itself is the output resolution.
+    const tileSize = footnoteTileSize(page.completions.length);
+    const photoSize = Math.round(tileSize);
+    const [photoUrls, fonts] = await Promise.all([
+      Promise.all(
+        page.completions.map(async (completion) => {
+          if (!completion.photoPath) return undefined;
+          try {
+            return await getCompletionPhotoDataUri(completion.photoPath, photoSize);
+          } catch (error) {
+            console.error("export-image: failed to load completion photo", error);
+            return undefined;
+          }
+        }),
+      ),
+      loadCardFonts(),
+    ]);
+    return new ImageResponse(
+      <ExportFootnotePage page={page} photoUrls={photoUrls} tileSize={tileSize} generatedOn={generatedOn} />,
+      { ...options, fonts },
+    );
+  }
+
   const countsBySquareId = countCompletionsBySquare(completions);
   const latestCompletionsBySquareId = completions.reduce<Record<string, Completion>>(
     (latest, completion) => {
@@ -520,50 +664,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     },
     {},
   );
-  const completionsBySquareId = completions.reduce<Record<string, Completion[]>>((bySquare, completion) => {
-    (bySquare[completion.squareId] ??= []).push(completion);
-    return bySquare;
-  }, {});
+  const footnoteNumbers = footnoteNumberBySquareId(pages);
+  const slots = boardSlots(card);
 
-  const squaresByPosition = new Map(card.squares.map((square) => [square.position, square]));
-  const slotCount = card.gridSize * card.gridSize;
-  const slots = Array.from({ length: slotCount }, (_, position) => squaresByPosition.get(position));
-
-  const contentWidth = CANVAS - PADDING * 2;
-
-  // Every square with at least one completion that has a note and/or a
-  // photo gets a numbered footnote block listing all of them — see
-  // docs/superpowers/specs/2026-08-18-export-image-notes-photos-v2-design.md.
-  // Photos are fetched at 2x their rendered tile size for crisp downscaling.
-  const footnoteTileWidth = computeFootnoteTileWidth(contentWidth - FOOTNOTE_GRID_INDENT);
-  // Skipped entirely when the caller opted out (see `includeNotes` above),
-  // which leaves the rest of this pipeline with an empty candidate list —
-  // the same shape as "no notes exist" — so no further branching is needed.
-  const footnoteBlockCandidates = includeNotes ? getFootnoteBlockCandidates(slots, completionsBySquareId) : [];
-  const resolvedFootnoteBlockCandidates = await Promise.all(
-    footnoteBlockCandidates.map(async (candidate) => ({
-      square: candidate.square,
-      entries: await Promise.all(
-        candidate.completions.map(async (completion) => {
-          if (!completion.photoPath) {
-            return { completion, photoUrl: undefined };
-          }
-          try {
-            const photoUrl = await getCompletionPhotoDataUri(completion.photoPath, Math.round(footnoteTileWidth * 2));
-            return { completion, photoUrl };
-          } catch (error) {
-            console.error("export-image: failed to load completion photo", error);
-            return { completion, photoUrl: undefined };
-          }
-        }),
-      ),
-    })),
-  );
-  const footnoteBlocks = buildFootnoteBlocks(resolvedFootnoteBlockCandidates);
-  const footnoteNumbers = footnoteNumberBySquareId(footnoteBlocks);
-  const footnoteSectionHeight = computeFootnoteSectionHeight(footnoteBlocks, contentWidth);
-
-  const contentHeight = CANVAS - PADDING * 2;
+  const contentWidth = EXPORT_CANVAS - PADDING * 2;
+  const contentHeight = EXPORT_CANVAS - PADDING * 2;
   const gap = card.gridSize >= 5 ? 10 : 14;
   // Cell size is the smaller of the width-constrained and height-constrained
   // fits, so the board never overflows the canvas regardless of gridSize
@@ -574,8 +679,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const cellSize = Math.min(widthBasedCellSize, heightBasedCellSize);
   const gridWidth = cellSize * card.gridSize + gap * (card.gridSize - 1);
   const gridHeight = gridWidth;
-
-  const generatedOn = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
   return new ImageResponse(
     <div
@@ -648,35 +751,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         </div>
       </div>
 
-      {/* Footer: brand credit + generation date, centered */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          width: "100%",
-          marginTop: GAP_BOARD_FOOTER,
-          height: FOOTER_HEIGHT,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center" }}>
-          <BingoGlyph size={28} />
-          {/* Matches SiteHeader's colored-letter wordmark (src/components/site-header.tsx) exactly. */}
-          <div style={{ display: "flex", marginLeft: 8, fontFamily: "Fredoka", fontSize: 18, fontWeight: 700 }}>
-            <div style={{ display: "flex", color: PRIMARY }}>B</div>
-            <div style={{ display: "flex", color: SECONDARY }}>i</div>
-            <div style={{ display: "flex", color: SUCCESS }}>n</div>
-            <div style={{ display: "flex", color: PRIMARY }}>g</div>
-            <div style={{ display: "flex", color: ACCENT }}>o</div>
-            <div style={{ display: "flex", color: FOREGROUND }}>al</div>
-          </div>
-        </div>
-        <div style={{ display: "flex", marginTop: 5, fontSize: 12, color: MUTED_FOREGROUND }}>Generated on {generatedOn}</div>
-      </div>
-
-      <ExportFootnotes blocks={footnoteBlocks} width={contentWidth} />
+      <ExportFooter generatedOn={generatedOn} />
     </div>,
-    { width: CANVAS, height: CANVAS + footnoteSectionHeight, fonts: await loadCardFonts() },
+    { ...options, fonts: await loadCardFonts() },
   );
 }
