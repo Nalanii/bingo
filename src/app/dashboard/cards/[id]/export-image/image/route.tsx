@@ -334,22 +334,29 @@ function captionHeightFor(fontSize: number): number {
   return Math.ceil(fontSize * 1.3 + 4 + CAPTION_NOTE_LINES * fontSize * 1.25 + 16);
 }
 
-/** Largest square tile size (px) such that `count` tiles with captions fit the page's grid area. */
-function footnoteTileSize(count: number): number {
+/** Vertical space left for the tile grid between the header and the footer. */
+const FOOTNOTE_GRID_AREA_HEIGHT =
+  EXPORT_CANVAS -
+  PADDING * 2 -
+  FOOTNOTE_HEADER_HEIGHT -
+  FOOTNOTE_GAP_HEADER_GRID -
+  GAP_BOARD_FOOTER -
+  FOOTER_HEIGHT;
+
+/**
+ * Single source of truth for a footnote page's grid: column count, caption
+ * font, and the largest square tile size (px) such that `count` tiles with
+ * captions fit the grid area.
+ */
+function footnotePageLayout(count: number): { columns: 1 | 2 | 3; captionFontSize: number; tileSize: number } {
   const columns = footnoteGridColumns(count);
   const rows = Math.ceil(count / columns);
-  const captionHeight = captionHeightFor(CAPTION_FONT_BY_COLUMNS[columns]);
-  const gridAreaHeight =
-    EXPORT_CANVAS -
-    PADDING * 2 -
-    FOOTNOTE_HEADER_HEIGHT -
-    FOOTNOTE_GAP_HEADER_GRID -
-    GAP_BOARD_FOOTER -
-    FOOTER_HEIGHT;
+  const captionFontSize = CAPTION_FONT_BY_COLUMNS[columns];
   const gridAreaWidth = EXPORT_CANVAS - PADDING * 2;
   const byWidth = (gridAreaWidth - FOOTNOTE_GRID_GAP * (columns - 1)) / columns;
-  const byHeight = (gridAreaHeight - FOOTNOTE_GRID_GAP * (rows - 1)) / rows - captionHeight;
-  return Math.floor(Math.min(byWidth, byHeight));
+  const byHeight =
+    (FOOTNOTE_GRID_AREA_HEIGHT - FOOTNOTE_GRID_GAP * (rows - 1)) / rows - captionHeightFor(captionFontSize);
+  return { columns, captionFontSize, tileSize: Math.floor(Math.min(byWidth, byHeight)) };
 }
 
 /**
@@ -383,7 +390,7 @@ function ExportFootnoteTile({
         flexDirection: "column",
         width: tileSize,
         // Explicit total height (not content-sized) so the grid math in
-        // footnoteTileSize holds exactly, regardless of satori's text measuring.
+        // footnotePageLayout holds exactly, regardless of satori's text measuring.
         height: tileSize + captionHeight,
         borderRadius: 14,
         overflow: "hidden",
@@ -494,24 +501,14 @@ function ExportFootnoteTile({
 function ExportFootnotePage({
   page,
   photoUrls,
-  tileSize,
   generatedOn,
 }: {
   page: FootnotePage;
   photoUrls: (string | undefined)[];
-  tileSize: number;
   generatedOn: string;
 }) {
-  const columns = footnoteGridColumns(page.completions.length);
-  const captionFontSize = CAPTION_FONT_BY_COLUMNS[columns];
+  const { columns, captionFontSize, tileSize } = footnotePageLayout(page.completions.length);
   const gridWidth = tileSize * columns + FOOTNOTE_GRID_GAP * (columns - 1);
-  const gridAreaHeight =
-    EXPORT_CANVAS -
-    PADDING * 2 -
-    FOOTNOTE_HEADER_HEIGHT -
-    FOOTNOTE_GAP_HEADER_GRID -
-    GAP_BOARD_FOOTER -
-    FOOTER_HEIGHT;
 
   return (
     <div
@@ -555,7 +552,7 @@ function ExportFootnotePage({
           alignItems: "center",
           marginTop: FOOTNOTE_GAP_HEADER_GRID,
           width: EXPORT_CANVAS - PADDING * 2,
-          height: gridAreaHeight,
+          height: FOOTNOTE_GRID_AREA_HEIGHT,
         }}
       >
         <div
@@ -621,18 +618,19 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const page = pages[pageIndex];
 
   const generatedOn = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-  const options = {
+  const optionsFor = (cacheable: boolean) => ({
     width: EXPORT_CANVAS,
     height: EXPORT_CANVAS,
     headers: {
-      "Cache-Control": v ? "private, max-age=31536000, immutable" : "private, no-store",
+      "Cache-Control": v && cacheable ? "private, max-age=31536000, immutable" : "private, no-store",
     },
-  };
+  });
 
   if (page.kind === "footnote") {
     // Photos render at 1x tile size: the canvas itself is the output resolution.
-    const tileSize = footnoteTileSize(page.completions.length);
+    const { tileSize } = footnotePageLayout(page.completions.length);
     const photoSize = Math.round(tileSize);
+    let photoFailed = false;
     const [photoUrls, fonts] = await Promise.all([
       Promise.all(
         page.completions.map(async (completion) => {
@@ -641,15 +639,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             return await getCompletionPhotoDataUri(completion.photoPath, photoSize);
           } catch (error) {
             console.error("export-image: failed to load completion photo", error);
+            photoFailed = true;
             return undefined;
           }
         }),
       ),
       loadCardFonts(),
     ]);
+    // A degraded render (a photo failed to load) must not be cached against `v`.
     return new ImageResponse(
-      <ExportFootnotePage page={page} photoUrls={photoUrls} tileSize={tileSize} generatedOn={generatedOn} />,
-      { ...options, fonts },
+      <ExportFootnotePage page={page} photoUrls={photoUrls} generatedOn={generatedOn} />,
+      { ...optionsFor(!photoFailed), fonts },
     );
   }
 
@@ -753,6 +753,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
       <ExportFooter generatedOn={generatedOn} />
     </div>,
-    { ...options, fonts: await loadCardFonts() },
+    { ...optionsFor(true), fonts: await loadCardFonts() },
   );
 }
