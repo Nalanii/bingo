@@ -23,7 +23,18 @@ export const BADGE_YELLOW = YELLOW;
  * fonts into normal React DOM rendering, not satori, so icon/OG routes need
  * their own copy of the font bytes — see src/lib/cards/fonts/.
  */
-export async function loadCardFonts() {
+export function loadCardFonts() {
+  cardFontsPromise ??= readCardFonts().catch((error) => {
+    cardFontsPromise = undefined; // don't cache a failure
+    throw error;
+  });
+  return cardFontsPromise;
+}
+
+/** Memoized so the TTFs are read once per process, not once per rendered image. */
+let cardFontsPromise: ReturnType<typeof readCardFonts> | undefined;
+
+async function readCardFonts() {
   const dir = path.join(process.cwd(), "src/lib/cards/fonts");
   const [fredokaBold, nunitoRegular] = await Promise.all([
     readFile(path.join(dir, "Fredoka-Bold.ttf")),

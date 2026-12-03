@@ -43,7 +43,8 @@ export async function getCompletionPhotoSignedUrl(path: string): Promise<string>
 }
 
 /**
- * Downloads a completion photo and re-encodes it as a PNG data URI, scaled
+ * Downloads a completion photo and re-encodes it as a JPEG data URI (EXIF
+ * orientation applied, quality 82 to keep the payload small), scaled
  * down to fit within a `size`x`size` box without cropping (the caller
  * renders it with `object-fit: contain` in a box of that size, so the full
  * photo shows letterboxed rather than square-cropped). Used by the export
@@ -51,7 +52,7 @@ export async function getCompletionPhotoSignedUrl(path: string): Promise<string>
  * (resvg, bundled with `next/og`) silently drops WebP `<img>` sources rather
  * than erroring — confirmed live, a WebP completion photo produced a valid
  * PNG export with that one thumbnail just missing, no error logged anywhere.
- * Normalizing every format to PNG here removes that dependency entirely, and
+ * Normalizing every format to JPEG here removes that dependency entirely, and
  * avoids satori needing to fetch the image itself over the network at render
  * time. Not used by the completion-history modal, which renders photos as
  * normal browser `<img>` tags — any format the browser itself supports is
@@ -59,9 +60,10 @@ export async function getCompletionPhotoSignedUrl(path: string): Promise<string>
  */
 export async function getCompletionPhotoDataUri(path: string, size: number): Promise<string> {
   const [buffer] = await bucket.file(path).download();
-  const png = await sharp(buffer)
+  const jpeg = await sharp(buffer)
+    .rotate()
     .resize(size, size, { fit: "inside", withoutEnlargement: true })
-    .png()
+    .jpeg({ quality: 82 })
     .toBuffer();
-  return `data:image/png;base64,${png.toString("base64")}`;
+  return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
 }

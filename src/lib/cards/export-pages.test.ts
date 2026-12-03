@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+import type { Square } from "@/lib/firestore/cards";
+import type { Completion } from "@/lib/firestore/completions";
+import type { FootnoteBlockCandidate } from "./export-footnotes";
+import {
+  buildExportPages,
+  computeExportVersion,
+  exportPageLabel,
+  footnoteGridColumns,
+  footnoteNumberBySquareId,
+  parsePageParam,
+  planExport,
+  type ExportPage,
+} from "./export-pages";
+
+function makeSquare(overrides: Partial<Square> = {}): Square {
+  return {
+    id: "square-1",
+    position: 0,
+    label: "Make 10 Junk Journaling Spreads",
+    kind: "COUNTER",
+    goal: 10,
+    isFreeSpace: false,
+    ...overrides,
+  };
+}
+
+function makeCompletion(overrides: Partial<Completion> = {}): Completion {
+  return {
+    id: "completion-1",
+    squareId: "square-1",
+    completedAt: new Date("2026-01-01"),
+    ...overrides,
+  };
+}
+
+function makeCandidate(id: string, count: number): FootnoteBlockCandidate {
+  return {
+    square: makeSquare({ id, label: `Label ${id}` }),
+    completions: Array.from({ length: count }, (_, i) =>
+      makeCompletion({ id: `${id}-${i}`, squareId: id, note: `note ${i}` }),
+    ),
+  };
+}
+
+function footnotePages(pages: ExportPage[]) {
+  return pages.flatMap((page) => (page.kind === "footnote" ? [page] : []));
+}
+
+describe("buildExportPages", () => {
+  it("puts the board first and returns only it when there are no candidates", () => {
+    expect(buildExportPages([])).toEqual([{ kind: "board" }]);
+  });
+
+  it("numbers footnotes in candidate order", () => {
+    const pages = footnotePages(buildExportPages([makeCandidate("a", 1), makeCandidate("b", 1)]));
+
+    expect(pages.map((p) => p.number)).toEqual([1, 2]);
+    expect(pages.map((p) => p.label)).toEqual(["Label a", "Label b"]);
+  });
+
+  it("splits a footnote into parts of 9", () => {
+    const pages = buildExportPages([
+      makeCandidate("a", 9),
+      makeCandidate("b", 10),
+      makeCandidate("c", 18),
+      makeCandidate("d", 19),
+    ]);
+    const byNumber = (n: number) => footnotePages(pages).filter((p) => p.number === n);
+
+    expect([1, 2, 3, 4].map((n) => byNumber(n)[0].partCount)).toEqual([1, 2, 2, 3]);
+    const tenParts = byNumber(2);
+    expect(tenParts.map((p) => p.completions.length)).toEqual([9, 1]);
+    expect(tenParts.map((p) => p.part)).toEqual([1, 2]);
+    expect(tenParts.every((p) => p.number === 2)).toBe(true);
+  });
+});
+
+describe("footnoteNumberBySquareId", () => {
+  it("maps each square once even across parts", () => {
+    const pages = buildExportPages([makeCandidate("a", 10), makeCandidate("b", 1)]);
+
+    expect(footnoteNumberBySquareId(pages)).toEqual({ a: 1, b: 2 });
+  });
+});
+
+describe("footnoteGridColumns", () => {
+  it("picks 1, 2 or 3 columns by entry count", () => {
+    expect(footnoteGridColumns(1)).toBe(1);
+    expect(footnoteGridColumns(2)).toBe(2);
+    expect(footnoteGridColumns(4)).toBe(2);
+    expect(footnoteGridColumns(5)).toBe(3);
+    expect(footnoteGridColumns(9)).toBe(3);
+  });
+});
+
+describe("planExport", () => {
+  const card = { name: "My Card", gridSize: 2, squares: [makeSquare({ id: "a", position: 0 })] };
+  const completions = [makeCompletion({ id: "c1", squareId: "a", note: "hello" })];
+
+  it("returns only the board when includeNotes is false, even if completions have notes", () => {
+    const { pages } = planExport(card, completions, false);
+
+    expect(pages).toEqual([{ kind: "board" }]);
+  });
+
+  it("adds footnote pages when includeNotes is true", () => {
+    const { pages } = planExport(card, completions, true);
+
+    expect(pages.map((p) => p.kind)).toEqual(["board", "footnote"]);
+  });
+});
+
+describe("computeExportVersion", () => {
+  const card = { name: "My Card", gridSize: 2, squares: [makeSquare({ id: "a" })] };
+  const c1 = makeCompletion({ id: "c1", squareId: "a", note: "one" });
+  const c2 = makeCompletion({ id: "c2", squareId: "a", note: "two" });
+
+  it("is stable regardless of completion order", () => {
+    expect(computeExportVersion(card, [c1, c2])).toBe(computeExportVersion(card, [c2, c1]));
+  });
+
+  it("is 12 hex characters", () => {
+    expect(computeExportVersion(card, [c1])).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  it("changes when a completion note changes", () => {
+    const edited = { ...c1, note: "changed" };
+
+    expect(computeExportVersion(card, [edited, c2])).not.toBe(computeExportVersion(card, [c1, c2]));
+  });
+
+  it("changes when the card name changes", () => {
+    expect(computeExportVersion({ ...card, name: "Other" }, [c1])).not.toBe(computeExportVersion(card, [c1]));
+  });
+});
+
+describe("parsePageParam", () => {
+  it("defaults to 0 when absent", () => {
+    expect(parsePageParam(null, 3)).toBe(0);
+  });
+
+  it("accepts in-range integers", () => {
+    expect(parsePageParam("2", 3)).toBe(2);
+  });
+
+  it("rejects out-of-range and malformed values", () => {
+    expect(parsePageParam("3", 3)).toBeNull();
+    expect(parsePageParam("-1", 3)).toBeNull();
+    expect(parsePageParam("abc", 3)).toBeNull();
+    expect(parsePageParam("1.5", 3)).toBeNull();
+  });
+});
+
+describe("exportPageLabel", () => {
+  const footnote = (part: number): ExportPage => ({
+    kind: "footnote",
+    number: 2,
+    squareId: "a",
+    label: "Run a 5k",
+    completions: [],
+    part,
+    partCount: 2,
+  });
+
+  it("labels the board", () => {
+    expect(exportPageLabel({ kind: "board" })).toBe("Board");
+  });
+
+  it("labels a footnote", () => {
+    expect(exportPageLabel(footnote(1))).toBe("Note 2: Run a 5k");
+  });
+
+  it("marks continuation parts", () => {
+    expect(exportPageLabel(footnote(2))).toBe("Note 2: Run a 5k (cont.)");
+  });
+});
