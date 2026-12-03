@@ -117,7 +117,7 @@ export function ExportImageViewer({
 
   const markImageFailed = useCallback(
     (url: string) => setFailedUrls((prev) => (prev.has(url) ? prev : new Set(prev).add(url))),
-    [],
+    [setFailedUrls],
   );
 
   function retryUrls(toRetry: string[]) {
