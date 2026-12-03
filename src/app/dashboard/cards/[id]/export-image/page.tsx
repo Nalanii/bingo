@@ -15,10 +15,13 @@ export async function generateMetadata({
 }
 
 /**
- * A real app page (not a raw image response) wrapping the export-image PNG —
- * so opening it in a new tab shows the site's favicon/title like any other
- * page, and the browser's native image viewer (right-click to save/copy)
- * handles the rest. See GitHub issue #60.
+ * A real app page (not a raw image response) listing the export's 1080x1080
+ * square PNG pages — the board, then one per note — so it shows the site's
+ * favicon/title like any other page. It plans the pages server-side (hashing the
+ * card's content into a `version` that keys the image URLs' caching) and hands
+ * them to the client viewer, which offers a per-image Download and a Save all.
+ * Right-click/press-and-hold on an image also works. See GitHub issues #60, #64
+ * and #66.
  */
 export default async function ExportImagePage({
   params,

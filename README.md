@@ -36,8 +36,10 @@ challenge, a year of adventures, a chore chart — not just games.
   note and photo, and editable later from a full history modal.
 - 🏆 **Animated BINGO celebration** — completed rows, columns, and diagonals
   (plus a full blackout) trigger a confetti celebration.
-- 🖼️ **Export to image** — download a finished card as a PNG, with a toggle
-  to include or exclude the notes/photos section.
+- 🖼️ **Export to image** — export a card as square PNG pages: the board first,
+  then one page per note ("(cont.)" past 9 entries), with a toggle to drop the
+  notes/photos. Download each image, or Save all (a share sheet on phones,
+  individual downloads on desktop).
 - ✏️ **Full card management** — edit or delete a card at any time.
 - 📱 **Mobile & desktop friendly** — built responsive from the first pixel.
 
