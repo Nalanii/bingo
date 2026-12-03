@@ -69,7 +69,12 @@ export function ExportImageViewer({
     let pending = inflight.current.get(url);
     if (!pending) {
       pending = fetch(url)
-        .then((r) => r.blob())
+        .then((r) => {
+          // An error response (e.g. a JSON body) must never be cached and
+          // saved as a corrupt .png.
+          if (!r.ok) throw new Error(`Export image request failed (${r.status})`);
+          return r.blob();
+        })
         .then((blob) => {
           blobs.current.set(url, blob);
           setCachedUrls((prev) => new Set(prev).add(url));
@@ -81,15 +86,37 @@ export function ExportImageViewer({
     return pending;
   }, []);
 
+  const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(new Set());
+
   const prefetch = useCallback(
     (url: string) => {
-      // A failed prefetch just leaves Save all disabled; Download retries.
-      getBlob(url).catch(() => {});
+      getBlob(url).then(
+        () =>
+          setFailedUrls((prev) => {
+            if (!prev.has(url)) return prev;
+            const next = new Set(prev);
+            next.delete(url);
+            return next;
+          }),
+        // Surfaced as a "Retry" state on the Save all button.
+        () => setFailedUrls((prev) => new Set(prev).add(url)),
+      );
     },
-    [getBlob],
+    [getBlob, setFailedUrls],
   );
 
   const allCached = urls.every((u) => cachedUrls.has(u));
+  const anyFailed = urls.some((u) => failedUrls.has(u));
+
+  function retryFailed() {
+    const failed = urls.filter((u) => failedUrls.has(u));
+    setFailedUrls((prev) => {
+      const next = new Set(prev);
+      failed.forEach((u) => next.delete(u));
+      return next;
+    });
+    failed.forEach(prefetch);
+  }
 
   const downloadOne = useCallback(
     async (url: string, index: number) => {
@@ -108,9 +135,12 @@ export function ExportImageViewer({
   // Deliberately not async: nothing may be awaited between the click and
   // navigator.share, or iOS Safari treats the call as not user-initiated.
   function saveAll() {
-    const files = urls.map(
-      (u, i) => new File([blobs.current.get(u) as Blob], exportFileName(cardName, i), { type: "image/png" }),
-    );
+    const files: File[] = [];
+    for (const [i, u] of urls.entries()) {
+      const blob = blobs.current.get(u);
+      if (!blob) return; // not ready yet; the button is disabled in that case
+      files.push(new File([blob], exportFileName(cardName, i), { type: "image/png" }));
+    }
     if (navigator.canShare?.({ files })) {
       navigator.share({ files, title: cardName }).catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return; // user cancelled
@@ -131,9 +161,14 @@ export function ExportImageViewer({
       </div>
 
       {urls.length > 1 && (
-        <Button className="w-full" loading={!allCached} onClick={saveAll}>
+        <Button
+          className="w-full"
+          loading={!allCached && !anyFailed}
+          aria-busy={!allCached && !anyFailed}
+          onClick={anyFailed ? retryFailed : saveAll}
+        >
           <Download className="h-4 w-4" aria-hidden="true" />
-          Save all
+          {anyFailed ? "Retry" : "Save all"}
         </Button>
       )}
 
@@ -172,6 +207,16 @@ function ExportImageCard({
   // anything.
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const loaded = loadedSrc === src;
+
+  const [downloadFailed, setDownloadFailed] = useState(false);
+  async function handleDownload() {
+    setDownloadFailed(false);
+    try {
+      await onDownload();
+    } catch {
+      setDownloadFailed(true);
+    }
+  }
 
   const markLoaded = useCallback(() => {
     setLoadedSrc(src);
@@ -217,10 +262,15 @@ function ExportImageCard({
           )}
         />
       </div>
-      <Button variant="outline" size="sm" className="w-full" aria-label={`Download ${label}`} onClick={() => void onDownload()}>
+      <Button variant="outline" size="sm" className="w-full" aria-label={`Download ${label}`} onClick={handleDownload}>
         <Download className="h-4 w-4" aria-hidden="true" />
         Download
       </Button>
+      {downloadFailed && (
+        <p role="alert" className="text-destructive text-sm">
+          Couldn&apos;t download — try again
+        </p>
+      )}
     </div>
   );
 }

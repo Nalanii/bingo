@@ -21,7 +21,7 @@ describe("ExportImageViewer", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    fetchMock = vi.fn(async () => ({ blob: async () => new Blob(["png"], { type: "image/png" }) }));
+    fetchMock = vi.fn(async () => ({ ok: true, status: 200, blob: async () => new Blob(["png"], { type: "image/png" }) }));
     vi.stubGlobal("fetch", fetchMock);
     URL.createObjectURL = vi.fn(() => "blob:fake");
     URL.revokeObjectURL = vi.fn();
@@ -130,6 +130,62 @@ describe("ExportImageViewer", () => {
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 300));
     expect(click).not.toHaveBeenCalled();
+  });
+
+  it("Save all falls back to downloads when share fails with a non-Abort error", async () => {
+    const share = vi.fn(async () => {
+      throw new Error("boom");
+    });
+    setNavigator({ canShare: () => true, share });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    renderViewer(["Board", "Note 1: A"]);
+
+    await loadAllAndWaitReady();
+    fireEvent.click(screen.getByRole("button", { name: /save all/i }));
+
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
+  });
+
+  const errorResponse = { ok: false, status: 500, blob: async () => new Blob(["{}"], { type: "application/json" }) };
+
+  it("does not cache or share a failed response, and offers Retry that refetches only the failed page", async () => {
+    const share = vi.fn(async () => undefined);
+    setNavigator({ canShare: () => true, share });
+    fetchMock.mockImplementationOnce(async () => errorResponse);
+    renderViewer(["Board", "Note 1: A"]);
+
+    for (const img of screen.getAllByRole("img")) fireEvent.load(img);
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(retry).toBeEnabled();
+    expect(share).not.toHaveBeenCalled();
+
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save all" })).toBeEnabled());
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save all" }));
+    const arg = (share.mock.calls[0] as unknown as [{ files: File[] }])[0];
+    expect(arg.files.every((f) => f.type === "image/png")).toBe(true);
+  });
+
+  it("marks Save all busy while pages are still being prepared", () => {
+    renderViewer(["Board", "Note 1: A"]);
+
+    expect(screen.getByRole("button", { name: /save all/i })).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("shows an inline error when Download fails and clears it on the next attempt", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    fetchMock.mockImplementationOnce(async () => errorResponse);
+    renderViewer(["Board"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Download Board" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't download — try again");
+    expect(click).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download Board" }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("Download saves one page through a temporary anchor", async () => {
