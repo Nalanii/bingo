@@ -329,6 +329,23 @@ const FOOTNOTE_GAP_HEADER_GRID = 16;
 const FOOTNOTE_GRID_GAP = 16;
 const CAPTION_FONT_BY_COLUMNS = { 1: 28, 2: 22, 3: 17 } as const;
 const CAPTION_NOTE_LINES = 2;
+const FOOTNOTE_HEADER_GAP = 14;
+const FOOTNOTE_CONT_FONT_SIZE = 24;
+// Width reserved for the "(cont.)" suffix at FOOTNOTE_CONT_FONT_SIZE; satori
+// can't measure text up front, so this is a fixed, slightly generous budget.
+const FOOTNOTE_CONT_WIDTH = 110;
+const PHOTO_UNAVAILABLE_LINE = "Photo unavailable";
+
+/**
+ * Max width (px) of a footnote page's header label: what's left of the content
+ * width after the badge, the gaps, and (on continuation parts) "(cont.)". Satori
+ * never shrinks flex children, so without this a long label would push
+ * "(cont.)" off the canvas instead of ellipsizing.
+ */
+function footnoteLabelMaxWidth(part: number): number {
+  const reservedForCont = part > 1 ? FOOTNOTE_CONT_WIDTH + FOOTNOTE_HEADER_GAP : 0;
+  return EXPORT_CANVAS - PADDING * 2 - FOOTNOTE_BADGE_DIAMETER - FOOTNOTE_HEADER_GAP - reservedForCont;
+}
 
 function captionHeightFor(fontSize: number): number {
   // date line + note lines + vertical padding
@@ -455,7 +472,7 @@ function ExportFootnoteTile({
             </div>
           ) : (
             <div style={{ display: "flex", fontSize: bodyFontSize, color: MUTED_FOREGROUND, textAlign: "center" }}>
-              Photo unavailable
+              {PHOTO_UNAVAILABLE_LINE}
             </div>
           )}
         </div>
@@ -523,7 +540,7 @@ function ExportFootnotePage({
         padding: PADDING,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 14, height: FOOTNOTE_HEADER_HEIGHT }}>
+      <div style={{ display: "flex", alignItems: "center", gap: FOOTNOTE_HEADER_GAP, height: FOOTNOTE_HEADER_HEIGHT }}>
         <FootnoteBadge number={page.number} diameter={FOOTNOTE_BADGE_DIAMETER} />
         <div
           style={{
@@ -537,12 +554,15 @@ function ExportFootnotePage({
             fontWeight: 700,
             color: FOREGROUND,
             maxHeight: FOOTNOTE_LABEL_FONT_SIZE * 1.2,
+            maxWidth: footnoteLabelMaxWidth(page.part),
           }}
         >
           {page.label}
         </div>
         {page.part > 1 && (
-          <div style={{ display: "flex", flexShrink: 0, fontSize: 24, color: MUTED_FOREGROUND }}>(cont.)</div>
+          <div style={{ display: "flex", flexShrink: 0, width: FOOTNOTE_CONT_WIDTH, fontSize: FOOTNOTE_CONT_FONT_SIZE, color: MUTED_FOREGROUND }}>
+            (cont.)
+          </div>
         )}
       </div>
 
