@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { getOwnedCardOrNotFound } from "@/lib/cards/access";
 import { ExportImageViewer } from "@/components/export-image-viewer";
 import { exportPageLabel, planExport } from "@/lib/cards/export-pages";
@@ -20,8 +22,9 @@ export async function generateMetadata({
  * favicon/title like any other page. It plans the pages server-side (hashing the
  * card's content into a `version` that keys the image URLs' caching) and hands
  * them to the client viewer, which offers a per-image Download and a Save all.
- * Right-click/press-and-hold on an image also works. See GitHub issues #60, #64
- * and #66.
+ * Right-click/press-and-hold on an image also works. It opens in the same tab
+ * from the play page and has a back link to it. See GitHub issues #60, #64, #66
+ * and #71.
  */
 export default async function ExportImagePage({
   params,
@@ -35,6 +38,16 @@ export default async function ExportImagePage({
 
   return (
     <div className="flex flex-col items-center gap-4 py-6 text-center">
+      <div className="flex w-full max-w-xl items-center gap-2">
+        <Link
+          href={`/dashboard/cards/${id}/play`}
+          aria-label={`Back to ${card.name}`}
+          className="shrink-0 rounded-[var(--radius-sm)] p-1 text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft aria-hidden="true" className="size-5" />
+        </Link>
+        <h1 className="flex-1 text-left font-display text-2xl font-bold sm:text-3xl">{card.name}</h1>
+      </div>
       <p className="text-muted-foreground max-w-sm text-sm">
         Right-click (or press and hold) an image below to save, copy, or share it. Use Download to save one image, or
         Save all to save them all.
