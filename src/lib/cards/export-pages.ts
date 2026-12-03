@@ -16,6 +16,13 @@ export const EXPORT_CANVAS = 1080;
 /** Maximum number of entries on one footnote page. */
 export const EXPORT_FOOTNOTE_PAGE_SIZE = 9;
 
+/**
+ * Version of the export's rendering code. Bump whenever the export layout or
+ * styling changes so cached images from the old rendering are not reused; it is
+ * part of the hash in `computeExportVersion`.
+ */
+export const EXPORT_RENDER_VERSION = 1;
+
 export type ExportPage =
   | { kind: "board" }
   | {
@@ -76,6 +83,7 @@ export function footnoteGridColumns(count: number): 1 | 2 | 3 {
 export function computeExportVersion(card: Pick<Card, "name" | "gridSize" | "squares">, completions: Completion[]): string {
   const sorted = [...completions].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const payload = JSON.stringify({
+    renderVersion: EXPORT_RENDER_VERSION,
     name: card.name,
     gridSize: card.gridSize,
     squares: card.squares,
@@ -88,6 +96,15 @@ export function computeExportVersion(card: Pick<Card, "name" | "gridSize" | "squ
     })),
   });
   return createHash("sha1").update(payload).digest("hex").slice(0, 12);
+}
+
+/**
+ * Cache-Control for an export page response. Only a render whose client-sent
+ * `v` matches the server's own version, and that had no degraded photos, may be
+ * cached (for a day); anything else must not be stored under that URL.
+ */
+export function exportCacheControl(clientVersion: string | null, serverVersion: string, photoFailed: boolean): string {
+  return clientVersion === serverVersion && !photoFailed ? "private, max-age=86400" : "private, no-store";
 }
 
 /** Plans the pages for a card's export, plus a version string identifying its content. */

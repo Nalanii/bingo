@@ -9,14 +9,20 @@ const bucket = getStorage(adminApp).bucket();
 /** Signed URLs are regenerated on every completion-history fetch, so a short window is fine. */
 const SIGNED_URL_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
-/** Builds the Storage object path for a completion's photo. `contentType` must be an allowed type. */
+/**
+ * Builds the Storage object path for a completion's photo. `contentType` must
+ * be an allowed type. Each call yields a new path (a timestamp suffix) so a
+ * replacement photo never overwrites the previous object — the path feeds the
+ * export image's version hash, so a stable path would leave stale cached
+ * exports. The caller deletes the previous object once the new one is saved.
+ */
 export function completionPhotoPath(
   cardId: string,
   completionId: string,
   contentType: string,
 ): string {
   const extension = ALLOWED_PHOTO_TYPES[contentType];
-  return `completion-photos/${cardId}/${completionId}.${extension}`;
+  return `completion-photos/${cardId}/${completionId}-${Date.now().toString(36)}.${extension}`;
 }
 
 /** Uploads (or overwrites) a completion photo at the given path. */

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { Square } from "@/lib/firestore/cards";
 import type { Completion } from "@/lib/firestore/completions";
@@ -5,6 +6,8 @@ import type { FootnoteBlockCandidate } from "./export-footnotes";
 import {
   buildExportPages,
   computeExportVersion,
+  EXPORT_RENDER_VERSION,
+  exportCacheControl,
   exportPageLabel,
   footnoteGridColumns,
   footnoteNumberBySquareId,
@@ -132,6 +135,46 @@ describe("computeExportVersion", () => {
 
   it("changes when the card name changes", () => {
     expect(computeExportVersion({ ...card, name: "Other" }, [c1])).not.toBe(computeExportVersion(card, [c1]));
+  });
+
+  it("includes the render version in the hashed payload", () => {
+    const payload = JSON.stringify({
+      renderVersion: EXPORT_RENDER_VERSION,
+      name: card.name,
+      gridSize: card.gridSize,
+      squares: card.squares,
+      completions: [c1].map((c) => ({
+        id: c.id,
+        squareId: c.squareId,
+        completedAt: c.completedAt.toISOString(),
+        note: c.note,
+        photoPath: c.photoPath,
+      })),
+    });
+    const expected = createHash("sha1").update(payload).digest("hex").slice(0, 12);
+
+    expect(computeExportVersion(card, [c1])).toBe(expected);
+  });
+});
+
+describe("exportCacheControl", () => {
+  const CACHEABLE = "private, max-age=86400";
+  const NO_STORE = "private, no-store";
+
+  it("caches when the client version matches and no photo failed", () => {
+    expect(exportCacheControl("abc", "abc", false)).toBe(CACHEABLE);
+  });
+
+  it("does not cache when the client version does not match", () => {
+    expect(exportCacheControl("old", "abc", false)).toBe(NO_STORE);
+  });
+
+  it("does not cache when no client version was sent", () => {
+    expect(exportCacheControl(null, "abc", false)).toBe(NO_STORE);
+  });
+
+  it("does not cache a degraded render even when versions match", () => {
+    expect(exportCacheControl("abc", "abc", true)).toBe(NO_STORE);
   });
 });
 

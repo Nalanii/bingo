@@ -9,6 +9,7 @@ import { truncateNote } from "@/lib/cards/export-footnotes";
 import {
   EXPORT_CANVAS,
   boardSlots,
+  exportCacheControl,
   footnoteGridColumns,
   footnoteNumberBySquareId,
   parsePageParam,
@@ -588,11 +589,13 @@ function ExportFootnotePage({
  * badges, and a Bingoal credit footer — and each later page is one footnote
  * (up to 9 entries, "(cont.)" for further parts) showing its notes/photos.
  * `?notes=0` drops footnotes and badges, leaving only the board page. An
- * out-of-range or malformed `page` is a 404. When the caller passes `?v=` (a
- * content hash from planExport) the response is cached immutably for a year,
- * since a changed card yields a new `v`; otherwise it is never cached. Only
- * the requested page's photos are fetched, and fonts load concurrently with
- * them. See GitHub issues #60, #64 and #66.
+ * out-of-range or malformed `page` is a 404. The response is cached for a day
+ * only when the caller's `?v=` equals the version the server just computed
+ * (see `exportCacheControl`) and no photo failed to load; a stale, missing or
+ * forged `v`, or a degraded render, is `no-store`, so a URL is never cached
+ * with content that doesn't match its version. Only the requested page's
+ * photos are fetched, and fonts load concurrently with them. See GitHub issues
+ * #60, #64 and #66.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -610,7 +613,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { card } = result;
 
   const completions = await getCompletions(id);
-  const { pages } = planExport(card, completions, includeNotes);
+  const { pages, version } = planExport(card, completions, includeNotes);
   const pageIndex = parsePageParam(searchParams.get("page"), pages.length);
   if (pageIndex === null) {
     return new Response("Page not found", { status: 404 });
@@ -618,12 +621,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const page = pages[pageIndex];
 
   const generatedOn = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-  const optionsFor = (cacheable: boolean) => ({
+  const optionsFor = (photoFailed: boolean) => ({
     width: EXPORT_CANVAS,
     height: EXPORT_CANVAS,
-    headers: {
-      "Cache-Control": v && cacheable ? "private, max-age=31536000, immutable" : "private, no-store",
-    },
+    headers: { "Cache-Control": exportCacheControl(v, version, photoFailed) },
   });
 
   if (page.kind === "footnote") {
@@ -649,7 +650,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     // A degraded render (a photo failed to load) must not be cached against `v`.
     return new ImageResponse(
       <ExportFootnotePage page={page} photoUrls={photoUrls} generatedOn={generatedOn} />,
-      { ...optionsFor(!photoFailed), fonts },
+      { ...optionsFor(photoFailed), fonts },
     );
   }
 
@@ -753,6 +754,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
       <ExportFooter generatedOn={generatedOn} />
     </div>,
-    { ...optionsFor(true), fonts: await loadCardFonts() },
+    { ...optionsFor(false), fonts: await loadCardFonts() },
   );
 }
