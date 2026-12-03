@@ -16,6 +16,7 @@
 - Date defaults to today each time the form opens; future dates are rejected (client `max` attribute and server check: "Completion date can't be in the future.").
 - Note limit is `MAX_NOTE_LENGTH` (`src/lib/completion-notes.ts`), measured after trimming. An empty note is stored as no note.
 - Photo rules are `isAllowedPhotoType` / `MAX_PHOTO_SIZE_BYTES` / `ALLOWED_PHOTO_TYPES_LABEL` (`src/lib/completion-photos.ts`), with the existing messages: `Photo must be a ${ALLOWED_PHOTO_TYPES_LABEL} image.` and `Photo is too large (max ${MAX_PHOTO_SIZE_BYTES / (1024 * 1024)}MB).`
+- A photo over `MAX_PHOTO_SIZE_BYTES` is shrunk in the browser with `compressPhotoToFit` from `src/lib/compress-photo.ts` (issue #72) before it is sent, using the same messages as the history modal when it can't be shrunk enough. #72 must land first.
 - A failed photo upload leaves no completion doc behind.
 - The square shows as done only after the server confirms (no optimistic update). Bingo and blackout celebrations behave as today.
 - Dialogs follow the existing pattern: `useDialogA11y`, `useExitAnimation`, fade/pop animations, design tokens from `globals.css`, mobile-first.
@@ -166,7 +167,7 @@ git commit -m "feat(play): add server actions to log and undo a completion" -m "
 - Create: `src/components/log-completion-dialog.test.tsx`
 
 **Interfaces:**
-- Consumes: `logSquareCompletion`, `CompletionHistoryEntry` (Task 2); `todayDateInputValue`, `dateInputValueToCompletedAt`, `isValidDateInputValue` (Task 1); `LOG_FORM_FIELDS` (Task 1); `ConfirmDialog`; `useDialogA11y`; `useExitAnimation`.
+- Consumes: `compressPhotoToFit(file: File, maxBytes: number)` from `src/lib/compress-photo.ts` (#72): compress when the photo is picked, so the thumbnail and the upload use the same file. `logSquareCompletion`, `CompletionHistoryEntry` (Task 2); `todayDateInputValue`, `dateInputValueToCompletedAt`, `isValidDateInputValue` (Task 1); `LOG_FORM_FIELDS` (Task 1); `ConfirmDialog`; `useDialogA11y`; `useExitAnimation`.
 - Produces: `LogCompletionDialog({ cardId, square, onClose, onLogged }: { cardId: string; square: Square; onClose: () => void; onLogged: (entry: CompletionHistoryEntry) => void })`
 
 UI, matching the history modal's chrome:
@@ -185,7 +186,8 @@ On a successful **Add**, call `onLogged(entry)` then `requestClose(onClose)`. On
 Mock `@/app/dashboard/cards/[id]/play/actions` (`logSquareCompletion: vi.fn()`).
 - `defaults the date to today and logs with two taps` → date input value `todayDateInputValue()`; clicking **Add** calls `logSquareCompletion(cardId, square.id, expect.any(FormData))`; the FormData's `completedAt` is within 5s of now; `onLogged` called with the returned entry.
 - `sends a past date at local midnight, the note and the photo` → change date to `"2026-11-28"`, pick a 1KB PNG, type a note; FormData has `completedAt === new Date(2026, 10, 28).toISOString()`, `note`, and `photo` as a File.
-- `rejects an oversized photo without calling the action` → shows `/too large/`.
+- `shrinks an oversized photo before sending it` → mock `@/lib/compress-photo` so `compressPhotoToFit` resolves a 1KB JPEG; pick a `MAX_PHOTO_SIZE_BYTES + 1` PNG, click Add → the FormData `photo` is the compressed file.
+- `shows the can't-shrink message when compression fails, without calling the action` → `compressPhotoToFit` resolves `null` → shows `/couldn't be shrunk/`; `logSquareCompletion` not called.
 - `keeps the user's input when logging fails` → action resolves `{ ok: false, error: "Couldn't save the photo. Try again." }`; error shown; note text, date and thumbnail still present; `onLogged` not called.
 - `asks before discarding a typed note` → type a note, click ✕ → "Discard this entry?" shown; `onClose` not called yet.
 - `closes immediately when nothing was entered` → ✕ → `onClose` called (use `vi.useFakeTimers` or `waitFor` for the exit animation).
@@ -227,6 +229,7 @@ Behaviour:
 - **Note:** saves `NOTE_AUTOSAVE_DELAY_MS` after the last keystroke, or immediately on blur, when it differs from the saved note. On success, update that entry's `note` locally and flash "Saved". On failure, show the note error and keep the draft.
 - **Saved flash:** reuse the existing `photoSaved` flash for all three kinds; rename it `rowSaved`/`flashRowSaved`.
 - **Close:** if a note save is pending (debounce running) or in flight, flush it and close only once it succeeds. On failure, stay open with the error shown.
+- **Photo replace keeps #72's in-browser compression** in `handlePhotoFileChange` unchanged. Start from the modal as #72 left it.
 - **Removed:** the Save button, `handleSaveAll`, the Ctrl/Cmd+Enter shortcut, the discard confirm, and `dirtyEntries`.
 
 - [ ] **Step 1: Rewrite the tests (failing)**
