@@ -36,6 +36,19 @@ function formatCompletionDate(completedAt: string): string {
 }
 
 /**
+ * Formats an ISO 8601 timestamp as a compact local date, e.g. "Jan 1, 2026" —
+ * short enough to stay on one line inside a square's footer, where the full
+ * month name wrapped and pushed the square taller than it is wide.
+ */
+function formatShortCompletionDate(completedAt: string): string {
+  return new Date(completedAt).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+/**
  * Renders a bingo card's squares as a responsive, mobile-first CSS grid.
  * CHECK squares are tappable to toggle completion; COUNTER squares expose
  * increment/decrement controls that track progress toward their goal.
@@ -80,7 +93,9 @@ export function BingoGrid({
   // Lifted to render time (like currentLines above) so the persistent blackout
   // badge can reflect current state, not just newly-completed blackouts.
   const isBlackout = useMemo(
-    () => squares.length > 0 && squares.every((square) => isSquareDone(square, completedSquareIds, counts)),
+    () =>
+      squares.length > 0 &&
+      squares.every((square) => isSquareDone(square, completedSquareIds, counts)),
     [squares, completedSquareIds, counts],
   );
 
@@ -238,10 +253,10 @@ export function BingoGrid({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={`${progressPercent}% complete`}
-        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+        className="bg-muted h-1.5 w-full overflow-hidden rounded-full"
       >
         <div
-          className="h-full rounded-full bg-gradient-to-r from-primary to-accent transition-[width] duration-300 ease-out"
+          className="from-primary to-accent h-full rounded-full bg-gradient-to-r transition-[width] duration-300 ease-out"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
@@ -254,7 +269,7 @@ export function BingoGrid({
           {hasBingo && (
             <span
               role="status"
-              className="rounded-full bg-accent px-3 py-1 text-xs font-bold tracking-wide text-accent-foreground uppercase shadow-sm"
+              className="bg-accent text-accent-foreground rounded-full px-3 py-1 text-xs font-bold tracking-wide uppercase shadow-sm"
             >
               Bingo!
             </span>
@@ -262,7 +277,7 @@ export function BingoGrid({
           {isBlackout && (
             <span
               role="status"
-              className="rounded-full border-2 border-primary bg-gradient-to-r from-accent via-primary to-accent bg-[length:200%_100%] px-3 py-1 text-xs font-bold tracking-wide text-primary-foreground uppercase shadow-sm"
+              className="border-primary from-accent via-primary to-accent text-primary-foreground rounded-full border-2 bg-gradient-to-r bg-[length:200%_100%] px-3 py-1 text-xs font-bold tracking-wide uppercase shadow-sm"
               style={{ animation: "blackout-glow 2s ease-in-out infinite" }}
             >
               Blackout!
@@ -274,31 +289,43 @@ export function BingoGrid({
         // overflow-x-clip (not hidden): a square's hover tooltip
         // (`Tooltip` in ui/tooltip.tsx) is `w-max` up to 16rem, wider than
         // any square, so on an edge column it geometrically extends past
-        // this grid's own box even though it's invisible until hover. Left
+        // the grid's box even though it's invisible until hover. Left
         // unclipped, that box still counts toward the document's
         // scrollable overflow, widening the page and forcing real
         // horizontal scroll on mobile (worse on iOS Safari, which doesn't
         // reliably honor `overflow-x: hidden` on body alone — see the
         // matching `html` rule in globals.css). Clipping only the x-axis
-        // here (not overflow-hidden, which would also clip the y-axis)
-        // keeps a tooltip popping up above row 1 fully visible.
-        className="mx-auto grid w-full max-w-xl items-start gap-1.5 overflow-x-clip sm:gap-2 md:gap-3"
-        style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
+        // (not overflow-hidden, which would also clip the y-axis) keeps a
+        // tooltip popping up above row 1 fully visible.
+        //
+        // The clip lives on this wrapper rather than the grid itself so it
+        // can reach a little past the grid at sm+ (negative margin + equal
+        // padding, so the squares themselves don't move): the completion
+        // stamp straddles each square's top-right corner, and on the right
+        // column it would otherwise be cut in half. The page's own px-4
+        // gutter leaves room for that. sm:pt-4 makes room above row 1 for
+        // the stamps' top halves, clear of the BINGO badge.
+        className="overflow-x-clip sm:-mx-3 sm:px-3 sm:pt-4"
       >
-        {slots.map((square, position) => (
-          <BingoSquareCell
-            key={square?.id ?? position}
-            square={square}
-            gridSize={gridSize}
-            completed={square ? completedSquareIds.has(square.id) : false}
-            count={square ? (counts[square.id] ?? 0) : 0}
-            latestCompletionDate={square ? latestCompletionDates[square.id] : undefined}
-            pending={square ? pendingSquareIds.has(square.id) : false}
-            onToggle={handleToggle}
-            onProgressChange={handleProgressChange}
-            onViewHistory={setHistorySquare}
-          />
-        ))}
+        <div
+          className="mx-auto grid w-full max-w-xl items-start gap-1.5 sm:gap-2 md:gap-3"
+          style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
+        >
+          {slots.map((square, position) => (
+            <BingoSquareCell
+              key={square?.id ?? position}
+              square={square}
+              gridSize={gridSize}
+              completed={square ? completedSquareIds.has(square.id) : false}
+              count={square ? (counts[square.id] ?? 0) : 0}
+              latestCompletionDate={square ? latestCompletionDates[square.id] : undefined}
+              pending={square ? pendingSquareIds.has(square.id) : false}
+              onToggle={handleToggle}
+              onProgressChange={handleProgressChange}
+              onViewHistory={setHistorySquare}
+            />
+          ))}
+        </div>
       </div>
       {error && (
         <p role="alert" className="text-destructive text-center text-sm">
@@ -431,8 +458,15 @@ function BingoSquareCell({
   const goalReached = isCounter && count >= goal;
   const isPartial = isCounter && count > 0 && !goalReached;
 
+  // min-h-0: `aspect-square` alone only sets a preferred height — its
+  // automatic minimum still grows the box to fit its content, so a busy
+  // COUNTER square (label + count row + date) stretched taller than its row
+  // neighbours. Zeroing the minimum keeps every square a true square; the
+  // label's line clamp and the compact footer below keep content inside it.
+  // (Not overflow-hidden: that would clip the label's hover tooltip and the
+  // completion stamp, which both sit partly outside the square.)
   const sharedClassName = cn(
-    "group relative flex aspect-square flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] border-2 p-1 text-center transition-colors duration-200 sm:gap-1 sm:p-2",
+    "group relative flex aspect-square min-h-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] border-2 p-1 text-center transition-colors duration-200 sm:gap-1 sm:p-2",
     isFreeSpace
       ? "border-accent bg-accent text-accent-foreground"
       : completed || goalReached
@@ -448,7 +482,9 @@ function BingoSquareCell({
         <span className="text-lg sm:text-xl" aria-hidden="true">
           ⭐
         </span>
-        <span className="text-[0.6rem] font-bold tracking-wide uppercase sm:text-xs">Free space</span>
+        <span className="text-[0.6rem] font-bold tracking-wide uppercase sm:text-xs">
+          Free space
+        </span>
       </div>
     );
   }
@@ -464,93 +500,109 @@ function BingoSquareCell({
     </Tooltip>
   );
 
-  const historyDateButton = (label: string, date: string) => (
+  // One line: history icon + short date ("Sep 18, 2026"). The visible
+  // "Completed:"/"Last completed:" prefix is dropped (the icon carries that
+  // meaning) but kept in the accessible name with the full date. Below sm
+  // only the icon shows — a mobile square has no room for the date text.
+  const historyDateButton = (label: string, completedAt: string) => (
     <button
       type="button"
-      className="flex items-center gap-1 text-[0.55rem] leading-tight italic hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:flex-col sm:items-start sm:text-[0.6rem]"
-      aria-label={`${label} ${date}`}
+      className="focus-visible:ring-ring focus-visible:ring-offset-background flex shrink-0 items-center justify-center gap-1 text-[0.55rem] leading-tight whitespace-nowrap italic hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:text-[0.6rem]"
+      aria-label={`${label} ${formatCompletionDate(completedAt)}`}
       onClick={(event) => {
         event.stopPropagation();
         onViewHistory(square);
       }}
     >
-      {/* Below sm, the label+date pair takes more height than a mobile
-          square can stay a true square and fit — swap to a compact icon
-          that keeps the tap target and history-viewing affordance without
-          the text's height cost. Full text returns at sm+, where squares
-          have room. */}
-      <History aria-hidden="true" className="h-3 w-3 shrink-0 sm:hidden" />
-      <span className="hidden sm:inline">{label}</span>
-      <span className="hidden sm:inline">{date}</span>
+      <History aria-hidden="true" className="h-3 w-3 shrink-0" />
+      <span className="hidden sm:inline">{formatShortCompletionDate(completedAt)}</span>
     </button>
+  );
+
+  // A sticker-style badge straddling the square's top-right corner, so it
+  // never sits on top of the label text the way an inset checkmark did. The
+  // grid's wrapper leaves room for the part that hangs outside the square.
+  // Hidden below sm: mobile squares are too small for it to read as anything
+  // but clutter, and the solid success fill already says "done".
+  const completionStamp = (
+    <span
+      aria-hidden="true"
+      className="bg-success-foreground text-success ring-success pointer-events-none absolute -top-2 -right-2 z-[1] hidden h-5 w-5 items-center justify-center rounded-full shadow-sm ring-2 sm:flex"
+    >
+      <Check className="h-3 w-3" strokeWidth={3.5} />
+    </span>
   );
 
   if (isCounter) {
     return (
       <div
-        className={cn(sharedClassName, justCompleted && "[animation:square-complete-bounce_300ms_ease-out]")}
+        className={cn(
+          sharedClassName,
+          justCompleted && "[animation:square-complete-bounce_300ms_ease-out]",
+        )}
         onAnimationEnd={() => setJustCompleted(false)}
       >
-        {goalReached && (
-          <Check
-            aria-hidden="true"
-            // hidden below sm: reserving this badge's own space at the top
-            // of an already-tight mobile square (on top of the label, +/-
-            // row, and history icon) pushed the square's own min-content
-            // height past its width, stretching it into a rectangle again.
-            // The background already switches to the success color when
-            // the goal is reached, so completion still reads clearly on
-            // mobile without the corner badge; the badge returns at sm+
-            // where there's room for it without a fight over space.
-            className="text-success-foreground pointer-events-none absolute top-1 right-1 hidden h-4 w-4 sm:block"
-          />
-        )}
-        {/* 2 lines (not 3) below sm: a COUNTER square already spends height
+        {goalReached && completionStamp}
+        {/* The label takes whatever height the footer leaves and centers in
+            it, so the count row and date stay pinned to the bottom edge. 2
+            lines (not 3) below sm: a COUNTER square already spends height
             on the +/- row and, once it has history, the icon-only history
-            button, so a 3-line label pushes the whole cell past a true
-            square at mobile widths. The full label is still reachable via
-            the truncation tooltip. */}
-        {renderLabel("line-clamp-2 sm:line-clamp-3", "text-[0.6rem] sm:text-xs")}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            className="text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-disabled:cursor-wait aria-disabled:opacity-70 disabled:cursor-not-allowed disabled:opacity-40 sm:text-base"
-            aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Decrease progress on ${label}`}
-            aria-disabled={pending}
-            disabled={count <= 0}
-            onClick={() => onProgressChange(square, "decrement")}
-          >
-            −
-          </button>
-          <span aria-live="polite" className="text-[0.6rem] font-bold sm:text-xs">
-            {count}/{goal}
-          </span>
-          <button
-            type="button"
-            className="text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-disabled:cursor-wait aria-disabled:opacity-70 disabled:cursor-not-allowed disabled:opacity-40 sm:text-base"
-            aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Increase progress on ${label}`}
-            aria-disabled={pending}
-            disabled={count >= goal}
-            onClick={() => onProgressChange(square, "increment")}
-          >
-            +
-          </button>
+            button, so a 3-line label doesn't fit a mobile-width square. The
+            full label is still reachable via the truncation tooltip. */}
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+          {renderLabel("line-clamp-2 sm:line-clamp-3", "text-[0.6rem] sm:text-xs")}
         </div>
-        {count > 0 &&
-          latestCompletionDate &&
-          historyDateButton("Last completed:", formatCompletionDate(latestCompletionDate))}
+        <div className="flex shrink-0 flex-col items-center gap-0.5">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              className="focus-visible:ring-ring focus-visible:ring-offset-background text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-70 sm:text-base"
+              aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Decrease progress on ${label}`}
+              aria-disabled={pending}
+              disabled={count <= 0}
+              onClick={() => onProgressChange(square, "decrement")}
+            >
+              −
+            </button>
+            <span aria-live="polite" className="text-[0.6rem] font-bold sm:text-xs">
+              {count}/{goal}
+            </span>
+            <button
+              type="button"
+              className="focus-visible:ring-ring focus-visible:ring-offset-background text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-70 sm:text-base"
+              aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Increase progress on ${label}`}
+              aria-disabled={pending}
+              disabled={count >= goal}
+              onClick={() => onProgressChange(square, "increment")}
+            >
+              +
+            </button>
+          </div>
+          {count > 0 &&
+            latestCompletionDate &&
+            historyDateButton("Last completed:", latestCompletionDate)}
+        </div>
+        {isPartial && (
+          // Glanceable progress toward the goal, drawn in the square's bottom
+          // padding so it takes no height from the content above. Sets an
+          // in-progress square apart from a finished one at a glance.
+          <div
+            aria-hidden="true"
+            className="bg-success/25 pointer-events-none absolute inset-x-1.5 bottom-px h-[3px] overflow-hidden rounded-full sm:inset-x-2.5 sm:bottom-0.5 sm:h-1"
+          >
+            <div
+              className="bg-success h-full rounded-full transition-[width] duration-300 ease-out"
+              style={{ width: `${Math.round((count / goal) * 100)}%` }}
+            />
+          </div>
+        )}
       </div>
     );
   }
 
-  // 3 lines (not 4) below sm: a completed CHECK square's checkmark badge
-  // sits absolutely in the top-right corner, and a fully-4-line label
-  // centered in a mobile-width square reaches close enough to that corner
-  // to visually collide with it. Capping to 3 lines leaves headroom above
-  // the text either way; the full label is still reachable via the
-  // truncation tooltip. The same crowding also pushes the square's own
-  // content taller than its width, breaking the square aspect ratio (see
-  // the matching COUNTER comment below).
+  // 3 lines (not 4) below sm: a 4-line label plus the history icon doesn't
+  // fit a mobile-width square. The full label is still reachable via the
+  // truncation tooltip.
   const content = renderLabel("line-clamp-3 sm:line-clamp-4", "text-[0.65rem] sm:text-xs");
 
   if (!isCheckInteractive) {
@@ -559,26 +611,16 @@ function BingoSquareCell({
 
   return (
     <div
-      className={cn(sharedClassName, justCompleted && "[animation:square-complete-bounce_300ms_ease-out]")}
+      className={cn(
+        sharedClassName,
+        justCompleted && "[animation:square-complete-bounce_300ms_ease-out]",
+      )}
       onAnimationEnd={() => setJustCompleted(false)}
     >
-      {completed && (
-        <Check
-          aria-hidden="true"
-          // hidden below sm: same tradeoff as the COUNTER goalReached badge
-          // above — reserving this badge's own space at the top of an
-          // already-tight mobile square (on top of a multi-line label and
-          // the history icon) pushed the square's own min-content height
-          // past its width, stretching it into a rectangle again. The
-          // background already switches to the success color when
-          // completed, so completion still reads clearly on mobile without
-          // the corner badge; it returns at sm+ where there's room.
-          className="text-success-foreground pointer-events-none absolute top-1 right-1 hidden h-4 w-4 sm:block"
-        />
-      )}
+      {completed && completionStamp}
       <button
         type="button"
-        className="flex w-full flex-1 flex-col items-center justify-center gap-0.5 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-disabled:cursor-wait aria-disabled:opacity-70"
+        className="focus-visible:ring-ring focus-visible:ring-offset-background flex w-full flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 aria-disabled:cursor-wait aria-disabled:opacity-70"
         aria-pressed={completed}
         aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — ${completed ? "completed" : "not completed"}, tap to toggle`}
         aria-disabled={pending}
@@ -586,9 +628,7 @@ function BingoSquareCell({
       >
         {content}
       </button>
-      {completed &&
-        latestCompletionDate &&
-        historyDateButton("Completed:", formatCompletionDate(latestCompletionDate))}
+      {completed && latestCompletionDate && historyDateButton("Completed:", latestCompletionDate)}
     </div>
   );
 }
