@@ -26,6 +26,11 @@ import {
   isAllowedPhotoType,
 } from "@/lib/completion-photos";
 import { compressPhotoToFit } from "@/lib/compress-photo";
+import {
+  dateInputValueToIso,
+  isoToDateInputValue,
+  isValidDateInputValue,
+} from "@/lib/date-input";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -38,27 +43,6 @@ interface CompletionHistoryModalProps {
   onClose: () => void;
   /** Called whenever this square's completion entries are freshly fetched (initial load and after a save), so callers can keep their own "latest completion" state in sync. */
   onEntriesChange?: (entries: CompletionHistoryEntry[]) => void;
-}
-
-/** Converts an ISO 8601 timestamp to a `YYYY-MM-DD` value using local calendar date components. */
-function isoToDateInputValue(completedAt: string): string {
-  const date = new Date(completedAt);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-/** Converts a `YYYY-MM-DD` date-input value to an ISO 8601 string at local midnight for that date. */
-function dateInputValueToIso(value: string): string {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day).toISOString();
-}
-
-/** True for a complete, real `YYYY-MM-DD` value — false for "" (a cleared input) or a partial/invalid one. */
-function isValidDateInputValue(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  return !Number.isNaN(new Date(value).getTime());
 }
 
 /**
