@@ -1,11 +1,14 @@
 "use server";
 
 import { getUser } from "@/lib/auth";
+import { parseLogCompletionForm } from "@/lib/completion-log";
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
 import { ALLOWED_PHOTO_TYPES_LABEL, MAX_PHOTO_SIZE_BYTES, isAllowedPhotoType } from "@/lib/completion-photos";
 import { getCard, type Square } from "@/lib/firestore/cards";
 import {
   addCompletion,
+  createCompletion,
+  deleteCompletion,
   getCompletionCount,
   getCompletionsForSquare,
   getSortedCompletionDocs,
@@ -47,6 +50,12 @@ export type UploadCompletionPhotoResult =
   | { ok: false; error: string };
 
 export type RemoveCompletionPhotoResult = { ok: true } | { ok: false; error: string };
+
+export type LogCompletionResult =
+  | { ok: true; entry: CompletionHistoryEntry }
+  | { ok: false; error: string };
+
+export type UndoCompletionResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Resolves and validates a square on a card the current user owns, or an
@@ -98,6 +107,99 @@ export async function toggleSquareCompletion(
     return { ok: true, completed };
   } catch (error) {
     console.error("toggleSquareCompletion: failed to toggle completion", error);
+    return { ok: false, error: "Something went wrong. Try again." };
+  }
+}
+
+/**
+ * Logs a completion (date, optional note, optional photo) for a CHECK or
+ * COUNTER square the current user owns. If the photo can't be saved, the new
+ * completion is deleted again so no half-made entry is left behind.
+ */
+export async function logSquareCompletion(
+  cardId: string,
+  squareId: string,
+  formData: FormData,
+): Promise<LogCompletionResult> {
+  try {
+    const resolved = await getOwnedSquare(cardId, squareId);
+    if (!resolved.ok) return resolved;
+    const { square } = resolved;
+
+    if (square.isFreeSpace) {
+      return { ok: false, error: "Free space can't be logged." };
+    }
+
+    const count = await getCompletionCount(cardId, squareId);
+    if (square.kind === "CHECK" && count > 0) {
+      return { ok: false, error: "Already completed." };
+    }
+    if (square.kind === "COUNTER" && count >= square.goal) {
+      return { ok: false, error: "Goal already reached." };
+    }
+
+    const parsed = parseLogCompletionForm(formData, new Date());
+    if (!parsed.ok) return parsed;
+    const { completedAt, note, photo } = parsed.value;
+
+    const completionId = await createCompletion(cardId, squareId, { completedAt, note });
+    const entry: CompletionHistoryEntry = {
+      id: completionId,
+      completedAt: completedAt.toISOString(),
+      ...(note !== null ? { note } : {}),
+    };
+    if (!photo) {
+      return { ok: true, entry };
+    }
+
+    const path = completionPhotoPath(cardId, completionId, photo.type);
+    try {
+      const buffer = Buffer.from(await photo.arrayBuffer());
+      await uploadCompletionPhoto(path, buffer, photo.type);
+      await updateCompletionPhoto(cardId, completionId, path);
+    } catch (error) {
+      console.error("logSquareCompletion: failed to save photo, rolling back", error);
+      await deleteCompletion(cardId, completionId);
+      try {
+        await deleteCompletionPhoto(path);
+      } catch (cleanupError) {
+        console.error("logSquareCompletion: failed to delete orphaned photo", cleanupError);
+      }
+      return { ok: false, error: "Couldn't save the photo. Try again." };
+    }
+
+    return { ok: true, entry: { ...entry, photoUrl: await getCompletionPhotoSignedUrl(path) } };
+  } catch (error) {
+    console.error("logSquareCompletion: failed to log completion", error);
+    return { ok: false, error: "Something went wrong. Try again." };
+  }
+}
+
+/** Undoes a CHECK square's completion (and deletes its photo) for a card the current user owns. */
+export async function undoSquareCompletion(
+  cardId: string,
+  squareId: string,
+): Promise<UndoCompletionResult> {
+  try {
+    const resolved = await getOwnedSquare(cardId, squareId);
+    if (!resolved.ok) return resolved;
+
+    if (resolved.square.kind !== "CHECK") {
+      return { ok: false, error: "Only check squares can be undone this way." };
+    }
+
+    const completions = await getCompletionsForSquare(cardId, squareId);
+    await Promise.all(
+      completions.map(async (completion) => {
+        await deleteCompletion(cardId, completion.id);
+        if (completion.photoPath) {
+          await deleteCompletionPhoto(completion.photoPath);
+        }
+      }),
+    );
+    return { ok: true };
+  } catch (error) {
+    console.error("undoSquareCompletion: failed to undo completion", error);
     return { ok: false, error: "Something went wrong. Try again." };
   }
 }

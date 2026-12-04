@@ -1,0 +1,221 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/auth", () => ({ getUser: vi.fn() }));
+vi.mock("@/lib/firestore/cards", () => ({ getCard: vi.fn() }));
+vi.mock("@/lib/firestore/completions", () => ({
+  addCompletion: vi.fn(),
+  createCompletion: vi.fn(),
+  deleteCompletion: vi.fn(),
+  getCompletionCount: vi.fn(),
+  getCompletionsForSquare: vi.fn(),
+  getSortedCompletionDocs: vi.fn(),
+  removeLatestCompletion: vi.fn(),
+  toggleCompletion: vi.fn(),
+  updateCompletionDate: vi.fn(),
+  updateCompletionNote: vi.fn(),
+  updateCompletionPhoto: vi.fn(),
+}));
+vi.mock("@/lib/firebase/storage", () => ({
+  completionPhotoPath: vi.fn(),
+  deleteCompletionPhoto: vi.fn(),
+  getCompletionPhotoSignedUrl: vi.fn(),
+  uploadCompletionPhoto: vi.fn(),
+}));
+
+import { getUser } from "@/lib/auth";
+import { getCard, type Card } from "@/lib/firestore/cards";
+import {
+  createCompletion,
+  deleteCompletion,
+  getCompletionCount,
+  getCompletionsForSquare,
+  updateCompletionPhoto,
+} from "@/lib/firestore/completions";
+import {
+  completionPhotoPath,
+  deleteCompletionPhoto,
+  getCompletionPhotoSignedUrl,
+  uploadCompletionPhoto,
+} from "@/lib/firebase/storage";
+import { logSquareCompletion, undoSquareCompletion } from "./actions";
+
+const CARD_ID = "card-1";
+const PHOTO_PATH = "completion-photos/card-1/new-id-abc.jpg";
+
+const card: Card = {
+  id: CARD_ID,
+  ownerId: "user-1",
+  name: "2026 goals",
+  gridSize: 3,
+  hasFreeSpace: true,
+  layout: "SET",
+  squares: [
+    { id: "sq-check", position: 0, label: "Run a 5k", kind: "CHECK", goal: 1, isFreeSpace: false },
+    { id: "sq-count", position: 1, label: "Read 3 books", kind: "COUNTER", goal: 3, isFreeSpace: false },
+    { id: "sq-free", position: 4, label: "Free", kind: "CHECK", goal: 1, isFreeSpace: true },
+  ],
+};
+
+function logForm(fields: { completedAt: string; note?: string; photo?: File }): FormData {
+  const formData = new FormData();
+  formData.set("completedAt", fields.completedAt);
+  if (fields.note !== undefined) formData.set("note", fields.note);
+  if (fields.photo) formData.set("photo", fields.photo);
+  return formData;
+}
+
+const PAST = "2026-11-28T08:00:00.000Z";
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(getUser).mockResolvedValue({ uid: "user-1" } as Awaited<ReturnType<typeof getUser>>);
+  vi.mocked(getCard).mockResolvedValue(card);
+  vi.mocked(getCompletionCount).mockResolvedValue(0);
+  vi.mocked(createCompletion).mockResolvedValue("new-id");
+  vi.mocked(completionPhotoPath).mockReturnValue(PHOTO_PATH);
+  vi.mocked(getCompletionPhotoSignedUrl).mockResolvedValue("https://signed");
+});
+
+describe("logSquareCompletion", () => {
+  it("logs a past completion with a note and returns the entry", async () => {
+    const result = await logSquareCompletion(
+      CARD_ID,
+      "sq-check",
+      logForm({ completedAt: PAST, note: "  Done!  " }),
+    );
+
+    expect(createCompletion).toHaveBeenCalledWith(CARD_ID, "sq-check", {
+      completedAt: new Date(PAST),
+      note: "Done!",
+    });
+    expect(result).toEqual({ ok: true, entry: { id: "new-id", completedAt: PAST, note: "Done!" } });
+    expect(uploadCompletionPhoto).not.toHaveBeenCalled();
+  });
+
+  it("uploads the photo and returns its signed url", async () => {
+    const photo = new File([new Uint8Array([1, 2, 3])], "run.jpg", { type: "image/jpeg" });
+
+    const result = await logSquareCompletion(CARD_ID, "sq-count", logForm({ completedAt: PAST, photo }));
+
+    expect(completionPhotoPath).toHaveBeenCalledWith(CARD_ID, "new-id", "image/jpeg");
+    expect(uploadCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH, expect.any(Buffer), "image/jpeg");
+    expect(updateCompletionPhoto).toHaveBeenCalledWith(CARD_ID, "new-id", PHOTO_PATH);
+    expect(getCompletionPhotoSignedUrl).toHaveBeenCalledWith(PHOTO_PATH);
+    expect(result).toEqual({
+      ok: true,
+      entry: { id: "new-id", completedAt: PAST, photoUrl: "https://signed" },
+    });
+  });
+
+  it("deletes the new completion when the photo upload fails", async () => {
+    vi.mocked(uploadCompletionPhoto).mockRejectedValue(new Error("storage down"));
+    const photo = new File([new Uint8Array([1, 2, 3])], "run.jpg", { type: "image/jpeg" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST, photo }));
+
+    expect(deleteCompletion).toHaveBeenCalledWith(CARD_ID, "new-id");
+    expect(deleteCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH);
+    expect(updateCompletionPhoto).not.toHaveBeenCalled();
+    expect(result).toEqual({ ok: false, error: "Couldn't save the photo. Try again." });
+  });
+
+  it("still reports the photo error when the photo cleanup fails too", async () => {
+    vi.mocked(updateCompletionPhoto).mockRejectedValue(new Error("firestore down"));
+    vi.mocked(deleteCompletionPhoto).mockRejectedValue(new Error("storage down"));
+    const photo = new File([new Uint8Array([1, 2, 3])], "run.jpg", { type: "image/jpeg" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST, photo }));
+
+    expect(deleteCompletion).toHaveBeenCalledWith(CARD_ID, "new-id");
+    expect(result).toEqual({ ok: false, error: "Couldn't save the photo. Try again." });
+  });
+
+  it("refuses an already-completed check square", async () => {
+    vi.mocked(getCompletionCount).mockResolvedValue(1);
+
+    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST }));
+
+    expect(result).toEqual({ ok: false, error: "Already completed." });
+    expect(createCompletion).not.toHaveBeenCalled();
+  });
+
+  it("refuses a counter at its goal", async () => {
+    vi.mocked(getCompletionCount).mockResolvedValue(3);
+
+    const result = await logSquareCompletion(CARD_ID, "sq-count", logForm({ completedAt: PAST }));
+
+    expect(result).toEqual({ ok: false, error: "Goal already reached." });
+    expect(createCompletion).not.toHaveBeenCalled();
+  });
+
+  it("refuses the free space", async () => {
+    const result = await logSquareCompletion(CARD_ID, "sq-free", logForm({ completedAt: PAST }));
+
+    expect(result).toEqual({ ok: false, error: "Free space can't be logged." });
+    expect(createCompletion).not.toHaveBeenCalled();
+  });
+
+  it("refuses a future date without writing anything", async () => {
+    const future = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: future }));
+
+    expect(result).toEqual({ ok: false, error: "Completion date can't be in the future." });
+    expect(createCompletion).not.toHaveBeenCalled();
+    expect(uploadCompletionPhoto).not.toHaveBeenCalled();
+  });
+
+  it("refuses a card the user doesn't own", async () => {
+    vi.mocked(getCard).mockResolvedValue({ ...card, ownerId: "someone-else" });
+
+    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST }));
+
+    expect(result).toEqual({ ok: false, error: "Card not found." });
+    expect(createCompletion).not.toHaveBeenCalled();
+  });
+
+  it("returns a generic error instead of throwing when the write fails", async () => {
+    vi.mocked(createCompletion).mockRejectedValue(new Error("firestore down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST }));
+
+    expect(result).toEqual({ ok: false, error: "Something went wrong. Try again." });
+  });
+});
+
+describe("undoSquareCompletion", () => {
+  it("deletes a check square's completion and its photo", async () => {
+    vi.mocked(getCompletionsForSquare).mockResolvedValue([
+      { id: "comp-1", squareId: "sq-check", completedAt: new Date(PAST), photoPath: PHOTO_PATH },
+    ]);
+
+    const result = await undoSquareCompletion(CARD_ID, "sq-check");
+
+    expect(deleteCompletion).toHaveBeenCalledWith(CARD_ID, "comp-1");
+    expect(deleteCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("refuses a counter square", async () => {
+    const result = await undoSquareCompletion(CARD_ID, "sq-count");
+
+    expect(result).toEqual({ ok: false, error: "Only check squares can be undone this way." });
+    expect(deleteCompletion).not.toHaveBeenCalled();
+  });
+
+  it("returns a generic error instead of throwing when the delete fails", async () => {
+    vi.mocked(getCompletionsForSquare).mockResolvedValue([
+      { id: "comp-1", squareId: "sq-check", completedAt: new Date(PAST) },
+    ]);
+    vi.mocked(deleteCompletion).mockRejectedValue(new Error("firestore down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await undoSquareCompletion(CARD_ID, "sq-check");
+
+    expect(result).toEqual({ ok: false, error: "Something went wrong. Try again." });
+  });
+});

@@ -85,6 +85,29 @@ export async function addCompletion(
 }
 
 /**
+ * Adds a completion doc for any square kind with the given date and note
+ * (`note` is left off the doc when `null`). Returns the new doc's id.
+ */
+export async function createCompletion(
+  cardId: string,
+  squareId: string,
+  data: { completedAt: Date; note: string | null },
+): Promise<string> {
+  const completions = db.collection("cards").doc(cardId).collection("completions");
+  const ref = await completions.add({
+    squareId,
+    completedAt: data.completedAt,
+    ...(data.note !== null ? { note: data.note } : {}),
+  });
+  return ref.id;
+}
+
+/** Deletes a single completion doc. Its photo, if any, is the caller's to remove. */
+export async function deleteCompletion(cardId: string, completionId: string): Promise<void> {
+  await db.collection("cards").doc(cardId).collection("completions").doc(completionId).delete();
+}
+
+/**
  * Removes the most recent completion for a counter square, given the docs
  * the caller already fetched via `getSortedCompletionDocs`. Returns the
  * resulting completion count.
