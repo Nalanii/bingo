@@ -1,14 +1,7 @@
 "use client";
 
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type KeyboardEvent,
-} from "react";
-import { Camera, Check, ImagePlus, Trash2, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
+import { Camera, Check, ImagePlus, Trash2, Undo2, X } from "lucide-react";
 import type { Square } from "@/lib/firestore/cards";
 import {
   getSquareCompletionHistory,
@@ -17,14 +10,9 @@ import {
   updateSquareCompletionNote,
   uploadSquareCompletionPhoto,
   type CompletionHistoryEntry,
-  type UpdateCompletionDateResult,
 } from "@/app/dashboard/cards/[id]/play/actions";
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
-import {
-  dateInputValueToIso,
-  isoToDateInputValue,
-  isValidDateInputValue,
-} from "@/lib/date-input";
+import { dateInputValueToIso, isoToDateInputValue, isValidDateInputValue } from "@/lib/date-input";
 import { photoTypeError, preparePhotoForUpload } from "@/lib/prepare-photo";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
@@ -32,32 +20,51 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
+/** How long after the last keystroke a note edit is saved automatically. */
+export const NOTE_AUTOSAVE_DELAY_MS = 800;
+
+const GENERIC_ERROR = "Something went wrong. Try again.";
+
 interface CompletionHistoryModalProps {
   cardId: string;
   square: Square;
   onClose: () => void;
-  /** Called whenever this square's completion entries are freshly fetched (initial load and after a save), so callers can keep their own "latest completion" state in sync. */
+  /** Called whenever this square's completion entries are freshly fetched (initial load and after a date change), so callers can keep their own "latest completion" state in sync. */
   onEntriesChange?: (entries: CompletionHistoryEntry[]) => void;
+  /** When given, shows an "Undo completion" button that confirms first, then calls this. The caller closes the modal and performs the undo. */
+  onUndo?: () => void;
+}
+
+/** Returns a copy of `entries` ordered newest first, matching the server's order. */
+function sortNewestFirst(entries: CompletionHistoryEntry[]): CompletionHistoryEntry[] {
+  return [...entries].sort(
+    (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime(),
+  );
+}
+
+/** Returns `record` without `key`, for clearing a per-entry error. */
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([id]) => id !== key));
 }
 
 /**
- * Modal dialog listing a square's completion history, with an editable date
- * per entry and a single Save button that commits every changed entry at
- * once. Owns its own fetch/loading/error/save state.
+ * Modal dialog listing a square's completion history. Every edit saves on
+ * its own: a date as soon as a valid one is picked, a note after a short
+ * pause in typing (or on blur), and a photo on pick or remove. Owns its own
+ * fetch/loading/error/save state.
  */
 export function CompletionHistoryModal({
   cardId,
   square,
   onClose,
   onEntriesChange,
+  onUndo,
 }: CompletionHistoryModalProps) {
   const [entries, setEntries] = useState<CompletionHistoryEntry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [draftValues, setDraftValues] = useState<Record<string, string>>({});
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [dateErrors, setDateErrors] = useState<Record<string, string>>({});
   const [noteErrors, setNoteErrors] = useState<Record<string, string>>({});
   const [statusMessage, setStatusMessage] = useState("");
@@ -65,31 +72,49 @@ export function CompletionHistoryModal({
   const [photoErrors, setPhotoErrors] = useState<Record<string, string>>({});
   const [activePhotoEntryId, setActivePhotoEntryId] = useState<string | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
-  // Photos save immediately (unlike date/note, which wait for the Save
-  // button), so this is the only feedback a user gets that the upload or
-  // removal actually persisted — it flashes briefly, then clears itself.
-  const [photoSaved, setPhotoSaved] = useState<Record<string, boolean>>({});
+  // Every edit saves on its own, so this brief per-row flash is the only
+  // feedback that a date, note or photo change actually persisted.
+  const [rowSaved, setRowSaved] = useState<Record<string, boolean>>({});
 
-  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [showUndoConfirm, setShowUndoConfirm] = useState(false);
   const { state, requestClose } = useExitAnimation();
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const photoSavedTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const rowSavedTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // Mirrors of state that async save code needs to read at the moment it
+  // runs, rather than as captured by whichever render scheduled it.
+  const entriesRef = useRef<CompletionHistoryEntry[] | null>(null);
+  const draftNotesRef = useRef<Record<string, string>>({});
+  /** The last note text the server accepted, per entry; a note is "dirty" when its draft differs. */
+  const savedNotesRef = useRef<Record<string, string>>({});
+  /** Debounce timers for note autosave, per entry. */
+  const noteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  /** The latest note save per entry (each one chained after the previous), while in flight. */
+  const noteSaves = useRef<Record<string, Promise<boolean>>>({});
+  /** Bumped per date save, so a slower earlier save can't overwrite a newer one's result. */
+  const dateSaveSeq = useRef<Record<string, number>>({});
+  const closingRef = useRef(false);
 
   useEffect(() => {
-    const timeouts = photoSavedTimeouts.current;
+    entriesRef.current = entries;
+  }, [entries]);
+
+  useEffect(() => {
+    const savedTimeouts = rowSavedTimeouts.current;
+    const timers = noteTimers.current;
     return () => {
-      Object.values(timeouts).forEach(clearTimeout);
+      Object.values(savedTimeouts).forEach(clearTimeout);
+      Object.values(timers).forEach(clearTimeout);
     };
   }, []);
 
   /** Briefly flags an entry as "just saved", auto-clearing after a couple of seconds. */
-  function flashPhotoSaved(entryId: string) {
-    clearTimeout(photoSavedTimeouts.current[entryId]);
-    setPhotoSaved((prev) => ({ ...prev, [entryId]: true }));
-    photoSavedTimeouts.current[entryId] = setTimeout(() => {
-      setPhotoSaved((prev) => ({ ...prev, [entryId]: false }));
+  function flashRowSaved(entryId: string) {
+    clearTimeout(rowSavedTimeouts.current[entryId]);
+    setRowSaved((prev) => ({ ...prev, [entryId]: true }));
+    rowSavedTimeouts.current[entryId] = setTimeout(() => {
+      setRowSaved((prev) => ({ ...prev, [entryId]: false }));
     }, 2000);
   }
 
@@ -107,15 +132,19 @@ export function CompletionHistoryModal({
         setLoadError(result.error);
         setEntries(null);
       } else {
+        const notes = Object.fromEntries(
+          result.entries.map((entry) => [entry.id, entry.note ?? ""]),
+        );
+        entriesRef.current = result.entries;
+        draftNotesRef.current = notes;
+        savedNotesRef.current = { ...notes };
         setEntries(result.entries);
         setDraftValues(
           Object.fromEntries(
             result.entries.map((entry) => [entry.id, isoToDateInputValue(entry.completedAt)]),
           ),
         );
-        setDraftNotes(
-          Object.fromEntries(result.entries.map((entry) => [entry.id, entry.note ?? ""])),
-        );
+        setDraftNotes(notes);
         setDateErrors({});
         setNoteErrors({});
       }
@@ -134,28 +163,13 @@ export function CompletionHistoryModal({
   // `data-autogrow` below); this re-measures them whenever draft note text
   // changes, including the initial values loaded from Firestore.
   useLayoutEffect(() => {
-    const textareas = dialogRef.current?.querySelectorAll<HTMLTextAreaElement>(
-      "textarea[data-autogrow]",
-    );
+    const textareas =
+      dialogRef.current?.querySelectorAll<HTMLTextAreaElement>("textarea[data-autogrow]");
     textareas?.forEach((textarea) => {
       textarea.style.height = "auto";
       textarea.style.height = `${textarea.scrollHeight}px`;
     });
   }, [draftNotes]);
-
-  function isDateDirty(entry: CompletionHistoryEntry): boolean {
-    const draftValue = draftValues[entry.id];
-    return draftValue !== undefined && draftValue !== isoToDateInputValue(entry.completedAt);
-  }
-
-  function isNoteDirty(entry: CompletionHistoryEntry): boolean {
-    const draftNote = draftNotes[entry.id];
-    return draftNote !== undefined && draftNote !== (entry.note ?? "");
-  }
-
-  const dirtyEntries = (entries ?? []).filter(
-    (entry) => isDateDirty(entry) || isNoteDirty(entry),
-  );
 
   // `entries` itself stays in the server's newest-first order (bingo-grid.tsx
   // relies on entries[0] being the most recent completion); this is just a
@@ -166,113 +180,135 @@ export function CompletionHistoryModal({
       )
     : null;
 
-  /** Closes the modal directly if nothing is dirty, otherwise asks for confirmation first. */
-  function attemptClose() {
-    if (dirtyEntries.length > 0) {
-      setShowDiscardConfirm(true);
+  /**
+   * Closes the modal, first finishing any note save that is still waiting on
+   * its typing pause or in flight. Stays open if one of those saves fails,
+   * so the error and the typed text remain visible.
+   */
+  async function attemptClose() {
+    if (showUndoConfirm) {
+      setShowUndoConfirm(false);
       return;
     }
-    requestClose(onClose);
+    if (closingRef.current) return;
+
+    const pendingIds = Array.from(
+      new Set([...Object.keys(noteTimers.current), ...Object.keys(noteSaves.current)]),
+    );
+    if (pendingIds.length === 0) {
+      requestClose(onClose);
+      return;
+    }
+
+    closingRef.current = true;
+    setStatusMessage("Saving note…");
+    try {
+      const results = await Promise.all(pendingIds.map((entryId) => saveNote(entryId)));
+      if (results.every(Boolean)) requestClose(onClose);
+    } finally {
+      closingRef.current = false;
+      setStatusMessage("");
+    }
   }
 
-  useDialogA11y(dialogRef, attemptClose);
+  useDialogA11y(dialogRef, () => void attemptClose());
 
-  async function handleSaveAll() {
-    if (saving || dirtyEntries.length === 0) return;
-
-    const invalidDateEntries = dirtyEntries.filter(
-      (entry) => isDateDirty(entry) && !isValidDateInputValue(draftValues[entry.id]),
-    );
-    const invalidNoteEntries = dirtyEntries.filter(
-      (entry) => isNoteDirty(entry) && draftNotes[entry.id].trim().length > MAX_NOTE_LENGTH,
-    );
-    if (invalidDateEntries.length > 0 || invalidNoteEntries.length > 0) {
-      setDateErrors(
-        Object.fromEntries(invalidDateEntries.map((entry) => [entry.id, "Enter a valid date."])),
-      );
-      setNoteErrors(
-        Object.fromEntries(
-          invalidNoteEntries.map((entry) => [
-            entry.id,
-            `Note is too long (max ${MAX_NOTE_LENGTH} characters).`,
-          ]),
-        ),
-      );
+  function handleDateChange(entry: CompletionHistoryEntry, value: string) {
+    setDraftValues((prev) => ({ ...prev, [entry.id]: value }));
+    // A cleared or half-typed date waits for a valid one; no save, no error.
+    if (!isValidDateInputValue(value)) return;
+    if (value === isoToDateInputValue(entry.completedAt)) {
+      setDateErrors((prev) => withoutKey(prev, entry.id));
       return;
     }
+    void saveDate(entry.id, value);
+  }
 
-    setSaving(true);
-    setSaveError(null);
-    setDateErrors({});
-    setNoteErrors({});
+  async function saveDate(entryId: string, value: string) {
+    const seq = (dateSaveSeq.current[entryId] ?? 0) + 1;
+    dateSaveSeq.current[entryId] = seq;
+    const isLatest = () => dateSaveSeq.current[entryId] === seq;
+    const completedAt = dateInputValueToIso(value);
 
     try {
-      const updates: Promise<{
-        entry: CompletionHistoryEntry;
-        kind: "date" | "note";
-        result: UpdateCompletionDateResult;
-      }>[] = [];
-      for (const entry of dirtyEntries) {
-        if (isDateDirty(entry)) {
-          updates.push(
-            updateSquareCompletionDate(
-              cardId,
-              square.id,
-              entry.id,
-              dateInputValueToIso(draftValues[entry.id]),
-            ).then((result) => ({ entry, kind: "date" as const, result })),
-          );
-        }
-        if (isNoteDirty(entry)) {
-          updates.push(
-            updateSquareCompletionNote(cardId, square.id, entry.id, draftNotes[entry.id]).then(
-              (result) => ({ entry, kind: "note" as const, result }),
-            ),
-          );
-        }
-      }
-      const outcomes = await Promise.all(updates);
-
-      const failures = outcomes.filter(({ result }) => !result.ok);
-      if (failures.length > 0) {
-        setDateErrors(
-          Object.fromEntries(
-            failures
-              .filter(({ kind }) => kind === "date")
-              .map(({ entry, result }) => [entry.id, result.ok ? "" : result.error]),
-          ),
-        );
-        setNoteErrors(
-          Object.fromEntries(
-            failures
-              .filter(({ kind }) => kind === "note")
-              .map(({ entry, result }) => [entry.id, result.ok ? "" : result.error]),
-          ),
-        );
+      const result = await updateSquareCompletionDate(cardId, square.id, entryId, completedAt);
+      if (!isLatest()) return;
+      if (!result.ok) {
+        setDateErrors((prev) => ({ ...prev, [entryId]: result.error }));
         return;
       }
+      setDateErrors((prev) => withoutKey(prev, entryId));
 
       const refreshed = await getSquareCompletionHistory(cardId, square.id);
-      if (!refreshed.ok) {
-        setSaveError(refreshed.error);
-        return;
-      }
-
-      setDraftNotes(
-        Object.fromEntries(refreshed.entries.map((entry) => [entry.id, entry.note ?? ""])),
-      );
-      onEntriesChange?.(refreshed.entries);
-      requestClose(onClose);
-    } finally {
-      setSaving(false);
+      if (!isLatest()) return;
+      // The date did save; if the refetch fails, apply it locally instead so
+      // the row and the caller's "latest completion" still reflect it.
+      const nextEntries = refreshed.ok
+        ? refreshed.entries
+        : sortNewestFirst(
+            (entriesRef.current ?? []).map((entry) =>
+              entry.id === entryId ? { ...entry, completedAt } : entry,
+            ),
+          );
+      entriesRef.current = nextEntries;
+      setEntries(nextEntries);
+      onEntriesChange?.(nextEntries);
+      flashRowSaved(entryId);
+    } catch (error) {
+      console.error("saveDate: failed to update completion date", error);
+      if (isLatest()) setDateErrors((prev) => ({ ...prev, [entryId]: GENERIC_ERROR }));
     }
   }
 
-  /** Ctrl/Cmd+Enter saves from within a date input or note textarea; plain Enter is left alone. */
-  function handleSaveShortcut(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
-    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-      event.preventDefault();
-      handleSaveAll();
+  function handleNoteChange(entryId: string, value: string) {
+    draftNotesRef.current = { ...draftNotesRef.current, [entryId]: value };
+    setDraftNotes(draftNotesRef.current);
+    clearTimeout(noteTimers.current[entryId]);
+    noteTimers.current[entryId] = setTimeout(() => {
+      void saveNote(entryId);
+    }, NOTE_AUTOSAVE_DELAY_MS);
+  }
+
+  /**
+   * Saves an entry's note now (cancelling its pending typing-pause save).
+   * Chained after any save already in flight for that entry, so saves land
+   * in order. Resolves `true` once the server has the current draft.
+   */
+  function saveNote(entryId: string): Promise<boolean> {
+    clearTimeout(noteTimers.current[entryId]);
+    delete noteTimers.current[entryId];
+
+    const previous = noteSaves.current[entryId] ?? Promise.resolve(true);
+    const next = previous.then(() => performNoteSave(entryId));
+    noteSaves.current[entryId] = next;
+    void next.finally(() => {
+      if (noteSaves.current[entryId] === next) delete noteSaves.current[entryId];
+    });
+    return next;
+  }
+
+  async function performNoteSave(entryId: string): Promise<boolean> {
+    const draft = draftNotesRef.current[entryId];
+    if (draft === undefined || draft === savedNotesRef.current[entryId]) return true;
+
+    try {
+      const result = await updateSquareCompletionNote(cardId, square.id, entryId, draft);
+      if (!result.ok) {
+        setNoteErrors((prev) => ({ ...prev, [entryId]: result.error }));
+        return false;
+      }
+      savedNotesRef.current = { ...savedNotesRef.current, [entryId]: draft };
+      setEntries(
+        (prev) =>
+          prev?.map((entry) => (entry.id === entryId ? { ...entry, note: draft } : entry)) ?? prev,
+      );
+      setNoteErrors((prev) => withoutKey(prev, entryId));
+      flashRowSaved(entryId);
+      return true;
+    } catch (error) {
+      console.error("performNoteSave: failed to update completion note", error);
+      setNoteErrors((prev) => ({ ...prev, [entryId]: GENERIC_ERROR }));
+      return false;
     }
   }
 
@@ -325,7 +361,7 @@ export function CompletionHistoryModal({
             entry.id === entryId ? { ...entry, photoUrl: result.photoUrl } : entry,
           ) ?? prev,
       );
-      flashPhotoSaved(entryId);
+      flashRowSaved(entryId);
     } catch (error) {
       console.error("handlePhotoFileChange: failed to upload photo", error);
       setPhotoErrors((prev) => ({ ...prev, [entryId]: "Something went wrong. Try again." }));
@@ -354,7 +390,7 @@ export function CompletionHistoryModal({
             entry.id === entryId ? { ...entry, photoUrl: undefined } : entry,
           ) ?? prev,
       );
-      flashPhotoSaved(entryId);
+      flashRowSaved(entryId);
     } catch (error) {
       console.error("handleRemovePhoto: failed to remove photo", error);
       setPhotoErrors((prev) => ({ ...prev, [entryId]: "Something went wrong. Try again." }));
@@ -371,7 +407,7 @@ export function CompletionHistoryModal({
           ? "[animation:fade-in_150ms_ease-out]"
           : "[animation:fade-out_150ms_ease-in]",
       )}
-      onClick={attemptClose}
+      onClick={() => void attemptClose()}
     >
       <div
         ref={dialogRef}
@@ -402,8 +438,8 @@ export function CompletionHistoryModal({
           <button
             type="button"
             aria-label="Close"
-            className="border-control-border bg-card text-card-foreground flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-xs leading-none hover:border-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            onClick={attemptClose}
+            className="border-control-border bg-card text-card-foreground hover:border-secondary focus-visible:ring-ring focus-visible:ring-offset-background flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-xs leading-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            onClick={() => void attemptClose()}
           >
             ✕
           </button>
@@ -422,14 +458,14 @@ export function CompletionHistoryModal({
           )}
 
           {!loading && !loadError && entries && entries.length === 0 && (
-            <p className="text-sm [animation:fade-in_300ms_ease-out]">No completions yet.</p>
+            <p className="[animation:fade-in_300ms_ease-out] text-sm">No completions yet.</p>
           )}
 
           {!loading && !loadError && entriesAscending && entriesAscending.length > 0 && (
             <ul className="flex flex-col gap-3">
               {entriesAscending.map((entry, index) => {
                 const draftValue = draftValues[entry.id] ?? isoToDateInputValue(entry.completedAt);
-                const draftNote = draftNotes[entry.id] ?? (entry.note ?? "");
+                const draftNote = draftNotes[entry.id] ?? entry.note ?? "";
                 const dateError = dateErrors[entry.id];
                 const noteError = noteErrors[entry.id];
                 // Character count stays hidden until a note is most of the
@@ -462,13 +498,9 @@ export function CompletionHistoryModal({
                         <input
                           type="date"
                           aria-label={`Completion date, entry ${index + 1} of ${entriesAscending.length}`}
-                          className="border-control-border bg-card text-card-foreground w-full max-w-[9rem] appearance-none rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-fit"
+                          className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-full max-w-[9rem] appearance-none rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:w-fit"
                           value={draftValue}
-                          onChange={(event) =>
-                            setDraftValues((prev) => ({ ...prev, [entry.id]: event.target.value }))
-                          }
-                          onKeyDown={handleSaveShortcut}
-                          disabled={saving}
+                          onChange={(event) => handleDateChange(entry, event.target.value)}
                         />
                         {dateError && (
                           <p role="alert" className="text-destructive text-xs">
@@ -480,17 +512,14 @@ export function CompletionHistoryModal({
                     <div className="flex min-w-0 flex-1 flex-col gap-1 pl-6 sm:pl-0">
                       <textarea
                         aria-label={`Note, entry ${index + 1} of ${entriesAscending.length}`}
-                        className="border-control-border bg-card text-card-foreground w-full resize-none overflow-hidden rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                        className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-full resize-none overflow-hidden rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                         placeholder="Add a note…"
                         maxLength={MAX_NOTE_LENGTH}
                         rows={1}
                         data-autogrow
                         value={draftNote}
-                        onChange={(event) =>
-                          setDraftNotes((prev) => ({ ...prev, [entry.id]: event.target.value }))
-                        }
-                        onKeyDown={handleSaveShortcut}
-                        disabled={saving}
+                        onChange={(event) => handleNoteChange(entry.id, event.target.value)}
+                        onBlur={() => void saveNote(entry.id)}
                       />
                       {noteError && (
                         <p role="alert" className="text-destructive text-xs">
@@ -507,7 +536,7 @@ export function CompletionHistoryModal({
                           <button
                             type="button"
                             aria-label={`View photo, entry ${index + 1} of ${entriesAscending.length}`}
-                            className="border-control-border overflow-hidden rounded-[var(--radius-sm)] border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                            className="border-control-border focus-visible:ring-ring focus-visible:ring-offset-background overflow-hidden rounded-[var(--radius-sm)] border focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                             onClick={() => setLightboxUrl(entry.photoUrl ?? null)}
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element -- signed Firebase Storage URL, not a static asset next/image's optimizer would help with. */}
@@ -520,7 +549,7 @@ export function CompletionHistoryModal({
                         )}
                         <button
                           type="button"
-                          className="border-control-border bg-card text-card-foreground flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs font-medium hover:border-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40"
+                          className="border-control-border bg-card text-card-foreground hover:border-secondary focus-visible:ring-ring focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
                           disabled={photoUploading[entry.id]}
                           onClick={() => openFilePicker(entry.id)}
                         >
@@ -536,7 +565,7 @@ export function CompletionHistoryModal({
                         {entry.photoUrl && (
                           <button
                             type="button"
-                            className="text-destructive flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40"
+                            className="text-destructive focus-visible:ring-ring focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
                             disabled={photoUploading[entry.id]}
                             onClick={() => handleRemovePhoto(entry.id)}
                           >
@@ -544,10 +573,10 @@ export function CompletionHistoryModal({
                             Remove
                           </button>
                         )}
-                        {photoSaved[entry.id] && (
+                        {rowSaved[entry.id] && (
                           <span
                             role="status"
-                            className="text-muted-foreground flex items-center gap-1 text-xs [animation:fade-in_150ms_ease-out]"
+                            className="text-muted-foreground flex [animation:fade-in_150ms_ease-out] items-center gap-1 text-xs"
                           >
                             <Check className="h-3 w-3" />
                             Saved
@@ -567,20 +596,15 @@ export function CompletionHistoryModal({
           )}
         </div>
 
-        {!loading && !loadError && entries && entries.length > 0 && (
-          <div className="flex flex-col items-end gap-1">
-            {saveError && (
-              <p role="alert" className="text-destructive text-xs">
-                {saveError}
-              </p>
-            )}
+        {onUndo && (
+          <div className="flex justify-start">
             <button
               type="button"
-              className="border-control-border bg-card text-card-foreground cursor-pointer rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium hover:border-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:hover:border-control-border disabled:opacity-40"
-              disabled={dirtyEntries.length === 0 || saving}
-              onClick={handleSaveAll}
+              className="text-destructive focus-visible:ring-ring focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+              onClick={() => setShowUndoConfirm(true)}
             >
-              {saving ? "Saving…" : "Save"}
+              <Undo2 className="h-4 w-4" />
+              Undo completion
             </button>
           </div>
         )}
@@ -594,25 +618,27 @@ export function CompletionHistoryModal({
         />
       </div>
 
-      {lightboxUrl && (
-        <PhotoLightbox photoUrl={lightboxUrl} onClose={() => setLightboxUrl(null)} />
-      )}
+      {lightboxUrl && <PhotoLightbox photoUrl={lightboxUrl} onClose={() => setLightboxUrl(null)} />}
 
-      {showDiscardConfirm && (
+      {showUndoConfirm && onUndo && (
+        // Nested above this modal, so it leaves focus and Escape handling to
+        // the modal's own useDialogA11y (attemptClose dismisses it first).
         <ConfirmDialog
-          ariaLabel="Discard unsaved changes?"
+          ariaLabel={`Undo completion of ${square.label}?`}
           message={
             <>
-              Discard unsaved changes to <span className="font-bold">{square.label}</span>
-              &rsquo;s completion history?
+              Undo completion of <span className="font-bold">{square.label}</span>? This permanently
+              deletes its completion history.
             </>
           }
-          cancelLabel="Keep editing"
-          confirmLabel="Discard"
+          confirmLabel="Undo"
           zIndexClassName="z-[60]"
           manageFocus={false}
-          onCancel={() => setShowDiscardConfirm(false)}
-          onConfirm={() => requestClose(onClose)}
+          onCancel={() => setShowUndoConfirm(false)}
+          onConfirm={() => {
+            setShowUndoConfirm(false);
+            onUndo();
+          }}
         />
       )}
     </div>
@@ -651,7 +677,7 @@ function PhotoLightbox({ photoUrl, onClose }: PhotoLightboxProps) {
         <button
           type="button"
           aria-label="Close photo"
-          className="border-control-border bg-card text-card-foreground absolute right-4 top-4 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background absolute top-4 right-4 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
           onClick={onClose}
         >
           <X className="h-4 w-4" />

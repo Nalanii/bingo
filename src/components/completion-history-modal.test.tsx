@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Square } from "@/lib/firestore/cards";
 import type { CompletionHistoryEntry } from "@/app/dashboard/cards/[id]/play/actions";
@@ -13,7 +13,7 @@ import {
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
 import { MAX_PHOTO_SIZE_BYTES } from "@/lib/completion-photos";
 import { compressPhotoToFit } from "@/lib/compress-photo";
-import { CompletionHistoryModal } from "./completion-history-modal";
+import { CompletionHistoryModal, NOTE_AUTOSAVE_DELAY_MS } from "./completion-history-modal";
 
 vi.mock("@/app/dashboard/cards/[id]/play/actions", () => ({
   getSquareCompletionHistory: vi.fn(),
@@ -58,16 +58,31 @@ const baseEntry: CompletionHistoryEntry = {
   note: initialNote,
 };
 
-function renderModal() {
-  return render(<CompletionHistoryModal cardId={cardId} square={square} onClose={vi.fn()} />);
+function renderModal(props: Partial<Parameters<typeof CompletionHistoryModal>[0]> = {}) {
+  const onClose = props.onClose ?? vi.fn();
+  const onEntriesChange = props.onEntriesChange ?? vi.fn();
+  render(
+    <CompletionHistoryModal
+      cardId={cardId}
+      square={square}
+      {...props}
+      onClose={onClose}
+      onEntriesChange={onEntriesChange}
+    />,
+  );
+  return { onClose, onEntriesChange };
 }
 
 /** Waits for the loaded row's controls, since they only exist after the initial fetch resolves. */
 async function getControls() {
   const dateInput = await screen.findByLabelText("Completion date, entry 1 of 1");
   const noteTextarea = screen.getByLabelText("Note, entry 1 of 1");
-  const saveButton = screen.getByRole("button", { name: "Save" });
-  return { dateInput, noteTextarea, saveButton };
+  return { dateInput, noteTextarea };
+}
+
+/** Waits long enough for any save, refetch or exit animation (a real 150ms timeout) to have run. */
+function settle() {
+  return new Promise((resolve) => setTimeout(resolve, 250));
 }
 
 describe("CompletionHistoryModal", () => {
@@ -84,96 +99,203 @@ describe("CompletionHistoryModal", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  it("saves only the date when only the date was edited", async () => {
-    renderModal();
-    const { dateInput, saveButton } = await getControls();
+  it("saves a date as soon as a valid one is picked", async () => {
+    const { onEntriesChange } = renderModal();
+    const { dateInput } = await getControls();
 
     fireEvent.change(dateInput, { target: { value: "2026-08-05" } });
-    fireEvent.click(saveButton);
 
     await waitFor(() => expect(mockUpdateDate).toHaveBeenCalledTimes(1));
     expect(mockUpdateDate).toHaveBeenCalledWith(cardId, square.id, "entry-1", expect.any(String));
     expect(mockUpdateNote).not.toHaveBeenCalled();
     await waitFor(() => expect(mockGetHistory).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(onEntriesChange).toHaveBeenLastCalledWith([baseEntry]);
   });
 
-  it("saves only the note when only the note was edited", async () => {
+  it("does nothing for a cleared date", async () => {
     renderModal();
-    const { noteTextarea, saveButton } = await getControls();
+    const { dateInput } = await getControls();
+
+    fireEvent.change(dateInput, { target: { value: "" } });
+    await settle();
+
+    expect(mockUpdateDate).not.toHaveBeenCalled();
+    expect(mockGetHistory).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("saves a note on blur", async () => {
+    renderModal();
+    const { noteTextarea } = await getControls();
 
     fireEvent.change(noteTextarea, { target: { value: "Updated note" } });
-    fireEvent.click(saveButton);
+    fireEvent.blur(noteTextarea);
 
     await waitFor(() => expect(mockUpdateNote).toHaveBeenCalledTimes(1));
     expect(mockUpdateNote).toHaveBeenCalledWith(cardId, square.id, "entry-1", "Updated note");
     expect(mockUpdateDate).not.toHaveBeenCalled();
-    await waitFor(() => expect(mockGetHistory).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
   });
 
-  it("saves both the date and the note when both were edited", async () => {
+  it("does not save a note on blur when it is unchanged", async () => {
     renderModal();
-    const { dateInput, noteTextarea, saveButton } = await getControls();
+    const { noteTextarea } = await getControls();
 
-    fireEvent.change(dateInput, { target: { value: "2026-08-05" } });
-    fireEvent.change(noteTextarea, { target: { value: "Updated note" } });
-    fireEvent.click(saveButton);
+    fireEvent.blur(noteTextarea);
+    await settle();
 
-    await waitFor(() => expect(mockUpdateDate).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mockUpdateNote).toHaveBeenCalledTimes(1));
-    expect(mockUpdateDate).toHaveBeenCalledWith(cardId, square.id, "entry-1", expect.any(String));
-    expect(mockUpdateNote).toHaveBeenCalledWith(cardId, square.id, "entry-1", "Updated note");
-    await waitFor(() => expect(mockGetHistory).toHaveBeenCalledTimes(2));
+    expect(mockUpdateNote).not.toHaveBeenCalled();
   });
 
-  it("shows a date-update failure under the date input, not the note textarea, when the note update succeeds", async () => {
+  it("saves a note after the typing pause", async () => {
+    renderModal();
+    const { noteTextarea } = await getControls();
+    vi.useFakeTimers();
+
+    fireEvent.change(noteTextarea, { target: { value: "Updated" } });
+    fireEvent.change(noteTextarea, { target: { value: "Updated note" } });
+    await act(async () => {
+      vi.advanceTimersByTime(NOTE_AUTOSAVE_DELAY_MS - 1);
+    });
+    expect(mockUpdateNote).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(mockUpdateNote).toHaveBeenCalledTimes(1);
+    expect(mockUpdateNote).toHaveBeenCalledWith(cardId, square.id, "entry-1", "Updated note");
+  });
+
+  it("saves a pending note before closing", async () => {
+    const { onClose } = renderModal();
+    const { noteTextarea } = await getControls();
+
+    fireEvent.change(noteTextarea, { target: { value: "Updated note" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(mockUpdateNote).toHaveBeenCalledTimes(1);
+    expect(mockUpdateNote).toHaveBeenCalledWith(cardId, square.id, "entry-1", "Updated note");
+    expect(mockUpdateNote.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(onClose).mock.invocationCallOrder[0],
+    );
+  });
+
+  it("closes right away when no note save is pending", async () => {
+    const { onClose } = renderModal();
+    await getControls();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(mockUpdateNote).not.toHaveBeenCalled();
+  });
+
+  it("stays open with the typed note when the save on close fails", async () => {
+    mockUpdateNote.mockResolvedValue({ ok: false, error: "Bad note." });
+    const { onClose } = renderModal();
+    const { noteTextarea } = await getControls();
+
+    fireEvent.change(noteTextarea, { target: { value: "Updated note" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(await screen.findByText("Bad note.")).toBeInTheDocument();
+    await settle();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(noteTextarea).toHaveValue("Updated note");
+    expect(
+      screen.getByRole("dialog", { name: `Completion history for ${square.label}` }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a date error under the date input, not the note textarea", async () => {
     mockUpdateDate.mockResolvedValue({
       ok: false,
       error: "Completion date can't be in the future.",
     });
     renderModal();
-    const { dateInput, noteTextarea, saveButton } = await getControls();
+    const { dateInput, noteTextarea } = await getControls();
 
     fireEvent.change(dateInput, { target: { value: "2026-08-05" } });
-    fireEvent.change(noteTextarea, { target: { value: "Updated note" } });
-    fireEvent.click(saveButton);
 
     await waitFor(() => expect(mockUpdateDate).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mockUpdateNote).toHaveBeenCalledTimes(1));
-
     const dateError = await screen.findByText("Completion date can't be in the future.");
-    // The old implementation rendered every row error in one shared slot
-    // positioned after the note textarea, regardless of which control the
-    // error was actually about. The fix renders each field's error directly
-    // under that field, so the date error must be the date input's sibling.
+    // Each field's error renders directly under that field, so the date
+    // error must be the date input's sibling, not something near the note.
     expect(dateInput.nextElementSibling).toBe(dateError);
     expect(noteTextarea.nextElementSibling?.textContent ?? "").not.toContain(
       "Completion date can't be in the future.",
     );
-    // The note update succeeded, so no note error should render at all.
-    expect(screen.queryByText(/^Bad note/)).not.toBeInTheDocument();
+    // The failed save keeps the picked date and skips the refetch.
+    expect(dateInput).toHaveValue("2026-08-05");
+    expect(mockGetHistory).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Saved")).not.toBeInTheDocument();
   });
 
-  it("keeps both a date error and a note error visible when both updates fail for the same entry", async () => {
+  it("keeps both a date error and a note error visible when both saves fail for the same entry", async () => {
     mockUpdateDate.mockResolvedValue({ ok: false, error: "Bad date." });
     mockUpdateNote.mockResolvedValue({ ok: false, error: "Bad note." });
     renderModal();
-    const { dateInput, noteTextarea, saveButton } = await getControls();
+    const { dateInput, noteTextarea } = await getControls();
 
     fireEvent.change(dateInput, { target: { value: "2026-08-05" } });
     fireEvent.change(noteTextarea, { target: { value: "Updated note" } });
-    fireEvent.click(saveButton);
+    fireEvent.blur(noteTextarea);
 
-    await waitFor(() => expect(mockUpdateDate).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mockUpdateNote).toHaveBeenCalledTimes(1));
-
-    // Old behavior merged both failures into a single `rowErrors[entry.id]`
-    // slot via Object.fromEntries, so whichever update's outcome was written
-    // last silently clobbered the other -- only one message ever survived.
     expect(await screen.findByText("Bad date.")).toBeInTheDocument();
     expect(await screen.findByText("Bad note.")).toBeInTheDocument();
+    expect(noteTextarea).toHaveValue("Updated note");
+  });
+
+  it("has no Save button", async () => {
+    renderModal();
+    await getControls();
+
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  });
+
+  it("shows Undo completion only when onUndo is given", async () => {
+    renderModal();
+    await getControls();
+
+    expect(screen.queryByRole("button", { name: "Undo completion" })).not.toBeInTheDocument();
+  });
+
+  it("asks before undoing, then calls onUndo", async () => {
+    const onUndo = vi.fn();
+    renderModal({ onUndo });
+    await getControls();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo completion" }));
+
+    const confirm = screen.getByRole("alertdialog", {
+      name: `Undo completion of ${square.label}?`,
+    });
+    expect(confirm).toHaveTextContent(
+      `Undo completion of ${square.label}? This permanently deletes its completion history.`,
+    );
+    expect(onUndo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+    await waitFor(() => expect(onUndo).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not undo when the confirmation is cancelled", async () => {
+    const onUndo = vi.fn();
+    renderModal({ onUndo });
+    await getControls();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo completion" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(onUndo).not.toHaveBeenCalled();
   });
 
   it("hides the character counter for a short note and shows it once the note nears the length limit", async () => {
@@ -201,14 +323,19 @@ describe("CompletionHistoryModal", () => {
     fireEvent.change(fileInput, { target: { files: [file] } });
 
     await waitFor(() => expect(mockUploadPhoto).toHaveBeenCalledTimes(1));
-    expect(mockUploadPhoto).toHaveBeenCalledWith(cardId, square.id, "entry-1", expect.any(FormData));
+    expect(mockUploadPhoto).toHaveBeenCalledWith(
+      cardId,
+      square.id,
+      "entry-1",
+      expect.any(FormData),
+    );
     expect(await screen.findByAltText("Photo for entry 1")).toBeInTheDocument();
   });
 
-  it("shows a transient Saved confirmation after a photo upload, since photos aren't part of the Save button flow", async () => {
+  it("shows a transient Saved confirmation after a photo upload", async () => {
     mockUploadPhoto.mockResolvedValue({ ok: true, photoUrl: "https://storage.example/photo.png" });
     renderModal();
-    const { saveButton } = await getControls();
+    await getControls();
 
     fireEvent.click(screen.getByRole("button", { name: "Add photo" }));
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
@@ -216,8 +343,9 @@ describe("CompletionHistoryModal", () => {
 
     await waitFor(() => expect(mockUploadPhoto).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Saved")).toBeInTheDocument();
-    // Uploading a photo alone shouldn't dirty the date/note draft state.
-    expect(saveButton).toBeDisabled();
+    // A photo change alone shouldn't save the date or note.
+    expect(mockUpdateDate).not.toHaveBeenCalled();
+    expect(mockUpdateNote).not.toHaveBeenCalled();
   });
 
   it("uploads a photo within the limit as-is, without compressing it", async () => {
