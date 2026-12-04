@@ -1,0 +1,194 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Square } from "@/lib/firestore/cards";
+import {
+  logSquareCompletion,
+  type CompletionHistoryEntry,
+} from "@/app/dashboard/cards/[id]/play/actions";
+import { MAX_PHOTO_SIZE_BYTES } from "@/lib/completion-photos";
+import { compressPhotoToFit } from "@/lib/compress-photo";
+import { todayDateInputValue } from "@/lib/date-input";
+import { LogCompletionDialog } from "./log-completion-dialog";
+
+vi.mock("@/app/dashboard/cards/[id]/play/actions", () => ({
+  logSquareCompletion: vi.fn(),
+}));
+
+// jsdom has no canvas encoder, so the compression itself is covered by
+// compress-photo.test.ts; here it's mocked to test the dialog's handling.
+vi.mock("@/lib/compress-photo", () => ({
+  compressPhotoToFit: vi.fn(),
+}));
+
+const mockLog = vi.mocked(logSquareCompletion);
+const mockCompress = vi.mocked(compressPhotoToFit);
+
+/** Builds a fake image File of the given size, for photo-picker tests. */
+function makeImageFile(name: string, sizeBytes: number, type = "image/png"): File {
+  return new File([new Uint8Array(sizeBytes)], name, { type });
+}
+
+const cardId = "card-1";
+const square: Square = {
+  id: "square-1",
+  position: 0,
+  label: "Read a book",
+  kind: "CHECK",
+  goal: 1,
+  isFreeSpace: false,
+};
+
+const loggedEntry: CompletionHistoryEntry = {
+  id: "entry-1",
+  completedAt: "2026-11-28T00:00:00.000Z",
+};
+
+function renderDialog() {
+  const onClose = vi.fn();
+  const onLogged = vi.fn();
+  render(
+    <LogCompletionDialog cardId={cardId} square={square} onClose={onClose} onLogged={onLogged} />,
+  );
+  return { onClose, onLogged };
+}
+
+/** Picks `file` through the dialog's "Add photo" button and hidden file input. */
+function pickPhoto(file: File) {
+  fireEvent.click(screen.getByRole("button", { name: "Add photo" }));
+  const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+  fireEvent.change(fileInput, { target: { files: [file] } });
+}
+
+/** The FormData passed to the most recent `logSquareCompletion` call. */
+function sentFormData(): FormData {
+  return mockLog.mock.calls[mockLog.mock.calls.length - 1][2];
+}
+
+describe("LogCompletionDialog", () => {
+  let objectUrlCount = 0;
+
+  beforeEach(() => {
+    mockLog.mockReset();
+    mockCompress.mockReset();
+    mockLog.mockResolvedValue({ ok: true, entry: loggedEntry });
+    objectUrlCount = 0;
+    URL.createObjectURL = vi.fn(() => `blob:photo-${++objectUrlCount}`);
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("defaults the date to today and logs with two taps", async () => {
+    const { onLogged } = renderDialog();
+
+    expect(screen.getByLabelText("Date")).toHaveValue(todayDateInputValue());
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(mockLog).toHaveBeenCalledTimes(1));
+    expect(mockLog).toHaveBeenCalledWith(cardId, square.id, expect.any(FormData));
+    const completedAt = sentFormData().get("completedAt") as string;
+    expect(Math.abs(new Date(completedAt).getTime() - Date.now())).toBeLessThan(5000);
+    await waitFor(() => expect(onLogged).toHaveBeenCalledWith(loggedEntry));
+  });
+
+  it("sends a past date at local midnight, the note and the photo", async () => {
+    renderDialog();
+
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-11-28" } });
+    const photo = makeImageFile("photo.png", 1024);
+    pickPhoto(photo);
+    expect(await screen.findByAltText("Selected photo")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Finished it!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(mockLog).toHaveBeenCalledTimes(1));
+    const formData = sentFormData();
+    expect(formData.get("completedAt")).toBe(new Date(2026, 10, 28).toISOString());
+    expect(formData.get("note")).toBe("Finished it!");
+    expect(formData.get("photo")).toBeInstanceOf(File);
+    expect(formData.get("photo")).toBe(photo);
+    expect(mockCompress).not.toHaveBeenCalled();
+  });
+
+  it("shrinks an oversized photo before sending it", async () => {
+    const compressed = makeImageFile("huge.jpg", 1024, "image/jpeg");
+    mockCompress.mockResolvedValue(compressed);
+    renderDialog();
+
+    const original = makeImageFile("huge.png", MAX_PHOTO_SIZE_BYTES + 1);
+    pickPhoto(original);
+    expect(await screen.findByAltText("Selected photo")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(mockLog).toHaveBeenCalledTimes(1));
+    expect(mockCompress).toHaveBeenCalledWith(original, MAX_PHOTO_SIZE_BYTES);
+    expect(sentFormData().get("photo")).toBe(compressed);
+  });
+
+  it("shows the can't-shrink message when compression fails, without calling the action", async () => {
+    mockCompress.mockResolvedValue(null);
+    renderDialog();
+
+    pickPhoto(makeImageFile("huge.png", MAX_PHOTO_SIZE_BYTES + 1));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't be shrunk/);
+    expect(screen.queryByAltText("Selected photo")).not.toBeInTheDocument();
+    expect(mockLog).not.toHaveBeenCalled();
+  });
+
+  it("keeps the user's input when logging fails", async () => {
+    mockLog.mockResolvedValue({ ok: false, error: "Couldn't save the photo. Try again." });
+    const { onLogged, onClose } = renderDialog();
+
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-11-28" } });
+    pickPhoto(makeImageFile("photo.png", 1024));
+    expect(await screen.findByAltText("Selected photo")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Finished it!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't save the photo. Try again.",
+    );
+    expect(screen.getByLabelText("Note")).toHaveValue("Finished it!");
+    expect(screen.getByLabelText("Date")).toHaveValue("2026-11-28");
+    expect(screen.getByAltText("Selected photo")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
+    expect(onLogged).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks before discarding a typed note", () => {
+    const { onClose } = renderDialog();
+
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Halfway there" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.getByText("Discard this entry?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep editing" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes immediately when nothing was entered", async () => {
+    const { onClose } = renderDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.queryByText("Discard this entry?")).not.toBeInTheDocument();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("revokes the thumbnail's object URL when the photo is removed", async () => {
+    renderDialog();
+
+    pickPhoto(makeImageFile("photo.png", 1024));
+    expect(await screen.findByAltText("Selected photo")).toHaveAttribute("src", "blob:photo-1");
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+    expect(screen.queryByAltText("Selected photo")).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:photo-1");
+  });
+});
