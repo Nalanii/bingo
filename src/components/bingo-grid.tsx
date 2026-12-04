@@ -9,12 +9,12 @@ import { computeClientProgress, isSquareDone } from "@/lib/cards/client-progress
 import {
   decrementSquareProgress,
   getSquareCompletionHistory,
-  incrementSquareProgress,
-  toggleSquareCompletion,
+  undoSquareCompletion,
+  type CompletionHistoryEntry,
 } from "@/app/dashboard/cards/[id]/play/actions";
 import { CompletionHistoryModal } from "@/components/completion-history-modal";
+import { LogCompletionDialog } from "@/components/log-completion-dialog";
 import { BingoCelebration } from "@/components/bingo-celebration";
-import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Tooltip } from "@/components/ui/tooltip";
 
 interface BingoGridProps {
@@ -49,9 +49,19 @@ function formatShortCompletionDate(completedAt: string): string {
 }
 
 /**
+ * Returns whichever of two ISO 8601 timestamps is later. Used for a square's
+ * footer date, so logging a backdated entry never replaces a newer date.
+ */
+export function newerIso(current: string | undefined, candidate: string): string {
+  if (current === undefined) return candidate;
+  return new Date(candidate).getTime() > new Date(current).getTime() ? candidate : current;
+}
+
+/**
  * Renders a bingo card's squares as a responsive, mobile-first CSS grid.
- * CHECK squares are tappable to toggle completion; COUNTER squares expose
- * increment/decrement controls that track progress toward their goal.
+ * Tapping an incomplete CHECK square, or + on a COUNTER square, opens the log
+ * form; tapping a completed CHECK square opens its history (with Undo).
+ * COUNTER − removes the latest entry in one tap.
  */
 export function BingoGrid({
   cardId,
@@ -71,7 +81,7 @@ export function BingoGrid({
   const [pendingSquareIds, setPendingSquareIds] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [historySquare, setHistorySquare] = useState<Square | null>(null);
-  const [squareToUncheck, setSquareToUncheck] = useState<Square | null>(null);
+  const [logSquare, setLogSquare] = useState<Square | null>(null);
 
   const [celebrationTrigger, setCelebrationTrigger] = useState(0);
   const [newLines, setNewLines] = useState<BingoLine[]>([]);
@@ -151,83 +161,95 @@ export function BingoGrid({
   const slotCount = gridSize * gridSize;
   const slots = Array.from({ length: slotCount }, (_, position) => squaresByPosition.get(position));
 
-  function handleToggle(square: Square) {
-    if (pendingSquareIds.has(square.id)) return;
-
-    // Un-checking deletes the square's only completion doc, permanently
-    // losing its completed date — confirm before doing that.
-    if (completedSquareIds.has(square.id)) {
-      setSquareToUncheck(square);
-      return;
-    }
-
-    performToggle(square);
-  }
-
-  async function performToggle(square: Square) {
-    const wasCompleted = completedSquareIds.has(square.id);
-    setError(null);
-    setPendingSquareIds((prev) => new Set(prev).add(square.id));
-    setCompletedSquareIds((prev) => {
+  function setSquarePending(squareId: string, pending: boolean) {
+    setPendingSquareIds((prev) => {
       const next = new Set(prev);
-      if (wasCompleted) {
-        next.delete(square.id);
+      if (pending) {
+        next.add(squareId);
       } else {
-        next.add(square.id);
+        next.delete(squareId);
       }
       return next;
     });
+  }
+
+  /**
+   * An incomplete CHECK square opens the log form; nothing is logged until
+   * its Add. A completed one opens its history, where it can be undone.
+   */
+  function handleCheckTap(square: Square) {
+    if (pendingSquareIds.has(square.id)) return;
+    setError(null);
+
+    if (completedSquareIds.has(square.id)) {
+      setHistorySquare(square);
+      return;
+    }
+
+    setLogSquare(square);
+  }
+
+  /** Applies a completion the log form just saved to the square it was logged for. */
+  function handleLogged(square: Square, entry: CompletionHistoryEntry) {
+    if (square.kind === "CHECK") {
+      setCompletedSquareIds((prev) => new Set(prev).add(square.id));
+    } else {
+      setCounts((prev) => ({ ...prev, [square.id]: (prev[square.id] ?? 0) + 1 }));
+    }
+    setLatestCompletionDates((prev) => ({
+      ...prev,
+      [square.id]: newerIso(prev[square.id], entry.completedAt),
+    }));
+  }
+
+  /** Deletes a CHECK square's completion (confirmed in the history modal, which is closed first). */
+  async function handleUndo(square: Square) {
+    setHistorySquare(null);
+    setError(null);
+    setSquarePending(square.id, true);
 
     try {
-      const result = await toggleSquareCompletion(cardId, square.id);
+      const result = await undoSquareCompletion(cardId, square.id);
       if (!result.ok) {
-        setCompletedSquareIds((prev) => {
-          const next = new Set(prev);
-          if (wasCompleted) {
-            next.add(square.id);
-          } else {
-            next.delete(square.id);
-          }
-          return next;
-        });
         setError(result.error);
-      } else {
-        setCompletedSquareIds((prev) => {
-          const next = new Set(prev);
-          if (result.completed) {
-            next.add(square.id);
-          } else {
-            next.delete(square.id);
-          }
-          return next;
-        });
-        await refreshLatestCompletionDate(square.id);
+        return;
       }
-    } finally {
-      setPendingSquareIds((prev) => {
+
+      setCompletedSquareIds((prev) => {
         const next = new Set(prev);
         next.delete(square.id);
         return next;
       });
+      setLatestCompletionDates((prev) => {
+        const next = { ...prev };
+        delete next[square.id];
+        return next;
+      });
+    } catch (error) {
+      console.error("handleUndo: failed to undo completion", error);
+      setError("Something went wrong. Try again.");
+    } finally {
+      setSquarePending(square.id, false);
     }
   }
 
   async function handleProgressChange(square: Square, direction: "increment" | "decrement") {
     if (pendingSquareIds.has(square.id)) return;
 
+    // + opens the log form; the count only goes up once its Add succeeds.
+    if (direction === "increment") {
+      setError(null);
+      setLogSquare(square);
+      return;
+    }
+
     const previousCount = counts[square.id] ?? 0;
     setError(null);
-    setPendingSquareIds((prev) => new Set(prev).add(square.id));
-    setCounts((prev) => ({
-      ...prev,
-      [square.id]: direction === "increment" ? previousCount + 1 : Math.max(previousCount - 1, 0),
-    }));
+    setSquarePending(square.id, true);
+    setCounts((prev) => ({ ...prev, [square.id]: Math.max(previousCount - 1, 0) }));
 
     try {
-      const result =
-        direction === "increment"
-          ? await incrementSquareProgress(cardId, square.id)
-          : await decrementSquareProgress(cardId, square.id);
+      const result = await decrementSquareProgress(cardId, square.id);
 
       if (!result.ok) {
         setCounts((prev) => ({ ...prev, [square.id]: previousCount }));
@@ -237,11 +259,7 @@ export function BingoGrid({
         await refreshLatestCompletionDate(square.id);
       }
     } finally {
-      setPendingSquareIds((prev) => {
-        const next = new Set(prev);
-        next.delete(square.id);
-        return next;
-      });
+      setSquarePending(square.id, false);
     }
   }
 
@@ -320,7 +338,7 @@ export function BingoGrid({
               count={square ? (counts[square.id] ?? 0) : 0}
               latestCompletionDate={square ? latestCompletionDates[square.id] : undefined}
               pending={square ? pendingSquareIds.has(square.id) : false}
-              onToggle={handleToggle}
+              onCheckTap={handleCheckTap}
               onProgressChange={handleProgressChange}
               onViewHistory={setHistorySquare}
             />
@@ -348,24 +366,20 @@ export function BingoGrid({
               return next;
             });
           }}
+          // Only a CHECK square can be undone as a whole; a counter's entries
+          // come off one at a time with its − button.
+          onUndo={historySquare.kind === "CHECK" ? () => handleUndo(historySquare) : undefined}
         />
       )}
-      {squareToUncheck && (
-        <ConfirmDialog
-          ariaLabel={`Undo completion of ${squareToUncheck.label}?`}
-          message={
-            <>
-              Undo completion of <span className="font-bold">{squareToUncheck.label}</span>? This
-              permanently deletes its completion history.
-            </>
-          }
-          confirmLabel="Undo"
-          onCancel={() => setSquareToUncheck(null)}
-          onConfirm={() => {
-            const square = squareToUncheck;
-            setSquareToUncheck(null);
-            performToggle(square);
-          }}
+      {logSquare && (
+        <LogCompletionDialog
+          // Keyed so a different square always opens a fresh form (date
+          // reset to today, no leftover photo or note).
+          key={logSquare.id}
+          cardId={cardId}
+          square={logSquare}
+          onClose={() => setLogSquare(null)}
+          onLogged={(entry) => handleLogged(logSquare, entry)}
         />
       )}
     </div>
@@ -390,7 +404,7 @@ function BingoSquareCell({
   count,
   latestCompletionDate,
   pending,
-  onToggle,
+  onCheckTap,
   onProgressChange,
   onViewHistory,
 }: {
@@ -400,7 +414,7 @@ function BingoSquareCell({
   count: number;
   latestCompletionDate: string | undefined;
   pending: boolean;
-  onToggle: (square: Square) => void;
+  onCheckTap: (square: Square) => void;
   onProgressChange: (square: Square, direction: "increment" | "decrement") => void;
   onViewHistory: (square: Square) => void;
 }) {
@@ -622,9 +636,9 @@ function BingoSquareCell({
         type="button"
         className="focus-visible:ring-ring focus-visible:ring-offset-background flex w-full flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 aria-disabled:cursor-wait aria-disabled:opacity-70"
         aria-pressed={completed}
-        aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — ${completed ? "completed" : "not completed"}, tap to toggle`}
+        aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — ${completed ? "completed, tap to view" : "not completed, tap to log"}`}
         aria-disabled={pending}
-        onClick={() => onToggle(square)}
+        onClick={() => onCheckTap(square)}
       >
         {content}
       </button>

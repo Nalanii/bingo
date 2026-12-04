@@ -32,8 +32,9 @@ challenge, a year of adventures, a chore chart — not just games.
 - 🔲 **3×3 or 5×5** grids, with an optional **free space**.
 - ✅ **Two square types** — _check_ (one and done) and _counter_ (reach a target).
 - 🎲 **Random or set order** — shuffle squares into a fixed layout, or keep your order.
-- 🕒 **Completion logging** — every completion is timestamped, with an optional
-  note and photo, and editable later from a full history modal.
+- 🕒 **Completion logging** — tap a square or **+** to log it with a date
+  (today or a past day), an optional photo and a note, all in one step. Edits
+  in the square's history save automatically.
 - 🏆 **Animated BINGO celebration** — completed rows, columns, and diagonals
   (plus a full blackout) trigger a confetti celebration.
 - 🖼️ **Export to image** — export a card as square PNG pages: the board first,
@@ -110,9 +111,10 @@ challenge, a year of adventures, a chore chart — not just games.
 1. Sign in with Google from the landing page.
 2. Build a card: pick a 3×3 or 5×5 grid, an optional free space, and fill in
    each square as either a one-and-done **check** or a **counter** goal.
-3. Play it: tap a check square to mark it done, or increment/decrement a
-   counter toward its goal. Every completion is logged with a date you can
-   edit later from the square's history.
+3. Play it: tap a check square, or **+** on a counter, to log it with a date,
+   photo and note, then tap **Add**. Tap a done check square, or any square's
+   date, to see its history, where edits save automatically; **−** takes a
+   counter back one.
 4. Complete a row, column, or diagonal for a **BINGO** celebration — or fill
    the whole card for a full blackout celebration.
 

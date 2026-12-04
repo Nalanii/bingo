@@ -4,14 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/auth", () => ({ getUser: vi.fn() }));
 vi.mock("@/lib/firestore/cards", () => ({ getCard: vi.fn() }));
 vi.mock("@/lib/firestore/completions", () => ({
-  addCompletion: vi.fn(),
   createCompletion: vi.fn(),
   deleteCompletion: vi.fn(),
   getCompletionCount: vi.fn(),
   getCompletionsForSquare: vi.fn(),
   getSortedCompletionDocs: vi.fn(),
   removeLatestCompletion: vi.fn(),
-  toggleCompletion: vi.fn(),
   updateCompletionDate: vi.fn(),
   updateCompletionNote: vi.fn(),
   updateCompletionPhoto: vi.fn(),

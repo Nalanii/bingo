@@ -6,14 +6,12 @@ import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
 import { ALLOWED_PHOTO_TYPES_LABEL, MAX_PHOTO_SIZE_BYTES, isAllowedPhotoType } from "@/lib/completion-photos";
 import { getCard, type Square } from "@/lib/firestore/cards";
 import {
-  addCompletion,
   createCompletion,
   deleteCompletion,
   getCompletionCount,
   getCompletionsForSquare,
   getSortedCompletionDocs,
   removeLatestCompletion,
-  toggleCompletion,
   updateCompletionDate,
   updateCompletionNote,
   updateCompletionPhoto,
@@ -25,10 +23,6 @@ import {
   getCompletionPhotoSignedUrl,
   uploadCompletionPhoto,
 } from "@/lib/firebase/storage";
-
-export type ToggleCompletionResult =
-  | { ok: true; completed: boolean }
-  | { ok: false; error: string };
 
 export type CounterProgressResult = { ok: true; count: number } | { ok: false; error: string };
 
@@ -82,33 +76,6 @@ async function getOwnedSquare(
   }
 
   return { ok: true, square };
-}
-
-/** Toggles a CHECK square's completion for a card the current user owns. */
-export async function toggleSquareCompletion(
-  cardId: string,
-  squareId: string,
-): Promise<ToggleCompletionResult> {
-  const resolved = await getOwnedSquare(cardId, squareId);
-  if (!resolved.ok) return resolved;
-
-  if (resolved.square.kind !== "CHECK") {
-    return { ok: false, error: "Only check squares can be toggled this way." };
-  }
-
-  try {
-    const existing = await getCompletionsForSquare(cardId, squareId);
-    const completed = await toggleCompletion(cardId, squareId);
-
-    if (!completed && existing[0]?.photoPath) {
-      await deleteCompletionPhoto(existing[0].photoPath);
-    }
-
-    return { ok: true, completed };
-  } catch (error) {
-    console.error("toggleSquareCompletion: failed to toggle completion", error);
-    return { ok: false, error: "Something went wrong. Try again." };
-  }
 }
 
 /**
@@ -217,28 +184,6 @@ async function getOwnedCounterSquare(
   }
 
   return resolved;
-}
-
-/** Logs a Completion for a COUNTER square, incrementing its progress. */
-export async function incrementSquareProgress(
-  cardId: string,
-  squareId: string,
-): Promise<CounterProgressResult> {
-  const resolved = await getOwnedCounterSquare(cardId, squareId);
-  if (!resolved.ok) return resolved;
-
-  try {
-    const currentCount = await getCompletionCount(cardId, squareId);
-    if (currentCount >= resolved.square.goal) {
-      return { ok: false, error: "Goal already reached." };
-    }
-
-    const count = await addCompletion(cardId, squareId, currentCount);
-    return { ok: true, count };
-  } catch (error) {
-    console.error("incrementSquareProgress: failed to add completion", error);
-    return { ok: false, error: "Something went wrong. Try again." };
-  }
 }
 
 /** Removes the most recent Completion for a COUNTER square, decrementing its progress. */

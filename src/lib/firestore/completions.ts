@@ -56,34 +56,6 @@ export async function getCompletionCount(cardId: string, squareId: string): Prom
   return count.data().count;
 }
 
-/** Toggles a square's completion: deletes an existing completion or creates a new one. Returns the resulting completed state. */
-export async function toggleCompletion(cardId: string, squareId: string): Promise<boolean> {
-  const completions = db.collection("cards").doc(cardId).collection("completions");
-  const existing = await completions.where("squareId", "==", squareId).limit(1).get();
-
-  if (!existing.empty) {
-    await existing.docs[0].ref.delete();
-    return false;
-  }
-
-  await completions.add({ squareId, completedAt: new Date() });
-  return true;
-}
-
-/**
- * Logs a new completion for a counter square. Returns the resulting
- * completion count, derived from `currentCount` rather than re-querying.
- */
-export async function addCompletion(
-  cardId: string,
-  squareId: string,
-  currentCount: number,
-): Promise<number> {
-  const completions = db.collection("cards").doc(cardId).collection("completions");
-  await completions.add({ squareId, completedAt: new Date() });
-  return currentCount + 1;
-}
-
 /**
  * Adds a completion doc for any square kind with the given date and note
  * (`note` is left off the doc when `null`). Returns the new doc's id.
