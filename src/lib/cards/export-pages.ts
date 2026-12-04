@@ -13,7 +13,10 @@ import { getFootnoteBlockCandidates, type FootnoteBlockCandidate } from "./expor
 
 /** Width and height (px) of every exported page. */
 export const EXPORT_CANVAS = 1080;
-/** Maximum number of entries on one footnote page. */
+/**
+ * Maximum number of entries on one footnote page. A footnote's entries are
+ * split evenly across the fewest pages that fit them, so no part exceeds this.
+ */
 export const EXPORT_FOOTNOTE_PAGE_SIZE = 9;
 
 /**
@@ -21,7 +24,7 @@ export const EXPORT_FOOTNOTE_PAGE_SIZE = 9;
  * styling changes so cached images from the old rendering are not reused; it is
  * part of the hash in `computeExportVersion`.
  */
-export const EXPORT_RENDER_VERSION = 3;
+export const EXPORT_RENDER_VERSION = 4;
 
 export type ExportPage =
   | { kind: "board" }
@@ -42,22 +45,30 @@ export function boardSlots(card: Pick<Card, "gridSize" | "squares">): (Square | 
   return Array.from({ length: card.gridSize * card.gridSize }, (_, position) => squaresByPosition.get(position));
 }
 
-/** The board page followed by each candidate's footnote pages (numbered 1..N in candidate order). */
+/**
+ * The board page followed by each candidate's footnote pages (numbered 1..N in candidate order).
+ * Each footnote takes the fewest pages that fit it, with its entries spread evenly across them
+ * (earlier parts get the extra entry when it doesn't divide evenly).
+ */
 export function buildExportPages(candidates: FootnoteBlockCandidate[]): ExportPage[] {
   const pages: ExportPage[] = [{ kind: "board" }];
   candidates.forEach(({ square, completions }, index) => {
     const partCount = Math.ceil(completions.length / EXPORT_FOOTNOTE_PAGE_SIZE);
+    const baseSize = Math.floor(completions.length / partCount);
+    const extra = completions.length % partCount;
+    let start = 0;
     for (let part = 1; part <= partCount; part++) {
-      const start = (part - 1) * EXPORT_FOOTNOTE_PAGE_SIZE;
+      const size = baseSize + (part <= extra ? 1 : 0);
       pages.push({
         kind: "footnote",
         number: index + 1,
         squareId: square.id,
         label: square.label,
-        completions: completions.slice(start, start + EXPORT_FOOTNOTE_PAGE_SIZE),
+        completions: completions.slice(start, start + size),
         part,
         partCount,
       });
+      start += size;
     }
   });
   return pages;

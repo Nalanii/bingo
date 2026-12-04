@@ -62,20 +62,34 @@ describe("buildExportPages", () => {
     expect(pages.map((p) => p.label)).toEqual(["Label a", "Label b"]);
   });
 
-  it("splits a footnote into parts of 9", () => {
+  it("splits a footnote into the fewest pages of at most 9, spread evenly", () => {
     const pages = buildExportPages([
       makeCandidate("a", 9),
       makeCandidate("b", 10),
       makeCandidate("c", 18),
       makeCandidate("d", 19),
+      makeCandidate("e", 20),
+      makeCandidate("f", 11),
     ]);
     const byNumber = (n: number) => footnotePages(pages).filter((p) => p.number === n);
+    const sizes = (n: number) => byNumber(n).map((p) => p.completions.length);
 
-    expect([1, 2, 3, 4].map((n) => byNumber(n)[0].partCount)).toEqual([1, 2, 2, 3]);
-    const tenParts = byNumber(2);
-    expect(tenParts.map((p) => p.completions.length)).toEqual([9, 1]);
-    expect(tenParts.map((p) => p.part)).toEqual([1, 2]);
-    expect(tenParts.every((p) => p.number === 2)).toBe(true);
+    expect([1, 2, 3, 4, 5, 6].map((n) => byNumber(n)[0].partCount)).toEqual([1, 2, 2, 3, 3, 2]);
+    expect(sizes(1)).toEqual([9]);
+    expect(sizes(2)).toEqual([5, 5]);
+    expect(sizes(3)).toEqual([9, 9]);
+    expect(sizes(4)).toEqual([7, 6, 6]);
+    expect(sizes(5)).toEqual([7, 7, 6]);
+    expect(sizes(6)).toEqual([6, 5]);
+    expect(byNumber(2).map((p) => p.part)).toEqual([1, 2]);
+    expect(byNumber(2).every((p) => p.number === 2)).toBe(true);
+  });
+
+  it("keeps entry order across the parts of a split footnote", () => {
+    const candidate = makeCandidate("a", 20);
+    const pages = footnotePages(buildExportPages([candidate]));
+
+    expect(pages.flatMap((p) => p.completions.map((c) => c.id))).toEqual(candidate.completions.map((c) => c.id));
   });
 });
 
