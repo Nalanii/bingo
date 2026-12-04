@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOG_FORM_FIELDS, parseLogCompletionForm } from "./completion-log";
+import { CLOCK_SKEW_TOLERANCE_MS, LOG_FORM_FIELDS, parseLogCompletionForm } from "./completion-log";
 import { MAX_NOTE_LENGTH } from "./completion-notes";
 import { ALLOWED_PHOTO_TYPES_LABEL, MAX_PHOTO_SIZE_BYTES } from "./completion-photos";
 
@@ -47,6 +47,37 @@ describe("parseLogCompletionForm", () => {
 
   it("rejects a future date", () => {
     expect(parseLogCompletionForm(buildForm({ completedAt: "2026-12-04T00:00:00Z" }), now)).toEqual({
+      ok: false,
+      error: "Completion date can't be in the future.",
+    });
+  });
+
+  it("clamps a slightly-ahead device time to now", () => {
+    const aheadIso = new Date(now.getTime() + 30 * 1000).toISOString();
+    const result = parseLogCompletionForm(buildForm({ completedAt: aheadIso }), now);
+    expect(result).toEqual({
+      ok: true,
+      value: { completedAt: now, note: null, photo: null },
+    });
+  });
+
+  it("clamps a time exactly at the clock-skew tolerance to now", () => {
+    const edgeIso = new Date(now.getTime() + CLOCK_SKEW_TOLERANCE_MS).toISOString();
+    const result = parseLogCompletionForm(buildForm({ completedAt: edgeIso }), now);
+    expect(result.ok && result.value.completedAt).toEqual(now);
+  });
+
+  it("rejects a time just past the clock-skew tolerance", () => {
+    const pastToleranceIso = new Date(now.getTime() + CLOCK_SKEW_TOLERANCE_MS + 1).toISOString();
+    expect(parseLogCompletionForm(buildForm({ completedAt: pastToleranceIso }), now)).toEqual({
+      ok: false,
+      error: "Completion date can't be in the future.",
+    });
+  });
+
+  it("rejects a date a day ahead", () => {
+    const tomorrowIso = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+    expect(parseLogCompletionForm(buildForm({ completedAt: tomorrowIso }), now)).toEqual({
       ok: false,
       error: "Completion date can't be in the future.",
     });
