@@ -172,6 +172,51 @@ describe("LogCompletionDialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("asks before discarding a picked photo", async () => {
+    const { onClose } = renderDialog();
+
+    pickPhoto(makeImageFile("photo.png", 1024));
+    expect(await screen.findByAltText("Selected photo")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.getByText("Discard this entry?")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks before discarding a photo that is still being prepared", async () => {
+    mockCompress.mockReturnValue(new Promise(() => {}));
+    const { onClose } = renderDialog();
+
+    pickPhoto(makeImageFile("huge.png", MAX_PHOTO_SIZE_BYTES + 1));
+    await waitFor(() => expect(mockCompress).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.getByText("Discard this entry?")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("doesn't create a thumbnail URL when a photo finishes preparing after the dialog is gone", async () => {
+    let finishCompressing!: (file: File | null) => void;
+    mockCompress.mockReturnValue(
+      new Promise((resolve) => {
+        finishCompressing = resolve;
+      }),
+    );
+    const onClose = vi.fn();
+    const { unmount } = render(
+      <LogCompletionDialog cardId={cardId} square={square} onClose={onClose} onLogged={vi.fn()} />,
+    );
+
+    pickPhoto(makeImageFile("huge.png", MAX_PHOTO_SIZE_BYTES + 1));
+    await waitFor(() => expect(mockCompress).toHaveBeenCalledTimes(1));
+    unmount();
+    finishCompressing(makeImageFile("huge.jpg", 1024, "image/jpeg"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
   it("closes immediately when nothing was entered", async () => {
     const { onClose } = renderDialog();
 

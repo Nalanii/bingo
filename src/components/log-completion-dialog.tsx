@@ -64,8 +64,18 @@ export function LogCompletionDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  // Lets a photo that finishes preparing after the dialog is gone skip
+  // creating an object URL nothing would ever revoke.
+  const mountedRef = useRef(false);
   const dateId = useId();
   const noteId = useId();
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Each object URL is revoked once its photo is replaced or removed, or the
   // dialog unmounts. `photo` only ever changes after mount, so Strict Mode's
@@ -85,7 +95,8 @@ export function LogCompletionDialog({
   }, [note]);
 
   // A changed date alone isn't worth a confirmation — it's one tap to redo.
-  const isDirty = photo !== null || note.trim() !== "";
+  // A photo still being shrunk counts: the user has already picked it.
+  const isDirty = photo !== null || preparingPhoto || note.trim() !== "";
   // Counter stays hidden until the note is most of the way to the limit.
   const showCounter = note.length >= MAX_NOTE_LENGTH * 0.8;
   const busy = pending || state === "closing";
@@ -151,6 +162,7 @@ export function LogCompletionDialog({
 
     try {
       const prepared = await preparePhotoForUpload(file);
+      if (!mountedRef.current) return;
       if (!prepared.ok) {
         setPhotoError(prepared.error);
         return;
