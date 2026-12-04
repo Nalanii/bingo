@@ -12,6 +12,7 @@ import {
 } from "@/app/dashboard/cards/[id]/play/actions";
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
 import { MAX_PHOTO_SIZE_BYTES } from "@/lib/completion-photos";
+import { compressPhotoToFit } from "@/lib/compress-photo";
 import { CompletionHistoryModal } from "./completion-history-modal";
 
 vi.mock("@/app/dashboard/cards/[id]/play/actions", () => ({
@@ -22,11 +23,18 @@ vi.mock("@/app/dashboard/cards/[id]/play/actions", () => ({
   removeSquareCompletionPhoto: vi.fn(),
 }));
 
+// jsdom has no canvas encoder, so the compression itself is covered by
+// compress-photo.test.ts; here it's mocked to test the modal's handling.
+vi.mock("@/lib/compress-photo", () => ({
+  compressPhotoToFit: vi.fn(),
+}));
+
 const mockGetHistory = vi.mocked(getSquareCompletionHistory);
 const mockUpdateDate = vi.mocked(updateSquareCompletionDate);
 const mockUpdateNote = vi.mocked(updateSquareCompletionNote);
 const mockUploadPhoto = vi.mocked(uploadSquareCompletionPhoto);
 const mockRemovePhoto = vi.mocked(removeSquareCompletionPhoto);
+const mockCompress = vi.mocked(compressPhotoToFit);
 
 /** Builds a fake image File of the given size, for upload-control tests. */
 function makeImageFile(name: string, sizeBytes: number, type = "image/png"): File {
@@ -69,6 +77,7 @@ describe("CompletionHistoryModal", () => {
     mockUpdateNote.mockReset();
     mockUploadPhoto.mockReset();
     mockRemovePhoto.mockReset();
+    mockCompress.mockReset();
     mockGetHistory.mockResolvedValue({ ok: true, entries: [baseEntry] });
     mockUpdateDate.mockResolvedValue({ ok: true });
     mockUpdateNote.mockResolvedValue({ ok: true });
@@ -211,16 +220,109 @@ describe("CompletionHistoryModal", () => {
     expect(saveButton).toBeDisabled();
   });
 
-  it("rejects an oversized photo before calling the upload action", async () => {
+  it("uploads a photo within the limit as-is, without compressing it", async () => {
+    mockUploadPhoto.mockResolvedValue({ ok: true, photoUrl: "https://storage.example/photo.png" });
     renderModal();
     await getControls();
 
     fireEvent.click(screen.getByRole("button", { name: "Add photo" }));
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = makeImageFile("photo.jpg", MAX_PHOTO_SIZE_BYTES, "image/jpeg");
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => expect(mockUploadPhoto).toHaveBeenCalledTimes(1));
+    expect(mockCompress).not.toHaveBeenCalled();
+    const formData = mockUploadPhoto.mock.calls[0][3];
+    expect(formData.get("photo")).toBe(file);
+  });
+
+  it("compresses an oversized photo in the browser and uploads the smaller file", async () => {
+    const compressed = makeImageFile("huge.jpg", 1024, "image/jpeg");
+    mockCompress.mockResolvedValue(compressed);
+    mockUploadPhoto.mockResolvedValue({ ok: true, photoUrl: "https://storage.example/photo.jpg" });
+    renderModal();
+    await getControls();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add photo" }));
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = makeImageFile("huge.jpg", MAX_PHOTO_SIZE_BYTES + 1, "image/jpeg");
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => expect(mockUploadPhoto).toHaveBeenCalledTimes(1));
+    expect(mockCompress).toHaveBeenCalledWith(file, MAX_PHOTO_SIZE_BYTES);
+    const formData = mockUploadPhoto.mock.calls[0][3];
+    expect(formData.get("photo")).toBe(compressed);
+    expect(await screen.findByAltText("Photo for entry 1")).toBeInTheDocument();
+    expect(screen.queryByText(/too large/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the spinner up while an oversized photo is being compressed", async () => {
+    let finishCompressing!: (file: File | null) => void;
+    mockCompress.mockReturnValue(
+      new Promise((resolve) => {
+        finishCompressing = resolve;
+      }),
+    );
+    renderModal();
+    await getControls();
+
+    const addButton = screen.getByRole("button", { name: "Add photo" });
+    fireEvent.click(addButton);
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [makeImageFile("huge.jpg", MAX_PHOTO_SIZE_BYTES + 1, "image/jpeg")] },
+    });
+
+    await waitFor(() => expect(addButton).toBeDisabled());
+    finishCompressing(null);
+    await waitFor(() => expect(addButton).toBeEnabled());
+  });
+
+  it("shows a too-large error and clears the spinner when an oversized photo can't be shrunk enough", async () => {
+    mockCompress.mockResolvedValue(null);
+    renderModal();
+    await getControls();
+
+    const addButton = screen.getByRole("button", { name: "Add photo" });
+    fireEvent.click(addButton);
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = makeImageFile("huge.png", MAX_PHOTO_SIZE_BYTES + 1);
     fireEvent.change(fileInput, { target: { files: [file] } });
 
+    expect(await screen.findByText(/too large.*couldn't be shrunk/)).toBeInTheDocument();
+    expect(mockUploadPhoto).not.toHaveBeenCalled();
+    expect(addButton).toBeEnabled();
+  });
+
+  it("shows a too-large error when compressing an oversized photo throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockCompress.mockRejectedValue(new Error("decode failed"));
+    renderModal();
+    await getControls();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add photo" }));
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [makeImageFile("huge.jpg", MAX_PHOTO_SIZE_BYTES + 1, "image/jpeg")] },
+    });
+
     expect(await screen.findByText(/too large/)).toBeInTheDocument();
+    expect(mockUploadPhoto).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Add photo" })).toBeEnabled();
+  });
+
+  it("explains that an oversized GIF can't be shrunk", async () => {
+    mockCompress.mockResolvedValue(null);
+    renderModal();
+    await getControls();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add photo" }));
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [makeImageFile("party.gif", MAX_PHOTO_SIZE_BYTES + 1, "image/gif")] },
+    });
+
+    expect(await screen.findByText(/GIF is too large/)).toBeInTheDocument();
     expect(mockUploadPhoto).not.toHaveBeenCalled();
   });
 

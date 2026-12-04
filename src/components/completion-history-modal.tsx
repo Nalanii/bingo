@@ -25,6 +25,7 @@ import {
   MAX_PHOTO_SIZE_BYTES,
   isAllowedPhotoType,
 } from "@/lib/completion-photos";
+import { compressPhotoToFit } from "@/lib/compress-photo";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -314,14 +315,6 @@ export function CompletionHistoryModal({
       }));
       return;
     }
-    if (file.size > MAX_PHOTO_SIZE_BYTES) {
-      setPhotoErrors((prev) => ({
-        ...prev,
-        [entryId]: `Photo is too large (max ${MAX_PHOTO_SIZE_BYTES / (1024 * 1024)}MB).`,
-      }));
-      return;
-    }
-
     setPhotoErrors((prev) =>
       Object.fromEntries(Object.entries(prev).filter(([id]) => id !== entryId)),
     );
@@ -332,8 +325,33 @@ export function CompletionHistoryModal({
     // body limit) still clears the spinner instead of leaving it stuck
     // forever — this is what mobile photo uploads were hitting in practice.
     try {
+      let upload: File | null = file;
+      if (file.size > MAX_PHOTO_SIZE_BYTES) {
+        // Full-resolution phone photos are routinely over the limit, so try
+        // shrinking them in the browser first. This can't wait for the
+        // server: its request body limit rejects an oversized upload before
+        // the action runs. The spinner stays up while this works.
+        try {
+          upload = await compressPhotoToFit(file, MAX_PHOTO_SIZE_BYTES);
+        } catch (error) {
+          console.error("handlePhotoFileChange: failed to compress photo", error);
+          upload = null;
+        }
+      }
+      if (!upload) {
+        const maxMb = MAX_PHOTO_SIZE_BYTES / (1024 * 1024);
+        setPhotoErrors((prev) => ({
+          ...prev,
+          [entryId]:
+            file.type === "image/gif"
+              ? `GIF is too large (max ${maxMb}MB). GIFs can't be shrunk automatically.`
+              : `Photo is too large (max ${maxMb}MB) and couldn't be shrunk enough to fit.`,
+        }));
+        return;
+      }
+
       const formData = new FormData();
-      formData.append("photo", file);
+      formData.append("photo", upload);
       const result = await uploadSquareCompletionPhoto(cardId, square.id, entryId, formData);
 
       if (!result.ok) {
