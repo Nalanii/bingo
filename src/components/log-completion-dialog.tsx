@@ -10,16 +10,11 @@ import {
 import { LOG_FORM_FIELDS } from "@/lib/completion-log";
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
 import {
-  ALLOWED_PHOTO_TYPES_LABEL,
-  MAX_PHOTO_SIZE_BYTES,
-  isAllowedPhotoType,
-} from "@/lib/completion-photos";
-import { compressPhotoToFit } from "@/lib/compress-photo";
-import {
   dateInputValueToCompletedAt,
   isValidDateInputValue,
   todayDateInputValue,
 } from "@/lib/date-input";
+import { photoTypeError, preparePhotoForUpload } from "@/lib/prepare-photo";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -146,37 +141,22 @@ export function LogCompletionDialog({
     event.target.value = "";
     if (!file) return;
 
-    if (!isAllowedPhotoType(file.type)) {
-      setPhotoError(`Photo must be a ${ALLOWED_PHOTO_TYPES_LABEL} image.`);
+    const typeError = photoTypeError(file);
+    if (typeError) {
+      setPhotoError(typeError);
       return;
     }
     setPhotoError(null);
     setPreparingPhoto(true);
 
     try {
-      let picked: File | null = file;
-      if (file.size > MAX_PHOTO_SIZE_BYTES) {
-        // Full-resolution phone photos are routinely over the limit, so try
-        // shrinking them in the browser first — the server's request body
-        // limit would reject an oversized upload before the action runs.
-        try {
-          picked = await compressPhotoToFit(file, MAX_PHOTO_SIZE_BYTES);
-        } catch (error) {
-          console.error("handlePhotoFileChange: failed to compress photo", error);
-          picked = null;
-        }
-      }
-      if (!picked) {
-        const maxMb = MAX_PHOTO_SIZE_BYTES / (1024 * 1024);
-        setPhotoError(
-          file.type === "image/gif"
-            ? `GIF is too large (max ${maxMb}MB). GIFs can't be shrunk automatically.`
-            : `Photo is too large (max ${maxMb}MB) and couldn't be shrunk enough to fit.`,
-        );
+      const prepared = await preparePhotoForUpload(file);
+      if (!prepared.ok) {
+        setPhotoError(prepared.error);
         return;
       }
 
-      setPhoto({ file: picked, url: URL.createObjectURL(picked) });
+      setPhoto({ file: prepared.file, url: URL.createObjectURL(prepared.file) });
     } finally {
       setPreparingPhoto(false);
     }

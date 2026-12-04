@@ -21,16 +21,11 @@ import {
 } from "@/app/dashboard/cards/[id]/play/actions";
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
 import {
-  ALLOWED_PHOTO_TYPES_LABEL,
-  MAX_PHOTO_SIZE_BYTES,
-  isAllowedPhotoType,
-} from "@/lib/completion-photos";
-import { compressPhotoToFit } from "@/lib/compress-photo";
-import {
   dateInputValueToIso,
   isoToDateInputValue,
   isValidDateInputValue,
 } from "@/lib/date-input";
+import { photoTypeError, preparePhotoForUpload } from "@/lib/prepare-photo";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -292,11 +287,9 @@ export function CompletionHistoryModal({
     event.target.value = "";
     if (!file || !entryId) return;
 
-    if (!isAllowedPhotoType(file.type)) {
-      setPhotoErrors((prev) => ({
-        ...prev,
-        [entryId]: `Photo must be a ${ALLOWED_PHOTO_TYPES_LABEL} image.`,
-      }));
+    const typeError = photoTypeError(file);
+    if (typeError) {
+      setPhotoErrors((prev) => ({ ...prev, [entryId]: typeError }));
       return;
     }
     setPhotoErrors((prev) =>
@@ -309,33 +302,16 @@ export function CompletionHistoryModal({
     // body limit) still clears the spinner instead of leaving it stuck
     // forever — this is what mobile photo uploads were hitting in practice.
     try {
-      let upload: File | null = file;
-      if (file.size > MAX_PHOTO_SIZE_BYTES) {
-        // Full-resolution phone photos are routinely over the limit, so try
-        // shrinking them in the browser first. This can't wait for the
-        // server: its request body limit rejects an oversized upload before
-        // the action runs. The spinner stays up while this works.
-        try {
-          upload = await compressPhotoToFit(file, MAX_PHOTO_SIZE_BYTES);
-        } catch (error) {
-          console.error("handlePhotoFileChange: failed to compress photo", error);
-          upload = null;
-        }
-      }
-      if (!upload) {
-        const maxMb = MAX_PHOTO_SIZE_BYTES / (1024 * 1024);
-        setPhotoErrors((prev) => ({
-          ...prev,
-          [entryId]:
-            file.type === "image/gif"
-              ? `GIF is too large (max ${maxMb}MB). GIFs can't be shrunk automatically.`
-              : `Photo is too large (max ${maxMb}MB) and couldn't be shrunk enough to fit.`,
-        }));
+      // Shrinks an oversized photo in the browser first; the spinner stays
+      // up while this works.
+      const prepared = await preparePhotoForUpload(file);
+      if (!prepared.ok) {
+        setPhotoErrors((prev) => ({ ...prev, [entryId]: prepared.error }));
         return;
       }
 
       const formData = new FormData();
-      formData.append("photo", upload);
+      formData.append("photo", prepared.file);
       const result = await uploadSquareCompletionPhoto(cardId, square.id, entryId, formData);
 
       if (!result.ok) {
