@@ -163,6 +163,26 @@ describe("useDialogA11y", () => {
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(onChildClose).toHaveBeenCalledTimes(1);
     });
+
+    it("does not leak stack entries when parent and child unmount together", () => {
+      const noop = vi.fn();
+      const { rerender } = render(
+        <div>{<Parent showChild={true} onClose={noop} onChildClose={noop} />}</div>,
+      );
+      // Unmount the parent (and its still-mounted child) in one go.
+      rerender(<div />);
+
+      const onClose = vi.fn();
+      rerender(<TestApp open={true} onClose={onClose} />);
+      expect(screen.getByText("First")).toHaveFocus();
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      screen.getByText("Last").focus();
+      fireEvent.keyDown(document, { key: "Tab" });
+      expect(screen.getByText("First")).toHaveFocus();
+    });
   });
 
   it("keeps Tab within the dialog even when focus starts on the container itself", () => {

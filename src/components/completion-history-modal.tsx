@@ -654,7 +654,11 @@ function PhotoLightbox({ photoUrl, onClose }: PhotoLightboxProps) {
   return (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4"
-      onClick={onClose}
+      onClick={(event) => {
+        // Nested inside the history modal's overlay: don't let the click close it too.
+        event.stopPropagation();
+        onClose();
+      }}
     >
       <div
         ref={lightboxRef}

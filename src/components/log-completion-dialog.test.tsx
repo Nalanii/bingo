@@ -186,7 +186,9 @@ describe("LogCompletionDialog", () => {
     const { onClose } = renderDialog();
 
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Halfway there" } });
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    const focusedBeforeConfirm = document.activeElement as HTMLElement;
+    expect(focusedBeforeConfirm).not.toBe(document.body);
+    fireEvent.keyDown(focusedBeforeConfirm, { key: "Escape" });
 
     const confirm = screen.getByRole("alertdialog", { name: /discard/i });
     const keepEditing = screen.getByRole("button", { name: "Keep editing" });
@@ -203,7 +205,7 @@ describe("LogCompletionDialog", () => {
 
     expect(screen.getByLabelText("Note")).toHaveValue("Halfway there");
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+    expect(focusedBeforeConfirm).toHaveFocus();
   });
 
   it("asks before discarding a picked photo", async () => {

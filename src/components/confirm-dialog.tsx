@@ -49,7 +49,11 @@ export function ConfirmDialog({
           ? "[animation:fade-in_150ms_ease-out]"
           : "[animation:fade-out_150ms_ease-in]",
       )}
-      onClick={close}
+      onClick={(event) => {
+        // Nested inside another dialog's overlay: don't let the click bubble up and close it too.
+        event.stopPropagation();
+        close();
+      }}
     >
       <div
         ref={dialogRef}

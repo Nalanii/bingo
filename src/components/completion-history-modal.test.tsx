@@ -324,6 +324,59 @@ describe("CompletionHistoryModal", () => {
     expect(onUndo).not.toHaveBeenCalled();
   });
 
+  it("closes only the undo confirmation on a backdrop click, leaving the modal open", async () => {
+    const onUndo = vi.fn();
+    const { onClose } = renderModal({ onUndo });
+    await getControls();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo completion" }));
+    const overlay = screen.getByRole("alertdialog").parentElement as HTMLElement;
+    fireEvent.click(overlay);
+    await settle();
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onUndo).not.toHaveBeenCalled();
+  });
+
+  describe("photo lightbox", () => {
+    async function openLightbox() {
+      mockGetHistory.mockResolvedValue({
+        ok: true,
+        entries: [{ ...baseEntry, photoUrl: "https://storage.example/photo.png" }],
+      });
+      const { onClose } = renderModal();
+      await getControls();
+      fireEvent.click(screen.getByRole("button", { name: /View photo/ }));
+      expect(screen.getByRole("dialog", { name: "Completion photo" })).toBeInTheDocument();
+      return { onClose };
+    }
+
+    it("closes only the lightbox on Escape", async () => {
+      const { onClose } = await openLightbox();
+
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+
+      expect(screen.queryByRole("dialog", { name: "Completion photo" })).not.toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("closes only the lightbox on a backdrop click", async () => {
+      const { onClose } = await openLightbox();
+
+      const overlay = screen.getByRole("dialog", { name: "Completion photo" })
+        .parentElement as HTMLElement;
+      fireEvent.click(overlay);
+      await settle();
+
+      expect(screen.queryByRole("dialog", { name: "Completion photo" })).not.toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+  });
+
   it("hides the character counter for a short note and shows it once the note nears the length limit", async () => {
     renderModal();
     const { noteTextarea } = await getControls();
