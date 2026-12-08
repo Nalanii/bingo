@@ -13,8 +13,15 @@ const FOCUSABLE_SELECTOR = [
   .map((clause) => `${clause}:not([tabindex="-1"])`)
   .join(", ");
 
-/** Active dialog instances, oldest first. The last entry is the topmost. */
-const dialogStack: object[] = [];
+interface DialogEntry {
+  container: HTMLElement;
+}
+
+/**
+ * Active dialog instances, oldest first. The last entry is the topmost. Each
+ * entry object doubles as its dialog's identity token.
+ */
+const dialogStack: DialogEntry[] = [];
 
 /**
  * Standard dialog keyboard behavior: on mount, moves focus to the first
@@ -33,6 +40,9 @@ const dialogStack: object[] = [];
  * recently mounted. Parent and child mounting in the same commit would be
  * ordered child-first (child effects run before parent effects), so nested
  * dialogs must mount after their parent, which is how this app uses them.
+ * If the remembered element is gone (or was just `body`) when a nested dialog
+ * closes, focus falls back to the dialog now on top so it never gets dropped
+ * onto `body`.
  */
 export function useDialogA11y(containerRef: RefObject<HTMLElement | null>, onClose: () => void) {
   const onCloseRef = useRef(onClose);
@@ -52,7 +62,7 @@ export function useDialogA11y(containerRef: RefObject<HTMLElement | null>, onClo
     const initialTarget = getFocusable()[0] ?? container;
     initialTarget.focus();
 
-    const token = {};
+    const token: DialogEntry = { container };
     dialogStack.push(token);
 
     function handleKeyDown(event: KeyboardEvent) {
@@ -92,7 +102,19 @@ export function useDialogA11y(containerRef: RefObject<HTMLElement | null>, onClo
       document.removeEventListener("keydown", handleKeyDown);
       const index = dialogStack.indexOf(token);
       if (index !== -1) dialogStack.splice(index, 1);
-      previouslyFocused?.focus();
+
+      const restoreTarget =
+        previouslyFocused?.isConnected && previouslyFocused !== document.body
+          ? previouslyFocused
+          : null;
+      const parentContainer = dialogStack[dialogStack.length - 1]?.container;
+      if (restoreTarget) {
+        restoreTarget.focus();
+      } else if (parentContainer?.isConnected) {
+        parentContainer.focus();
+      } else {
+        previouslyFocused?.focus();
+      }
     };
     // Intentionally omitting onClose: it's read via onCloseRef so this
     // effect only needs to re-run when containerRef itself changes.

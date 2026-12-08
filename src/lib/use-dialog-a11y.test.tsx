@@ -164,6 +164,41 @@ describe("useDialogA11y", () => {
       expect(onChildClose).toHaveBeenCalledTimes(1);
     });
 
+    it("focuses the parent dialog when the child closes and nothing was focused before it opened", () => {
+      const noop = vi.fn();
+      const { rerender } = render(
+        <Parent showChild={false} onClose={noop} onChildClose={noop} />,
+      );
+      (document.activeElement as HTMLElement).blur();
+      expect(document.body).toHaveFocus();
+
+      rerender(<Parent showChild={true} onClose={noop} onChildClose={noop} />);
+      expect(screen.getByText("Child first")).toHaveFocus();
+
+      rerender(<Parent showChild={false} onClose={noop} onChildClose={noop} />);
+      expect(screen.getByRole("dialog", { name: "Parent dialog" })).toContainElement(
+        document.activeElement as HTMLElement,
+      );
+    });
+
+    it("focuses the parent dialog when the previously-focused control was removed meanwhile", () => {
+      const noop = vi.fn();
+      const { rerender } = render(
+        <Parent showChild={false} onClose={noop} onChildClose={noop} />,
+      );
+      const parentLast = screen.getByText("Parent last");
+      parentLast.focus();
+
+      rerender(<Parent showChild={true} onClose={noop} onChildClose={noop} />);
+      expect(screen.getByText("Child first")).toHaveFocus();
+
+      parentLast.remove();
+      rerender(<Parent showChild={false} onClose={noop} onChildClose={noop} />);
+      expect(screen.getByRole("dialog", { name: "Parent dialog" })).toContainElement(
+        document.activeElement as HTMLElement,
+      );
+    });
+
     it("does not leak stack entries when parent and child unmount together", () => {
       const noop = vi.fn();
       const { rerender } = render(
