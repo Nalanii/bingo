@@ -6,6 +6,7 @@ import type { Square } from "@/lib/firestore/cards";
 import { BingoGlyph, loadCardFonts } from "@/lib/cards/bingo-mark";
 import { getCompletionPhotoDataUri } from "@/lib/firebase/storage";
 import { truncateNote } from "@/lib/cards/export-footnotes";
+import { estimateTitleLines } from "@/lib/cards/export-title";
 import {
   EXPORT_CANVAS,
   boardSlots,
@@ -30,21 +31,26 @@ const PADDING = 32;
 // tight as legibility allows so the board — the actual point of the image —
 // fills as much of the canvas as possible.
 const TITLE_FONT_SIZE = 57; // ~50% bigger than the previous 38
-const TITLE_HEIGHT = 132; // room for up to ~2 wrapped lines at TITLE_FONT_SIZE
-const GAP_TITLE_BOARD = 10;
-const GAP_BOARD_FOOTER = 10;
+const TITLE_LETTER_SPACING = -1;
+const TITLE_LINE_HEIGHT = Math.ceil(TITLE_FONT_SIZE * 1.15);
+// The title block is sized to the lines the title actually needs (estimated
+// up front, see estimateTitleLines), up to this many; a one-line title no
+// longer leaves an empty second line between it and the board.
+const TITLE_MAX_LINES = 2;
+const GAP_TITLE_BOARD = 28;
+const GAP_BOARD_FOOTER = 28;
+// Footnote pages keep their own, tighter footer gap: their tile grid is sized
+// to the space left over, so widening it would only shrink the photos.
+const GAP_FOOTNOTE_FOOTER = 10;
 const FOOTER_HEIGHT = 46;
-const RESERVED_HEIGHT = TITLE_HEIGHT + GAP_TITLE_BOARD + GAP_BOARD_FOOTER + FOOTER_HEIGHT;
 // Bingo!/Blackout! pill row, shown between title and board only when earned.
-// Fixed height (pill text is single-line, so satori never has to measure it);
-// the extra gap is the space between the title and the row, the existing
-// GAP_TITLE_BOARD then separates the row from the board. Reserved from the
-// board's height budget only when a pill actually renders, so cards without
-// a bingo keep exactly today's board size.
-const BADGE_FONT_SIZE = 26;
-const BADGE_HEIGHT = 44;
-const BADGE_GAP = 12; // between side-by-side pills
-const BADGE_ROW_HEIGHT = BADGE_HEIGHT + GAP_TITLE_BOARD;
+// Fixed height (pill text is single-line, so satori never has to measure it).
+// Reserved from the board's height budget only when a pill actually renders.
+const BADGE_FONT_SIZE = 36;
+const BADGE_HEIGHT = 62;
+const BADGE_GAP = 16; // between side-by-side pills
+const GAP_TITLE_BADGE = 22;
+const GAP_BADGE_BOARD = 28;
 
 // Dark-mode brand tokens from src/app/globals.css, hardcoded because satori
 // (which powers ImageResponse) can't read CSS custom properties — same
@@ -123,15 +129,15 @@ function ExportBadge({ label, variant }: { label: string; variant: "bingo" | "bl
         alignItems: "center",
         justifyContent: "center",
         height: BADGE_HEIGHT,
-        padding: "0 24px",
+        padding: "0 34px",
         borderRadius: "9999px",
         background: isBlackout ? `linear-gradient(90deg, ${ACCENT}, ${PRIMARY}, ${ACCENT})` : ACCENT,
-        border: isBlackout ? `2px solid ${PRIMARY}` : "2px solid transparent",
+        border: isBlackout ? `3px solid ${PRIMARY}` : "3px solid transparent",
         color: ACCENT_FOREGROUND,
         fontFamily: "Fredoka",
         fontSize: BADGE_FONT_SIZE,
         fontWeight: 700,
-        letterSpacing: "1px",
+        letterSpacing: "1.5px",
         textTransform: "uppercase",
       }}
     >
@@ -329,7 +335,7 @@ function ExportSquare({
 }
 
 /** Brand credit + generation date, centered; shared by the board and footnote pages. */
-function ExportFooter({ generatedOn }: { generatedOn: string }) {
+function ExportFooter({ generatedOn, marginTop }: { generatedOn: string; marginTop: number }) {
   return (
     <div
       style={{
@@ -338,7 +344,7 @@ function ExportFooter({ generatedOn }: { generatedOn: string }) {
         alignItems: "center",
         justifyContent: "center",
         width: "100%",
-        marginTop: GAP_BOARD_FOOTER,
+        marginTop,
         height: FOOTER_HEIGHT,
       }}
     >
@@ -405,7 +411,7 @@ const FOOTNOTE_GRID_AREA_HEIGHT =
   FOOTNOTE_GAP_CARD_NAME_HEADER -
   FOOTNOTE_HEADER_HEIGHT -
   FOOTNOTE_GAP_HEADER_GRID -
-  GAP_BOARD_FOOTER -
+  GAP_FOOTNOTE_FOOTER -
   FOOTER_HEIGHT;
 
 /**
@@ -680,7 +686,7 @@ function ExportFootnotePage({
         </div>
       </div>
 
-      <ExportFooter generatedOn={generatedOn} />
+      <ExportFooter generatedOn={generatedOn} marginTop={GAP_FOOTNOTE_FOOTER} />
     </div>
   );
 }
@@ -774,11 +780,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const contentHeight = EXPORT_CANVAS - PADDING * 2;
   const gap = card.gridSize >= 5 ? 10 : 14;
   // Cell size is the smaller of the width-constrained and height-constrained
-  // fits, so the board never overflows the canvas regardless of gridSize
-  // (see RESERVED_HEIGHT above for what's already spoken for).
+  // fits, so the board never overflows the canvas regardless of gridSize.
+  // Everything else on the page has a fixed, precomputed height, and the
+  // board takes whatever is left.
   const { hasBingo, isBlackout } = computeCardProgress(card.gridSize, card.squares, completions);
   const showBadges = hasBingo || isBlackout;
-  const availableGridHeight = contentHeight - RESERVED_HEIGHT - (showBadges ? BADGE_ROW_HEIGHT : 0);
+  const titleLines = Math.min(
+    TITLE_MAX_LINES,
+    estimateTitleLines(card.name, TITLE_FONT_SIZE, contentWidth, TITLE_LETTER_SPACING),
+  );
+  const titleHeight = titleLines * TITLE_LINE_HEIGHT;
+  const aboveBoardHeight = showBadges
+    ? titleHeight + GAP_TITLE_BADGE + BADGE_HEIGHT + GAP_BADGE_BOARD
+    : titleHeight + GAP_TITLE_BOARD;
+  const availableGridHeight = contentHeight - aboveBoardHeight - GAP_BOARD_FOOTER - FOOTER_HEIGHT;
   const widthBasedCellSize = (contentWidth - gap * (card.gridSize - 1)) / card.gridSize;
   const heightBasedCellSize = (availableGridHeight - gap * (card.gridSize - 1)) / card.gridSize;
   const cellSize = Math.min(widthBasedCellSize, heightBasedCellSize);
@@ -795,21 +810,26 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         background: BACKGROUND,
         fontFamily: "Nunito",
         padding: PADDING,
+        // Centers the stack if the board ends up width-limited and leaves
+        // vertical slack, so it's split above and below rather than pooling
+        // under the footer.
+        justifyContent: "center",
       }}
     >
       {/* Title */}
       <div
         style={{
           display: "flex",
+          flexShrink: 0,
           justifyContent: "center",
-          alignItems: "flex-start",
+          alignItems: "center",
           width: "100%",
-          height: TITLE_HEIGHT,
+          height: titleHeight,
           fontFamily: "Fredoka",
           fontSize: TITLE_FONT_SIZE,
           fontWeight: 700,
           color: FOREGROUND,
-          letterSpacing: "-1px",
+          letterSpacing: `${TITLE_LETTER_SPACING}px`,
           lineHeight: 1.15,
           textAlign: "center",
           overflow: "hidden",
@@ -822,10 +842,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         <div
           style={{
             display: "flex",
+            flexShrink: 0,
             justifyContent: "center",
             alignItems: "center",
             gap: BADGE_GAP,
-            marginTop: GAP_TITLE_BOARD,
+            marginTop: GAP_TITLE_BADGE,
             width: contentWidth,
             height: BADGE_HEIGHT,
           }}
@@ -836,7 +857,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       )}
 
       {/* Board */}
-      <div style={{ display: "flex", justifyContent: "center", marginTop: GAP_TITLE_BOARD, width: contentWidth }}>
+      <div
+        style={{
+          display: "flex",
+          flexShrink: 0,
+          justifyContent: "center",
+          marginTop: showBadges ? GAP_BADGE_BOARD : GAP_TITLE_BOARD,
+          width: contentWidth,
+        }}
+      >
         <div
           style={{
             display: "flex",
@@ -873,7 +902,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         </div>
       </div>
 
-      <ExportFooter generatedOn={generatedOn} />
+      <ExportFooter generatedOn={generatedOn} marginTop={GAP_BOARD_FOOTER} />
     </div>,
     { ...optionsFor(false), fonts: await loadCardFonts() },
   );
