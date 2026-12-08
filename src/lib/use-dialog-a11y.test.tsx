@@ -85,6 +85,86 @@ describe("useDialogA11y", () => {
     expect(onCloseB).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores focusable-looking elements with tabindex -1 when wrapping Tab", () => {
+    function WithFileInput() {
+      const ref = useRef<HTMLDivElement>(null);
+      useDialogA11y(ref, vi.fn());
+      return (
+        <div ref={ref} role="dialog" aria-label="Test dialog" tabIndex={-1}>
+          <button type="button">First</button>
+          <button type="button">Last</button>
+          <input type="file" tabIndex={-1} aria-label="Hidden file" />
+        </div>
+      );
+    }
+    render(<WithFileInput />);
+    screen.getByText("Last").focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(screen.getByText("First")).toHaveFocus();
+  });
+
+  describe("nested dialogs", () => {
+    function Child({ onClose }: { onClose: () => void }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useDialogA11y(ref, onClose);
+      return (
+        <div ref={ref} role="dialog" aria-label="Child dialog" tabIndex={-1}>
+          <button type="button">Child first</button>
+          <button type="button">Child last</button>
+        </div>
+      );
+    }
+
+    function Parent({
+      showChild,
+      onClose,
+      onChildClose,
+    }: {
+      showChild: boolean;
+      onClose: () => void;
+      onChildClose: () => void;
+    }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useDialogA11y(ref, onClose);
+      return (
+        <>
+          <div ref={ref} role="dialog" aria-label="Parent dialog" tabIndex={-1}>
+            <button type="button">Parent first</button>
+            <button type="button">Parent last</button>
+          </div>
+          {showChild && <Child onClose={onChildClose} />}
+        </>
+      );
+    }
+
+    it("gives Escape and Tab to the topmost dialog, then back to the parent", () => {
+      const onClose = vi.fn();
+      const onChildClose = vi.fn();
+      const { rerender } = render(
+        <Parent showChild={false} onClose={onClose} onChildClose={onChildClose} />,
+      );
+      screen.getByText("Parent last").focus();
+
+      rerender(<Parent showChild={true} onClose={onClose} onChildClose={onChildClose} />);
+      expect(screen.getByText("Child first")).toHaveFocus();
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onChildClose).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
+
+      screen.getByText("Child last").focus();
+      fireEvent.keyDown(document, { key: "Tab" });
+      expect(screen.getByText("Child first")).toHaveFocus();
+
+      rerender(<Parent showChild={false} onClose={onClose} onChildClose={onChildClose} />);
+      expect(screen.getByText("Parent last")).toHaveFocus();
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onChildClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("keeps Tab within the dialog even when focus starts on the container itself", () => {
     render(<Harness onClose={vi.fn()} />);
     const container = screen.getByRole("dialog");

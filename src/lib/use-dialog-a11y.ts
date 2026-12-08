@@ -2,8 +2,19 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "textarea:not([disabled])",
+  'input:not([disabled]):not([type="hidden"])',
+  "select:not([disabled])",
+  "[tabindex]",
+]
+  .map((clause) => `${clause}:not([tabindex="-1"])`)
+  .join(", ");
+
+/** Active dialog instances, oldest first. The last entry is the topmost. */
+const dialogStack: object[] = [];
 
 /**
  * Standard dialog keyboard behavior: on mount, moves focus to the first
@@ -16,6 +27,12 @@ const FOCUSABLE_SELECTOR =
  * (e.g. an inline arrow function) on re-render — re-running it would
  * re-capture "previously focused" mid-interaction and yank focus back to
  * the first control.
+ *
+ * Dialogs can nest (e.g. a confirm or photo lightbox opened over a dialog).
+ * Only the topmost dialog handles Escape and Tab; "topmost" means most
+ * recently mounted. Parent and child mounting in the same commit would be
+ * ordered child-first (child effects run before parent effects), so nested
+ * dialogs must mount after their parent, which is how this app uses them.
  */
 export function useDialogA11y(containerRef: RefObject<HTMLElement | null>, onClose: () => void) {
   const onCloseRef = useRef(onClose);
@@ -35,7 +52,11 @@ export function useDialogA11y(containerRef: RefObject<HTMLElement | null>, onClo
     const initialTarget = getFocusable()[0] ?? container;
     initialTarget.focus();
 
+    const token = {};
+    dialogStack.push(token);
+
     function handleKeyDown(event: KeyboardEvent) {
+      if (dialogStack[dialogStack.length - 1] !== token) return;
       if (event.key === "Escape") {
         onCloseRef.current();
         return;
@@ -69,6 +90,8 @@ export function useDialogA11y(containerRef: RefObject<HTMLElement | null>, onClo
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      const index = dialogStack.indexOf(token);
+      if (index !== -1) dialogStack.splice(index, 1);
       previouslyFocused?.focus();
     };
     // Intentionally omitting onClose: it's read via onCloseRef so this
