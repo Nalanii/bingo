@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getOwnedCard } from "@/lib/cards/access";
-import { countCompletionsBySquare } from "@/lib/cards/progress";
+import { computeCardProgress, countCompletionsBySquare } from "@/lib/cards/progress";
 import { getCompletions, type Completion } from "@/lib/firestore/completions";
 import type { Square } from "@/lib/firestore/cards";
 import { BingoGlyph, loadCardFonts } from "@/lib/cards/bingo-mark";
@@ -35,6 +35,16 @@ const GAP_TITLE_BOARD = 10;
 const GAP_BOARD_FOOTER = 10;
 const FOOTER_HEIGHT = 46;
 const RESERVED_HEIGHT = TITLE_HEIGHT + GAP_TITLE_BOARD + GAP_BOARD_FOOTER + FOOTER_HEIGHT;
+// Bingo!/Blackout! pill row, shown between title and board only when earned.
+// Fixed height (pill text is single-line, so satori never has to measure it);
+// the extra gap is the space between the title and the row, the existing
+// GAP_TITLE_BOARD then separates the row from the board. Reserved from the
+// board's height budget only when a pill actually renders, so cards without
+// a bingo keep exactly today's board size.
+const BADGE_FONT_SIZE = 26;
+const BADGE_HEIGHT = 44;
+const BADGE_GAP = 12; // between side-by-side pills
+const BADGE_ROW_HEIGHT = BADGE_HEIGHT + GAP_TITLE_BOARD;
 
 // Dark-mode brand tokens from src/app/globals.css, hardcoded because satori
 // (which powers ImageResponse) can't read CSS custom properties — same
@@ -95,6 +105,37 @@ function FootnoteBadge({ number, diameter }: { number: number; diameter: number 
       }}
     >
       {number}
+    </div>
+  );
+}
+
+/**
+ * Static satori version of a play-view pill (src/components/bingo-grid.tsx).
+ * Blackout swaps the animated gradient for a fixed ACCENT→PRIMARY→ACCENT one,
+ * since satori can't animate and has no CSS variables.
+ */
+function ExportBadge({ label, variant }: { label: string; variant: "bingo" | "blackout" }) {
+  const isBlackout = variant === "blackout";
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        height: BADGE_HEIGHT,
+        padding: "0 24px",
+        borderRadius: "9999px",
+        background: isBlackout ? `linear-gradient(90deg, ${ACCENT}, ${PRIMARY}, ${ACCENT})` : ACCENT,
+        border: isBlackout ? `2px solid ${PRIMARY}` : "2px solid transparent",
+        color: ACCENT_FOREGROUND,
+        fontFamily: "Fredoka",
+        fontSize: BADGE_FONT_SIZE,
+        fontWeight: 700,
+        letterSpacing: "1px",
+        textTransform: "uppercase",
+      }}
+    >
+      {label}
     </div>
   );
 }
@@ -735,7 +776,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // Cell size is the smaller of the width-constrained and height-constrained
   // fits, so the board never overflows the canvas regardless of gridSize
   // (see RESERVED_HEIGHT above for what's already spoken for).
-  const availableGridHeight = contentHeight - RESERVED_HEIGHT;
+  const { hasBingo, isBlackout } = computeCardProgress(card.gridSize, card.squares, completions);
+  const showBadges = hasBingo || isBlackout;
+  const availableGridHeight = contentHeight - RESERVED_HEIGHT - (showBadges ? BADGE_ROW_HEIGHT : 0);
   const widthBasedCellSize = (contentWidth - gap * (card.gridSize - 1)) / card.gridSize;
   const heightBasedCellSize = (availableGridHeight - gap * (card.gridSize - 1)) / card.gridSize;
   const cellSize = Math.min(widthBasedCellSize, heightBasedCellSize);
@@ -774,6 +817,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       >
         {card.name}
       </div>
+
+      {showBadges && (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: BADGE_GAP,
+            marginTop: GAP_TITLE_BOARD,
+            width: contentWidth,
+            height: BADGE_HEIGHT,
+          }}
+        >
+          {hasBingo && <ExportBadge label="Bingo!" variant="bingo" />}
+          {isBlackout && <ExportBadge label="Blackout!" variant="blackout" />}
+        </div>
+      )}
 
       {/* Board */}
       <div style={{ display: "flex", justifyContent: "center", marginTop: GAP_TITLE_BOARD, width: contentWidth }}>
