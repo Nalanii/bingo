@@ -172,6 +172,40 @@ describe("LogCompletionDialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("wraps Tab from the last control (Add) to the close button", () => {
+    renderDialog();
+
+    const addButton = screen.getByRole("button", { name: "Add" });
+    addButton.focus();
+    fireEvent.keyDown(addButton, { key: "Tab" });
+
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+  });
+
+  it("lets the discard confirm own Escape and Tab, then returns focus to the dialog", async () => {
+    const { onClose } = renderDialog();
+
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Halfway there" } });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    const confirm = screen.getByRole("alertdialog", { name: /discard/i });
+    const keepEditing = screen.getByRole("button", { name: "Keep editing" });
+    const discard = screen.getByRole("button", { name: "Discard" });
+    expect(confirm).toBeInTheDocument();
+    expect(keepEditing).toHaveFocus();
+
+    discard.focus();
+    fireEvent.keyDown(discard, { key: "Tab" });
+    expect(keepEditing).toHaveFocus();
+
+    fireEvent.keyDown(keepEditing, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+    expect(screen.getByLabelText("Note")).toHaveValue("Halfway there");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+  });
+
   it("asks before discarding a picked photo", async () => {
     const { onClose } = renderDialog();
 

@@ -186,10 +186,6 @@ export function CompletionHistoryModal({
    * so the error and the typed text remain visible.
    */
   async function attemptClose() {
-    if (showUndoConfirm) {
-      setShowUndoConfirm(false);
-      return;
-    }
     if (closingRef.current) return;
 
     const pendingIds = Array.from(
@@ -612,6 +608,7 @@ export function CompletionHistoryModal({
         <input
           ref={fileInputRef}
           type="file"
+          tabIndex={-1}
           accept="image/jpeg,image/png,image/webp,image/gif"
           className="hidden"
           onChange={handlePhotoFileChange}
@@ -621,8 +618,8 @@ export function CompletionHistoryModal({
       {lightboxUrl && <PhotoLightbox photoUrl={lightboxUrl} onClose={() => setLightboxUrl(null)} />}
 
       {showUndoConfirm && onUndo && (
-        // Nested above this modal, so it leaves focus and Escape handling to
-        // the modal's own useDialogA11y (attemptClose dismisses it first).
+        // Nested above this modal; as the topmost dialog it handles its own
+        // Escape/Tab and restores focus here when it closes.
         <ConfirmDialog
           ariaLabel={`Undo completion of ${square.label}?`}
           message={
@@ -633,7 +630,6 @@ export function CompletionHistoryModal({
           }
           confirmLabel="Undo"
           zIndexClassName="z-[60]"
-          manageFocus={false}
           onCancel={() => setShowUndoConfirm(false)}
           onConfirm={() => {
             setShowUndoConfirm(false);

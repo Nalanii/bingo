@@ -333,6 +333,7 @@ export function LogCompletionDialog({
         <input
           ref={fileInputRef}
           type="file"
+          tabIndex={-1}
           accept="image/jpeg,image/png,image/webp,image/gif"
           className="hidden"
           onChange={handlePhotoFileChange}
@@ -346,7 +347,6 @@ export function LogCompletionDialog({
           cancelLabel="Keep editing"
           confirmLabel="Discard"
           zIndexClassName="z-[60]"
-          manageFocus={false}
           onCancel={() => setShowDiscardConfirm(false)}
           onConfirm={() => requestClose(onClose)}
         />

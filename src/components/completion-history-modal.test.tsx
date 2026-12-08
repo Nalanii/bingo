@@ -298,6 +298,32 @@ describe("CompletionHistoryModal", () => {
     expect(onUndo).not.toHaveBeenCalled();
   });
 
+  it("wraps Tab from the last control to the close button", async () => {
+    renderModal({ onUndo: vi.fn() });
+    await getControls();
+
+    const undoButton = screen.getByRole("button", { name: "Undo completion" });
+    undoButton.focus();
+    fireEvent.keyDown(undoButton, { key: "Tab" });
+
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+  });
+
+  it("closes only the undo confirmation on Escape, leaving the modal open", async () => {
+    const onUndo = vi.fn();
+    const { onClose } = renderModal({ onUndo });
+    await getControls();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo completion" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onUndo).not.toHaveBeenCalled();
+  });
+
   it("hides the character counter for a short note and shows it once the note nears the length limit", async () => {
     renderModal();
     const { noteTextarea } = await getControls();

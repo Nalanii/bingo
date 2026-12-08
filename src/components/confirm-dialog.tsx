@@ -14,8 +14,6 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
   /** Overlay stacking order; bump this when the dialog nests above another dialog. */
   zIndexClassName?: string;
-  /** Wires Escape-to-close and Tab focus trapping via useDialogA11y. */
-  manageFocus?: boolean;
 }
 
 /**
@@ -36,7 +34,6 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
   zIndexClassName = "z-50",
-  manageFocus = true,
 }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const { state, requestClose } = useExitAnimation();
@@ -55,7 +52,7 @@ export function ConfirmDialog({
       onClick={close}
     >
       <div
-        ref={manageFocus ? dialogRef : undefined}
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-label={ariaLabel}
