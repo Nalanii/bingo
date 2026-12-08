@@ -21,7 +21,13 @@ export async function proxy(request: NextRequest) {
   if (!authenticated) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
+    url.search = "";
     url.searchParams.set("signin", "1");
+    // Brings the visitor back after sign-in (e.g. to a friend invite link);
+    // GoogleSignInButton only honors it via safeRedirectPath. Left off for
+    // plain /dashboard, which is where sign-in lands anyway.
+    const returnTo = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+    if (returnTo !== "/dashboard") url.searchParams.set("next", returnTo);
     return NextResponse.redirect(url);
   }
 

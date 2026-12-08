@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ImageDown, Pencil } from "lucide-react";
 import { getOwnedCardOrNotFound } from "@/lib/cards/access";
-import { countCompletionsBySquare } from "@/lib/cards/progress";
+import { buildGridCompletionState } from "@/lib/cards/progress";
 import { getCompletions } from "@/lib/firestore/completions";
 import { BingoGrid } from "@/components/bingo-grid";
 
@@ -14,22 +14,9 @@ export default async function CardGridPage({
   const card = await getOwnedCardOrNotFound(id);
 
   const completions = await getCompletions(id);
-  const checkSquareIds = new Set(
-    card.squares.filter((square) => square.kind === "CHECK").map((square) => square.id),
-  );
-  const completedSquareIds = completions
-    .filter((completion) => checkSquareIds.has(completion.squareId))
-    .map((completion) => completion.squareId);
-  const initialCounts = countCompletionsBySquare(completions);
-  const initialLatestCompletionDates = completions.reduce<Record<string, string>>(
-    (latest, completion) => {
-      const existing = latest[completion.squareId];
-      if (!existing || completion.completedAt > new Date(existing)) {
-        latest[completion.squareId] = completion.completedAt.toISOString();
-      }
-      return latest;
-    },
-    {},
+  const { completedSquareIds, counts, latestCompletionDates } = buildGridCompletionState(
+    card.squares,
+    completions,
   );
 
   return (
@@ -63,8 +50,8 @@ export default async function CardGridPage({
         gridSize={card.gridSize}
         squares={card.squares}
         initialCompletedSquareIds={completedSquareIds}
-        initialCounts={initialCounts}
-        initialLatestCompletionDates={initialLatestCompletionDates}
+        initialCounts={counts}
+        initialLatestCompletionDates={latestCompletionDates}
       />
     </div>
   );

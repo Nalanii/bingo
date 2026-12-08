@@ -13,4 +13,14 @@ test.describe("dashboard access", () => {
       page.getByRole("button", { name: "Continue with Google" }),
     ).toBeVisible();
   });
+
+  test("remembers a deeper link (e.g. a friend invite) to return to after sign-in", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard/friends/add/ABCD2345");
+
+    await expect(page).toHaveURL(
+      `/?signin=1&next=${encodeURIComponent("/dashboard/friends/add/ABCD2345")}`,
+    );
+  });
 });

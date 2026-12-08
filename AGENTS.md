@@ -40,7 +40,10 @@ and complete them to score BINGO. See `README.md` for the product overview and
 ## Data model (see `src/lib/firestore/`)
 
 - `Profile` — one row per user, `id` mirrors the Firebase Auth `uid`.
-- `Card` — `name`, `gridSize` (3 or 5), `hasFreeSpace`, `layout` (RANDOM|SET).
+- `Card` — `name`, `gridSize` (3 or 5), `hasFreeSpace`, `layout` (RANDOM|SET),
+  `visibleToFriends` (missing = visible).
+- Friends — `Profile.friendCode`, a `friendCodes/{code}` lookup, and mutual
+  `profiles/{uid}/friends/{friendUid}` docs (see `src/lib/firestore/friends.ts`).
 - `Square` — `position` (fixed grid slot), `label`, `kind` (CHECK|COUNTER),
   `goal` (CHECK == 1, COUNTER == N), `isFreeSpace`.
 - `Completion` — one log entry per completion step; `completedAt` and `note`

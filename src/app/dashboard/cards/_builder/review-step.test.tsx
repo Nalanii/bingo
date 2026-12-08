@@ -19,6 +19,7 @@ describe("ReviewStep", () => {
       gridSize: 3,
       hasFreeSpace: false,
       layout: "RANDOM",
+      visibleToFriends: true,
     };
 
     render(
@@ -46,6 +47,7 @@ describe("ReviewStep", () => {
       gridSize: 3,
       hasFreeSpace: false,
       layout: "RANDOM",
+      visibleToFriends: true,
     };
 
     render(

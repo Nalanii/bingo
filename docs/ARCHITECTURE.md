@@ -47,6 +47,16 @@ Browser ──► Next.js (App Router, on Vercel)
   `kind`, `goal`, `isFreeSpace`).
 - **`cards/{cardId}/completions/{completionId}`** — an append-only log of
   completion steps per square, each with an editable `completedAt`.
+- **`cards/{cardId}.visibleToFriends`** — whether the owner's friends may
+  view the card read-only. A missing field (cards saved before the setting
+  existed) counts as visible.
+- **`profiles/{uid}.friendCode`** + **`friendCodes/{code}`** (`uid`,
+  `createdAt`) — each user's 8-character friend code, minted lazily the
+  first time they open Friends. The lookup doc is created in the same
+  transaction that checks it's free, so codes are unique.
+- **`profiles/{uid}/friends/{friendUid}`** (`since`) — friendships, NYT
+  Games-style: adding someone's code is instantly mutual (no pending
+  request), so both sides' docs are written together and removed together.
 
 ### Key design choices
 
@@ -82,6 +92,12 @@ Every read/write goes through the Admin SDK, scoped to the authenticated
 user's `uid` via `getUser()`. Firestore security rules deny all direct client
 access as defense-in-depth (the Admin SDK bypasses rules; see
 `firestore.rules`).
+
+The one exception to "owner only" is the read-only friend view
+(`/dashboard/friends/[uid]/cards/[cardId]`): `canViewCard` in
+`src/lib/cards/access.ts` allows it only when the viewer is the owner's
+friend and the card is visible to friends; anything else 404s. Every
+mutation (logging, undo, edits, export) stays owner-only.
 
 ## Environments
 

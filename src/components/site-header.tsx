@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Users } from "lucide-react";
 import { getUser } from "@/lib/auth";
 import { SignOutButton } from "@/components/sign-out-button";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
@@ -8,7 +9,8 @@ import { BingoGlyph } from "@/lib/cards/bingo-mark";
  * Shared header rendered on every page (landing, dashboard, card play view)
  * via the root layout. Adapts to auth state: signed-out visitors get the
  * wordmark plus a sign-in affordance, signed-in users get their email and a
- * sign-out control (the pre-existing dashboard header behavior).
+ * sign-out control (the pre-existing dashboard header behavior), plus a
+ * link to their friends.
  */
 export async function SiteHeader() {
   const user = await getUser();
@@ -36,6 +38,13 @@ export async function SiteHeader() {
         <div className="flex min-w-0 items-center gap-3">
           {user ? (
             <>
+              <Link
+                href="/dashboard/friends"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <Users aria-hidden="true" className="size-4" />
+                Friends
+              </Link>
               <span className="hidden min-w-0 truncate text-sm text-muted-foreground sm:inline">
                 {user.email}
               </span>

@@ -1,0 +1,131 @@
+import { randomInt } from "node:crypto";
+import type { DocumentData, Timestamp } from "firebase-admin/firestore";
+import { db } from "@/lib/firebase/admin";
+import { generateFriendCode } from "@/lib/friends/code";
+
+/** The public face of a profile — what a friend (or someone holding your code) gets to see. */
+export interface PublicProfile {
+  uid: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+}
+
+export interface Friend extends PublicProfile {
+  since: Date;
+}
+
+/** How many fresh codes to try before giving up; a clash at 31^8 is already vanishingly rare. */
+const MAX_CODE_ATTEMPTS = 5;
+
+function profileRef(uid: string) {
+  return db.collection("profiles").doc(uid);
+}
+
+function friendRef(uid: string, friendUid: string) {
+  return profileRef(uid).collection("friends").doc(friendUid);
+}
+
+function friendCodeRef(code: string) {
+  return db.collection("friendCodes").doc(code);
+}
+
+/**
+ * Returns the user's friend code, minting one on first use. The code lives on
+ * `profiles/{uid}.friendCode`, with a `friendCodes/{code}` lookup doc pointing
+ * back at the uid. Both are written in one transaction that first checks the
+ * lookup doc is free, so two users can never share a code.
+ */
+export async function ensureFriendCode(uid: string): Promise<string> {
+  const existing = (await profileRef(uid).get()).get("friendCode");
+  if (typeof existing === "string") return existing;
+
+  for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
+    const candidate = generateFriendCode(randomInt);
+    const code = await db.runTransaction(async (transaction) => {
+      const [profile, codeDoc] = await transaction.getAll(
+        profileRef(uid),
+        friendCodeRef(candidate),
+      );
+      // A concurrent request (e.g. two tabs) may have minted one already.
+      const current = profile.get("friendCode");
+      if (typeof current === "string") return current;
+      if (codeDoc.exists) return null;
+
+      transaction.create(friendCodeRef(candidate), { uid, createdAt: new Date() });
+      transaction.set(profileRef(uid), { friendCode: candidate }, { merge: true });
+      return candidate;
+    });
+    if (code) return code;
+  }
+
+  throw new Error("ensureFriendCode: couldn't find a free friend code");
+}
+
+/** Resolves a (normalized) friend code to its owner's uid, or null if no one has it. */
+export async function getUidForFriendCode(code: string): Promise<string | null> {
+  const doc = await friendCodeRef(code).get();
+  const uid = doc.exists ? doc.get("uid") : undefined;
+  return typeof uid === "string" ? uid : null;
+}
+
+function toPublicProfile(uid: string, data: DocumentData | undefined): PublicProfile {
+  return {
+    uid,
+    displayName: typeof data?.displayName === "string" ? data.displayName : null,
+    avatarUrl: typeof data?.avatarUrl === "string" ? data.avatarUrl : null,
+  };
+}
+
+/** Reads a user's public profile (name + avatar only — never their email), or null if it doesn't exist. */
+export async function getPublicProfile(uid: string): Promise<PublicProfile | null> {
+  const doc = await profileRef(uid).get();
+  return doc.exists ? toPublicProfile(uid, doc.data()) : null;
+}
+
+/** Whether `uid` has `otherUid` as a friend. Friendships are mutual, so one side is enough. */
+export async function areFriends(uid: string, otherUid: string): Promise<boolean> {
+  if (uid === otherUid) return false;
+  return (await friendRef(uid, otherUid).get()).exists;
+}
+
+/**
+ * Makes two users friends with each other — there's no request/accept step,
+ * so both `profiles/{uid}/friends/{otherUid}` docs are written together.
+ * Returns false (and changes nothing) if they were already friends, so the
+ * original `since` date is kept.
+ */
+export async function addFriendship(uid: string, otherUid: string): Promise<boolean> {
+  return db.runTransaction(async (transaction) => {
+    const existing = await transaction.get(friendRef(uid, otherUid));
+    if (existing.exists) return false;
+
+    const since = new Date();
+    transaction.set(friendRef(uid, otherUid), { since });
+    transaction.set(friendRef(otherUid, uid), { since });
+    return true;
+  });
+}
+
+/** Ends a friendship on both sides at once. */
+export async function removeFriendship(uid: string, otherUid: string): Promise<void> {
+  const batch = db.batch();
+  batch.delete(friendRef(uid, otherUid));
+  batch.delete(friendRef(otherUid, uid));
+  await batch.commit();
+}
+
+/** Lists a user's friends with their public profiles, alphabetized by name. */
+export async function listFriends(uid: string): Promise<Friend[]> {
+  const snapshot = await profileRef(uid).collection("friends").get();
+  if (snapshot.empty) return [];
+
+  const profiles = await db.getAll(...snapshot.docs.map((doc) => profileRef(doc.id)));
+  const profilesByUid = new Map(profiles.map((profile) => [profile.id, profile.data()]));
+
+  return snapshot.docs
+    .map((doc) => ({
+      ...toPublicProfile(doc.id, profilesByUid.get(doc.id)),
+      since: (doc.get("since") as Timestamp).toDate(),
+    }))
+    .sort((a, b) => (a.displayName ?? "").localeCompare(b.displayName ?? ""));
+}

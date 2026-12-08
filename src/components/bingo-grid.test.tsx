@@ -60,6 +60,7 @@ function renderGrid(
     completed: string[];
     counts: Record<string, number>;
     dates: Record<string, string>;
+    readOnly: boolean;
   }> = {},
 ) {
   render(
@@ -70,6 +71,7 @@ function renderGrid(
       initialCompletedSquareIds={props.completed ?? []}
       initialCounts={props.counts ?? {}}
       initialLatestCompletionDates={props.dates ?? {}}
+      readOnly={props.readOnly}
     />,
   );
 }
@@ -104,6 +106,21 @@ describe("BingoGrid", () => {
     mockGetHistory.mockReset();
     mockLog.mockReset();
     mockUndo.mockReset();
+  });
+
+  it("shows completion state without any controls when read-only", () => {
+    renderGrid({
+      readOnly: true,
+      completed: ["sq-check"],
+      counts: { "sq-count": 2 },
+      dates: { "sq-check": dec1, "sq-count": nov20 },
+    });
+
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(screen.getByText("— completed")).toBeInTheDocument();
+    expect(screen.getAllByText("— not completed yet")).toHaveLength(2);
+    expect(screen.getByText("2/3", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(/^Completed: December 1, 2026$/)).toBeInTheDocument();
   });
 
   it("opens the log form when an incomplete check square is tapped, without logging", () => {

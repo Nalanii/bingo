@@ -48,6 +48,7 @@ const card: Card = {
   gridSize: 3,
   hasFreeSpace: true,
   layout: "SET",
+  visibleToFriends: true,
   squares: [
     { id: "sq-check", position: 0, label: "Run a 5k", kind: "CHECK", goal: 1, isFreeSpace: false },
     { id: "sq-count", position: 1, label: "Read 3 books", kind: "COUNTER", goal: 3, isFreeSpace: false },

@@ -5,6 +5,8 @@ export type CardSettings = {
   gridSize: 3 | 5;
   hasFreeSpace: boolean;
   layout: "RANDOM" | "SET";
+  /** Whether friends can peek at the card (read-only). On by default. */
+  visibleToFriends: boolean;
 };
 
 export type SquareDraft = {

@@ -76,7 +76,8 @@ export function ReviewStep({
           Card &ldquo;{settings.name}&rdquo; · {settings.gridSize}×
           {settings.gridSize} · Free space{" "}
           {settings.hasFreeSpace ? "on" : "off"} ·{" "}
-          {settings.layout === "RANDOM" ? "Random" : "Set"} order
+          {settings.layout === "RANDOM" ? "Random" : "Set"} order ·{" "}
+          {settings.visibleToFriends ? "Visible to friends" : "Hidden from friends"}
         </p>
         <BingoGridPreview gridSize={settings.gridSize} squares={orderedSquares} />
         {error ? (

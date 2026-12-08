@@ -32,6 +32,9 @@ export function CardSettingsStep({
     defaultValues.hasFreeSpace,
   );
   const [layout, setLayout] = React.useState(defaultValues.layout);
+  const [visibleToFriends, setVisibleToFriends] = React.useState(
+    defaultValues.visibleToFriends,
+  );
   const [nameError, setNameError] = React.useState<string | null>(null);
 
   const locked = mode === "edit";
@@ -42,7 +45,13 @@ export function CardSettingsStep({
       setNameError("Give your card a name");
       return;
     }
-    onComplete({ name: trimmedName, gridSize, hasFreeSpace, layout });
+    onComplete({
+      name: trimmedName,
+      gridSize,
+      hasFreeSpace,
+      layout,
+      visibleToFriends,
+    });
   };
 
   return (
@@ -151,6 +160,29 @@ export function CardSettingsStep({
               { value: "RANDOM", label: "Random" },
               { value: "SET", label: "Set" },
             ]}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-col gap-0.5">
+            <label htmlFor="visible-to-friends" className="text-sm font-semibold">
+              Visible to friends
+            </label>
+            <p
+              id="visible-to-friends-note"
+              className="text-sm text-muted-foreground"
+            >
+              {visibleToFriends
+                ? "Friends can peek at it, but only you can mark squares."
+                : "Top secret — only you can see this card."}
+            </p>
+          </div>
+          <Switch
+            id="visible-to-friends"
+            checked={visibleToFriends}
+            onChange={setVisibleToFriends}
+            aria-label="Visible to friends"
+            aria-describedby="visible-to-friends-note"
           />
         </div>
 

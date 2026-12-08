@@ -112,6 +112,16 @@ export default async function DashboardPage() {
                           </span>
                         </Tooltip>
                       )}
+                      {!card.visibleToFriends && (
+                        <Tooltip label="Hidden from friends">
+                          <span
+                            className="ml-1.5 inline-flex items-center gap-0.5"
+                            aria-label="Hidden from friends"
+                          >
+                            <span aria-hidden="true">· 🙈</span>
+                          </span>
+                        </Tooltip>
+                      )}
                     </p>
                     <div className="flex flex-col gap-1">
                       <div className="h-2 overflow-hidden rounded-full bg-muted">

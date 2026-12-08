@@ -24,6 +24,12 @@ interface BingoGridProps {
   initialCompletedSquareIds: string[];
   initialCounts: Record<string, number>;
   initialLatestCompletionDates: Record<string, string>;
+  /**
+   * Renders the board for looking only — a friend's card. No square can be
+   * logged, undone, or opened, and counters show their count without +/−.
+   * (The server actions still check ownership; this just keeps the UI honest.)
+   */
+  readOnly?: boolean;
 }
 
 /** Formats an ISO 8601 timestamp as a local date with a full month name, e.g. "January 1, 2026". */
@@ -61,7 +67,8 @@ export function newerIso(current: string | undefined, candidate: string): string
  * Renders a bingo card's squares as a responsive, mobile-first CSS grid.
  * Tapping an incomplete CHECK square, or + on a COUNTER square, opens the log
  * form; tapping a completed CHECK square opens its history (with Undo).
- * COUNTER − removes the latest entry in one tap.
+ * COUNTER − removes the latest entry in one tap. With `readOnly`, it's a
+ * look-don't-touch board.
  */
 export function BingoGrid({
   cardId,
@@ -70,6 +77,7 @@ export function BingoGrid({
   initialCompletedSquareIds,
   initialCounts,
   initialLatestCompletionDates,
+  readOnly = false,
 }: BingoGridProps) {
   const [completedSquareIds, setCompletedSquareIds] = useState(
     () => new Set(initialCompletedSquareIds),
@@ -338,6 +346,7 @@ export function BingoGrid({
               count={square ? (counts[square.id] ?? 0) : 0}
               latestCompletionDate={square ? latestCompletionDates[square.id] : undefined}
               pending={square ? pendingSquareIds.has(square.id) : false}
+              readOnly={readOnly}
               onCheckTap={handleCheckTap}
               onProgressChange={handleProgressChange}
               onViewHistory={setHistorySquare}
@@ -404,6 +413,7 @@ function BingoSquareCell({
   count,
   latestCompletionDate,
   pending,
+  readOnly,
   onCheckTap,
   onProgressChange,
   onViewHistory,
@@ -414,6 +424,7 @@ function BingoSquareCell({
   count: number;
   latestCompletionDate: string | undefined;
   pending: boolean;
+  readOnly: boolean;
   onCheckTap: (square: Square) => void;
   onProgressChange: (square: Square, direction: "increment" | "decrement") => void;
   onViewHistory: (square: Square) => void;
@@ -518,20 +529,30 @@ function BingoSquareCell({
   // "Completed:"/"Last completed:" prefix is dropped (the icon carries that
   // meaning) but kept in the accessible name with the full date. Below sm
   // only the icon shows — a mobile square has no room for the date text.
-  const historyDateButton = (label: string, completedAt: string) => (
-    <button
-      type="button"
-      className="focus-visible:ring-ring focus-visible:ring-offset-background flex shrink-0 items-center justify-center gap-1 text-[0.55rem] leading-tight whitespace-nowrap italic hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:text-[0.6rem]"
-      aria-label={`${label} ${formatCompletionDate(completedAt)}`}
-      onClick={(event) => {
-        event.stopPropagation();
-        onViewHistory(square);
-      }}
-    >
-      <History aria-hidden="true" className="h-3 w-3 shrink-0" />
-      <span className="hidden sm:inline">{formatShortCompletionDate(completedAt)}</span>
-    </button>
-  );
+  const historyDateButton = (label: string, completedAt: string) =>
+    readOnly ? (
+      // Same look, but just a date: a friend's history isn't browsable.
+      <span className="flex shrink-0 items-center justify-center gap-1 text-[0.55rem] leading-tight whitespace-nowrap italic sm:text-[0.6rem]">
+        <History aria-hidden="true" className="h-3 w-3 shrink-0" />
+        <span className="sr-only">{`${label} ${formatCompletionDate(completedAt)}`}</span>
+        <span aria-hidden="true" className="hidden sm:inline">
+          {formatShortCompletionDate(completedAt)}
+        </span>
+      </span>
+    ) : (
+      <button
+        type="button"
+        className="focus-visible:ring-ring focus-visible:ring-offset-background flex shrink-0 items-center justify-center gap-1 text-[0.55rem] leading-tight whitespace-nowrap italic hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:text-[0.6rem]"
+        aria-label={`${label} ${formatCompletionDate(completedAt)}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onViewHistory(square);
+        }}
+      >
+        <History aria-hidden="true" className="h-3 w-3 shrink-0" />
+        <span className="hidden sm:inline">{formatShortCompletionDate(completedAt)}</span>
+      </button>
+    );
 
   // A sticker-style badge straddling the square's top-right corner, so it
   // never sits on top of the label text the way an inset checkmark did. The
@@ -568,29 +589,37 @@ function BingoSquareCell({
         </div>
         <div className="flex shrink-0 flex-col items-center gap-0.5">
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              className="focus-visible:ring-ring focus-visible:ring-offset-background text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-70 sm:text-base"
-              aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Decrease progress on ${label}`}
-              aria-disabled={pending}
-              disabled={count <= 0}
-              onClick={() => onProgressChange(square, "decrement")}
-            >
-              −
-            </button>
-            <span aria-live="polite" className="text-[0.6rem] font-bold sm:text-xs">
-              {count}/{goal}
-            </span>
-            <button
-              type="button"
-              className="focus-visible:ring-ring focus-visible:ring-offset-background text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-70 sm:text-base"
-              aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Increase progress on ${label}`}
-              aria-disabled={pending}
-              disabled={count >= goal}
-              onClick={() => onProgressChange(square, "increment")}
-            >
-              +
-            </button>
+            {readOnly ? (
+              <span className="text-[0.6rem] font-bold sm:text-xs">
+                {count}/{goal}
+              </span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="focus-visible:ring-ring focus-visible:ring-offset-background text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-70 sm:text-base"
+                  aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Decrease progress on ${label}`}
+                  aria-disabled={pending}
+                  disabled={count <= 0}
+                  onClick={() => onProgressChange(square, "decrement")}
+                >
+                  −
+                </button>
+                <span aria-live="polite" className="text-[0.6rem] font-bold sm:text-xs">
+                  {count}/{goal}
+                </span>
+                <button
+                  type="button"
+                  className="focus-visible:ring-ring focus-visible:ring-offset-background text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-70 sm:text-base"
+                  aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Increase progress on ${label}`}
+                  aria-disabled={pending}
+                  disabled={count >= goal}
+                  onClick={() => onProgressChange(square, "increment")}
+                >
+                  +
+                </button>
+              </>
+            )}
           </div>
           {count > 0 &&
             latestCompletionDate &&
@@ -621,6 +650,19 @@ function BingoSquareCell({
 
   if (!isCheckInteractive) {
     return <div className={sharedClassName}>{content}</div>;
+  }
+
+  if (readOnly) {
+    return (
+      <div className={sharedClassName}>
+        {completed && completionStamp}
+        <div className="flex w-full flex-1 flex-col items-center justify-center">
+          {content}
+          <span className="sr-only">{completed ? "— completed" : "— not completed yet"}</span>
+        </div>
+        {completed && latestCompletionDate && historyDateButton("Completed:", latestCompletionDate)}
+      </div>
+    );
   }
 
   return (

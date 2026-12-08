@@ -26,6 +26,9 @@ export async function saveCard(
   if (!settings.name.trim()) {
     return { ok: false, error: "Give your card a name." };
   }
+  if (typeof settings.visibleToFriends !== "boolean") {
+    return { ok: false, error: "Invalid friend visibility." };
+  }
 
   const total = settings.gridSize * settings.gridSize;
   const reservedPosition = settings.hasFreeSpace
@@ -90,6 +93,7 @@ export async function saveCard(
       hasFreeSpace: settings.hasFreeSpace,
       layout: settings.layout,
       squares: builtSquares,
+      visibleToFriends: settings.visibleToFriends,
     });
   } catch (error) {
     console.error("saveCard: failed to create card", error);

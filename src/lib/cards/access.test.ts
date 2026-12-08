@@ -1,0 +1,99 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
+  redirect: vi.fn((path: string) => {
+    throw new Error(`NEXT_REDIRECT:${path}`);
+  }),
+}));
+vi.mock("@/lib/auth", () => ({ getUser: vi.fn() }));
+vi.mock("@/lib/firestore/cards", () => ({ getCard: vi.fn() }));
+vi.mock("@/lib/firestore/friends", () => ({ areFriends: vi.fn() }));
+
+import { getUser } from "@/lib/auth";
+import { getCard, type Card } from "@/lib/firestore/cards";
+import { areFriends } from "@/lib/firestore/friends";
+import { canViewCard, getFriendCardOrNotFound } from "./access";
+
+const OWNER = "owner-1";
+const VIEWER = "viewer-1";
+
+const card: Card = {
+  id: "card-1",
+  ownerId: OWNER,
+  name: "2026 goals",
+  gridSize: 3,
+  hasFreeSpace: false,
+  layout: "SET",
+  squares: [],
+  visibleToFriends: true,
+};
+
+describe("canViewCard", () => {
+  it("always lets the owner see their own card, even when hidden", () => {
+    expect(canViewCard({ ownerId: OWNER, visibleToFriends: false }, OWNER, false)).toBe(true);
+  });
+
+  it("lets a friend see a card that's visible to friends", () => {
+    expect(canViewCard({ ownerId: OWNER, visibleToFriends: true }, VIEWER, true)).toBe(true);
+  });
+
+  it("hides a card from friends when the owner turned visibility off", () => {
+    expect(canViewCard({ ownerId: OWNER, visibleToFriends: false }, VIEWER, true)).toBe(false);
+  });
+
+  it("never shows a card to someone who isn't the owner's friend", () => {
+    expect(canViewCard({ ownerId: OWNER, visibleToFriends: true }, VIEWER, false)).toBe(false);
+  });
+});
+
+describe("getFriendCardOrNotFound", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getUser).mockResolvedValue({ uid: VIEWER } as Awaited<ReturnType<typeof getUser>>);
+    vi.mocked(getCard).mockResolvedValue(card);
+    vi.mocked(areFriends).mockResolvedValue(true);
+  });
+
+  it("returns a friend's visible card", async () => {
+    await expect(getFriendCardOrNotFound(OWNER, card.id)).resolves.toEqual(card);
+    expect(areFriends).toHaveBeenCalledWith(VIEWER, OWNER);
+  });
+
+  it("redirects signed-out visitors home", async () => {
+    vi.mocked(getUser).mockResolvedValue(null);
+    await expect(getFriendCardOrNotFound(OWNER, card.id)).rejects.toThrow("NEXT_REDIRECT:/");
+  });
+
+  it("404s a card hidden from friends", async () => {
+    vi.mocked(getCard).mockResolvedValue({ ...card, visibleToFriends: false });
+    await expect(getFriendCardOrNotFound(OWNER, card.id)).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("404s when the viewer isn't the owner's friend", async () => {
+    vi.mocked(areFriends).mockResolvedValue(false);
+    await expect(getFriendCardOrNotFound(OWNER, card.id)).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("404s when the card doesn't belong to the friend in the URL", async () => {
+    await expect(getFriendCardOrNotFound("someone-else", card.id)).rejects.toThrow(
+      "NEXT_NOT_FOUND",
+    );
+    expect(areFriends).not.toHaveBeenCalled();
+  });
+
+  it("404s a missing card", async () => {
+    vi.mocked(getCard).mockResolvedValue(null);
+    await expect(getFriendCardOrNotFound(OWNER, card.id)).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("sends the owner to their own play view", async () => {
+    vi.mocked(getUser).mockResolvedValue({ uid: OWNER } as Awaited<ReturnType<typeof getUser>>);
+    await expect(getFriendCardOrNotFound(OWNER, card.id)).rejects.toThrow(
+      `NEXT_REDIRECT:/dashboard/cards/${card.id}/play`,
+    );
+  });
+});

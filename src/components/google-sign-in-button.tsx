@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithPopup } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebase/client";
+import { safeRedirectPath } from "@/lib/redirect";
 import { Button } from "@/components/ui/button";
 
 /** Google-only sign-in via Firebase Auth, then mints a server session cookie. */
@@ -33,7 +34,9 @@ export function GoogleSignInButton({
         throw new Error("Failed to establish session");
       }
 
-      router.push("/dashboard");
+      // Read at click time (not via useSearchParams) so this button works in
+      // any layout without needing a Suspense boundary around it.
+      router.push(safeRedirectPath(new URLSearchParams(window.location.search).get("next")));
       router.refresh();
     } catch (error) {
       console.error("Google sign-in failed", error);

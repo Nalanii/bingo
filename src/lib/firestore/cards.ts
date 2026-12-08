@@ -22,6 +22,8 @@ export interface Card {
   hasFreeSpace: boolean;
   layout: CardLayout;
   squares: Square[];
+  /** Whether the owner's friends can see this card. Cards saved before the setting existed default to visible. */
+  visibleToFriends: boolean;
 }
 
 export interface CardSummary {
@@ -31,6 +33,7 @@ export interface CardSummary {
   hasFreeSpace: boolean;
   layout: CardLayout;
   squares: Square[];
+  visibleToFriends: boolean;
 }
 
 export interface CreateCardInput {
@@ -40,12 +43,37 @@ export interface CreateCardInput {
   hasFreeSpace: boolean;
   layout: CardLayout;
   squares: Square[];
+  visibleToFriends: boolean;
 }
 
 export interface UpdateCardInput {
   name: string;
   layout: CardLayout;
   squares: Square[];
+  visibleToFriends: boolean;
+}
+
+interface StoredCardFields {
+  name: string;
+  gridSize: number;
+  hasFreeSpace: boolean;
+  layout: CardLayout;
+  squares?: Square[];
+  visibleToFriends?: boolean;
+}
+
+/** Maps a stored card's fields to its summary, filling in defaults for fields older docs lack. */
+function toCardSummary(id: string, data: StoredCardFields): CardSummary {
+  return {
+    id,
+    name: data.name,
+    gridSize: data.gridSize,
+    hasFreeSpace: data.hasFreeSpace,
+    layout: data.layout,
+    squares: data.squares ?? [],
+    // Missing on cards created before the setting existed: those stay visible.
+    visibleToFriends: data.visibleToFriends !== false,
+  };
 }
 
 /** Creates a new card doc and returns its generated id. */
@@ -60,6 +88,7 @@ export async function createCard(input: CreateCardInput): Promise<string> {
     hasFreeSpace: input.hasFreeSpace,
     layout: input.layout,
     squares: input.squares,
+    visibleToFriends: input.visibleToFriends,
     createdAt: now,
     updatedAt: now,
   });
@@ -72,27 +101,11 @@ export async function getCard(cardId: string): Promise<Card | null> {
   const doc = await db.collection("cards").doc(cardId).get();
   if (!doc.exists) return null;
 
-  const data = doc.data() as {
-    ownerId: string;
-    name: string;
-    gridSize: number;
-    hasFreeSpace: boolean;
-    layout: CardLayout;
-    squares: Square[];
-  };
-
-  return {
-    id: doc.id,
-    ownerId: data.ownerId,
-    name: data.name,
-    gridSize: data.gridSize,
-    hasFreeSpace: data.hasFreeSpace,
-    layout: data.layout,
-    squares: data.squares,
-  };
+  const data = doc.data() as StoredCardFields & { ownerId: string };
+  return { ...toCardSummary(doc.id, data), ownerId: data.ownerId };
 }
 
-/** Updates a card's editable fields (name, layout, squares) and bumps updatedAt. */
+/** Updates a card's editable fields (name, layout, squares, friend visibility) and bumps updatedAt. */
 export async function updateCard(
   cardId: string,
   input: UpdateCardInput,
@@ -101,6 +114,7 @@ export async function updateCard(
     name: input.name,
     layout: input.layout,
     squares: input.squares,
+    visibleToFriends: input.visibleToFriends,
     updatedAt: new Date(),
   });
 }
@@ -137,22 +151,5 @@ export async function listCardsByOwner(ownerId: string): Promise<CardSummary[]> 
     .orderBy("updatedAt", "desc")
     .get();
 
-  return snapshot.docs.map((doc) => {
-    const data = doc.data() as {
-      name: string;
-      gridSize: number;
-      hasFreeSpace: boolean;
-      layout: CardLayout;
-      squares: Square[];
-    };
-
-    return {
-      id: doc.id,
-      name: data.name,
-      gridSize: data.gridSize,
-      hasFreeSpace: data.hasFreeSpace,
-      layout: data.layout,
-      squares: data.squares ?? [],
-    };
-  });
+  return snapshot.docs.map((doc) => toCardSummary(doc.id, doc.data() as StoredCardFields));
 }

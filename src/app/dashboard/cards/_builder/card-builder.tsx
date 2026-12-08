@@ -16,6 +16,7 @@ const DEFAULT_SETTINGS: CardSettings = {
   gridSize: 5,
   hasFreeSpace: true,
   layout: "RANDOM",
+  visibleToFriends: true,
 };
 
 function toSquareDrafts(squares: PositionedSquareDraft[]): SquareDraft[] {

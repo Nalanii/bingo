@@ -30,6 +30,9 @@ export async function updateCard(
   if (!settings.name.trim()) {
     return { ok: false, error: "Give your card a name." };
   }
+  if (typeof settings.visibleToFriends !== "boolean") {
+    return { ok: false, error: "Invalid friend visibility." };
+  }
 
   const existingSquares = card.squares.filter((square) => !square.isFreeSpace);
   const existingPositions = new Set(
@@ -88,6 +91,7 @@ export async function updateCard(
       name: settings.name.trim(),
       layout: settings.layout,
       squares: updatedSquares,
+      visibleToFriends: settings.visibleToFriends,
     });
   } catch (error) {
     console.error("updateCard: failed to update card", error);

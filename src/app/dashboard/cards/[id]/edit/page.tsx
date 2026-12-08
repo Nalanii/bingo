@@ -21,6 +21,7 @@ export default async function EditCardPage({
     gridSize: isValidGridSize(card.gridSize) ? card.gridSize : 5,
     hasFreeSpace: card.hasFreeSpace,
     layout: card.layout,
+    visibleToFriends: card.visibleToFriends,
   };
 
   const initialSquares: PositionedSquareDraft[] = card.squares

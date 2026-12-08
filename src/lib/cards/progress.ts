@@ -67,6 +67,40 @@ export function countCompletionsBySquare(completions: Completion[]): Record<stri
   }, {});
 }
 
+export interface GridCompletionState {
+  /** CHECK squares with at least one completion. */
+  completedSquareIds: string[];
+  counts: Record<string, number>;
+  /** Each square's most recent `completedAt`, as an ISO 8601 string. */
+  latestCompletionDates: Record<string, string>;
+}
+
+/** Shapes a card's completions into the initial state `BingoGrid` renders from. */
+export function buildGridCompletionState(
+  squares: Square[],
+  completions: Completion[],
+): GridCompletionState {
+  const checkSquareIds = new Set(
+    squares.filter((square) => square.kind === "CHECK").map((square) => square.id),
+  );
+  const completedSquareIds = completions
+    .filter((completion) => checkSquareIds.has(completion.squareId))
+    .map((completion) => completion.squareId);
+  const latestCompletionDates = completions.reduce<Record<string, string>>((latest, completion) => {
+    const existing = latest[completion.squareId];
+    if (!existing || completion.completedAt > new Date(existing)) {
+      latest[completion.squareId] = completion.completedAt.toISOString();
+    }
+    return latest;
+  }, {});
+
+  return {
+    completedSquareIds,
+    counts: countCompletionsBySquare(completions),
+    latestCompletionDates,
+  };
+}
+
 /** Computes how many of a card's squares are done and whether a bingo line is complete. */
 export function computeCardProgress(
   gridSize: number,
