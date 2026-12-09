@@ -40,6 +40,21 @@ describe("ProfileForm", () => {
     expect(screen.getByText("5/40")).toBeInTheDocument();
   });
 
+  it("previews how friends see the name as it's typed, before saving", () => {
+    renderForm({ displayName: "Ada", avatarUrl: null });
+    const preview = screen.getByRole("region", { name: "How friends see you" });
+    expect(preview).toHaveTextContent("Ada");
+
+    const input = screen.getByLabelText("Display name");
+    fireEvent.change(input, { target: { value: "Grace" } });
+    expect(preview).toHaveTextContent("Grace");
+
+    // A blank name previews as the stand-in friends would see.
+    fireEvent.change(input, { target: { value: "   " } });
+    expect(preview).toHaveTextContent("Mystery player");
+    expect(mockUpdateName).not.toHaveBeenCalled();
+  });
+
   it("announces the remaining name length to screen readers only near the limit", () => {
     const { container } = renderForm({ displayName: null });
     const liveRegion = container.querySelector('[aria-live="polite"]');
@@ -196,7 +211,8 @@ describe("ProfileForm", () => {
 
     await waitFor(() => expect(mockRemove).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(container.querySelector("img")).toBeNull());
-    expect(screen.getByText("A")).toBeInTheDocument();
+    // The initial shows in both the picture card and the friend-view preview.
+    expect(screen.getAllByText("A")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Remove photo" })).not.toBeInTheDocument();
     // The focused "Remove photo" button is gone, so focus lands on the upload button.
     await waitFor(() => expect(screen.getByRole("button", { name: "Upload photo" })).toHaveFocus());
@@ -214,15 +230,16 @@ describe("ProfileForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
 
     await waitFor(() => expect(mockRemove).toHaveBeenCalledTimes(1));
-    const removingButton = screen.getByRole("button", { name: "Removing…" });
+    const removingButton = await screen.findByRole("button", { name: "Removing…" });
     expect(removingButton).toHaveAttribute("aria-disabled", "true");
     expect(removingButton).not.toBeDisabled();
-    expect(removingButton).toHaveFocus();
+    // Focus comes back from the closing confirm dialog asynchronously, so wait for it.
+    await waitFor(() => expect(removingButton).toHaveFocus());
 
     resolveRemove({ ok: false, error: "Something went wrong. Try again." });
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
     expect(container.querySelector(`img[src="${photoUrl}"]`)).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Remove photo" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove photo" })).toHaveFocus());
   });
 
   it("keeps the photo when the removal is cancelled", async () => {

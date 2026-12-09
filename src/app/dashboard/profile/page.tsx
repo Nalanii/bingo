@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { getUser } from "@/lib/auth";
+import { BackLink } from "@/components/back-link";
 import { getAccountDeletionSummary } from "@/lib/firestore/account";
 import { getOwnProfile } from "@/lib/firestore/profiles";
 import { DeleteAccountSection } from "./delete-account-section";
@@ -38,26 +37,21 @@ export default async function ProfilePage() {
 
   return (
     <div className="page-column flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
+      {/* Mobile stacks title, blurb, email; from sm up the email sits at the right of the title row. */}
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-4">
         <div className="flex items-center gap-1">
-          <Link
-            href="/dashboard"
-            aria-label="Back to your cards"
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <ArrowLeft aria-hidden="true" className="size-5" />
-          </Link>
+          <BackLink href="/dashboard" label="Back to your cards" />
           <h1 className="font-display text-3xl font-bold">Your profile</h1>
         </div>
-        <p className="text-muted-foreground">
+        <p className="text-muted-foreground text-center sm:col-span-2">
           This is how your friends see you — pick a name and a face worth cheering{" "}
           {/* Keeps the ✨ on the same line as the last word at any width. */}
           <span className="whitespace-nowrap">
-            for. <span aria-hidden="true">✨</span>
+            for. <span aria-hidden="true">📣</span>
           </span>
         </p>
         {email ? (
-          <p className="text-muted-foreground text-sm break-words">
+          <p className="text-muted-foreground text-sm break-words sm:col-start-2 sm:row-start-1 sm:self-center sm:text-right">
             Signed in as <span className="text-foreground font-semibold">{email}</span>
           </p>
         ) : null}

@@ -30,18 +30,20 @@ export function DeleteAccountSection({
   return (
     <section
       aria-labelledby={headingId}
-      className="border-border flex flex-col gap-3 border-t-2 pt-6"
+      className="border-border flex flex-col gap-3 border-t-2 pt-6 sm:flex-row sm:items-center sm:gap-6"
     >
-      <h2 id={headingId} className="font-display text-xl font-bold">
-        Delete account
-      </h2>
-      <p className="text-muted-foreground text-sm">
-        Done with Bingoal? You can delete your account and everything in it.
-      </p>
+      <div className="flex min-w-0 flex-col gap-3 sm:flex-1">
+        <h2 id={headingId} className="font-display text-xl font-bold">
+          Delete account
+        </h2>
+        <p className="text-muted-foreground text-sm">
+          Done with Bingoal? You can delete your account and everything in it.
+        </p>
+      </div>
       <Button
         type="button"
         variant="outline"
-        className="border-destructive text-destructive hover:border-destructive hover:bg-destructive hover:text-destructive-foreground w-full transition-[color,background-color,transform] hover:-translate-y-0.5 sm:w-auto sm:self-start"
+        className="border-destructive text-destructive hover:border-destructive hover:bg-destructive hover:text-destructive-foreground w-full shrink-0 transition-[color,background-color,transform] hover:-translate-y-0.5 sm:ml-auto sm:w-auto"
         onClick={() => setOpen(true)}
       >
         Delete account

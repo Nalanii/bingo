@@ -61,19 +61,22 @@ export function FriendCodeShare({ code }: { code: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="font-display text-primary-on-surface text-3xl font-bold tracking-[0.2em] sm:text-4xl">
-        <span className="sr-only">Your friend code: </span>
-        {formatFriendCode(code)}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={shareLink}>
-          <Share2 aria-hidden="true" className="size-4" />
-          Share invite link
-        </Button>
-        <Button type="button" variant="outline" onClick={() => copy(code, "Code copied!")}>
-          <Copy aria-hidden="true" className="size-4" />
-          Copy code
-        </Button>
+      {/* Buttons sit right of the code when there's room, and wrap under it when there isn't. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p className="font-display text-primary-on-surface text-3xl font-bold tracking-[0.2em] sm:text-4xl">
+          <span className="sr-only">Your friend code: </span>
+          {formatFriendCode(code)}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={shareLink}>
+            <Share2 aria-hidden="true" className="size-4" />
+            Share invite link
+          </Button>
+          <Button type="button" variant="outline" onClick={() => copy(code, "Code copied!")}>
+            <Copy aria-hidden="true" className="size-4" />
+            Copy code
+          </Button>
+        </div>
       </div>
       <p aria-live="polite" className="text-success-on-surface min-h-5 text-sm font-semibold">
         {feedback}

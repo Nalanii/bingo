@@ -6,6 +6,7 @@ import { Camera, ImagePlus, Trash2 } from "lucide-react";
 import { ALLOWED_PHOTO_TYPES, ALLOWED_PHOTO_TYPES_LABEL } from "@/lib/completion-photos";
 import { photoTypeError, preparePhotoForUpload } from "@/lib/prepare-photo";
 import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/profile";
+import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FriendAvatar, friendName } from "@/components/friend-avatar";
 import { Button } from "@/components/ui/button";
@@ -20,18 +21,57 @@ type Status = { kind: "success" | "error"; message: string } | null;
 type PhotoBusy = "preparing" | "uploading" | "removing" | null;
 
 /** Success text goes in a polite live region; errors interrupt as alerts. */
-function StatusMessage({ status }: { status: Status }) {
+function StatusMessage({ status, className }: { status: Status; className?: string }) {
   return (
     <>
-      <p role="status" className="text-success-on-surface text-sm font-semibold empty:hidden">
+      <p
+        role="status"
+        className={cn("text-success-on-surface text-sm font-semibold empty:hidden", className)}
+      >
         {status?.kind === "success" ? status.message : ""}
       </p>
       {status?.kind === "error" ? (
-        <p role="alert" className="text-destructive text-sm">
+        <p role="alert" className={cn("text-destructive text-sm", className)}>
           {status.message}
         </p>
       ) : null}
     </>
+  );
+}
+
+/**
+ * A look-alike of the row a friend sees in their crew list, fed the unsaved
+ * name and current photo so the user can try a name on before saving it.
+ */
+function FriendViewPreview({
+  displayName,
+  avatarUrl,
+}: {
+  displayName: string;
+  avatarUrl: string | null;
+}) {
+  const titleId = useId();
+  return (
+    <Card role="region" aria-labelledby={titleId}>
+      <CardHeader>
+        <CardTitle id={titleId}>
+          How friends see you <span aria-hidden="true">👀</span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="border-border bg-muted/40 flex items-center gap-3 rounded-[var(--radius-lg)] border-2 px-4 py-3">
+          <FriendAvatar displayName={displayName} avatarUrl={avatarUrl} />
+          <p className="min-w-0 flex-1 truncate font-semibold">{friendName({ displayName })}</p>
+          {/* Stands in for the friend's "Cards" button: flat and muted so it doesn't read as clickable. */}
+          <span
+            aria-hidden="true"
+            className="bg-muted text-muted-foreground shrink-0 rounded-full px-3 py-1 text-xs font-semibold select-none"
+          >
+            Cards
+          </span>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -212,68 +252,74 @@ export function ProfileForm({
   const uploading = photoBusy === "preparing" || photoBusy === "uploading";
 
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
+    // From md up: a narrow picture card on the left, spanning the name card and the
+    // friend-view preview stacked on the right; any spare height goes to the name card.
+    <div className="grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-[1fr_auto]">
+      <Card className="md:row-span-2">
         <CardHeader>
           <CardTitle>
             Your picture <span aria-hidden="true">📸</span>
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col items-center gap-4 sm:flex-row">
+          {/* A centered stack at every width: photo, then buttons, then the file-type hint. */}
+          <div className="flex flex-col items-center gap-4">
             <FriendAvatar
               displayName={savedName}
               avatarUrl={avatarUrl}
-              className="size-24 text-3xl"
+              className="size-32 text-4xl sm:size-36 sm:text-5xl"
             />
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-              <Button
-                ref={uploadButtonRef}
-                type="button"
-                variant="secondary"
-                className="w-full sm:w-auto"
-                loading={uploading}
-                disabled={photoBusy !== null}
-                // Stay focusable while busy so keyboard focus survives the upload.
-                focusableWhenDisabled
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {uploading ? null : avatarUrl ? (
-                  <ImagePlus aria-hidden="true" className="size-4" />
-                ) : (
-                  <Camera aria-hidden="true" className="size-4" />
-                )}
-                {photoBusy === "preparing"
-                  ? "Shrinking photo…"
-                  : photoBusy === "uploading"
-                    ? "Uploading…"
-                    : avatarUrl
-                      ? "Change photo"
-                      : "Upload photo"}
-              </Button>
-              {avatarUrl ? (
+            <div className="flex w-full flex-col items-center gap-3">
+              {/* Side by side on sm; stacked again from md, where the card is too narrow for a row. */}
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-center md:w-full md:flex-col">
                 <Button
-                  ref={removeButtonRef}
+                  ref={uploadButtonRef}
                   type="button"
-                  variant="outline"
-                  className="text-destructive w-full sm:w-auto"
-                  loading={photoBusy === "removing"}
+                  variant="secondary"
+                  className="w-full sm:w-auto md:w-full"
+                  loading={uploading}
                   disabled={photoBusy !== null}
+                  // Stay focusable while busy so keyboard focus survives the upload.
                   focusableWhenDisabled
-                  onClick={() => setConfirmRemove(true)}
+                  onClick={() => fileInputRef.current?.click()}
                 >
-                  {photoBusy === "removing" ? null : (
-                    <Trash2 aria-hidden="true" className="size-4" />
+                  {uploading ? null : avatarUrl ? (
+                    <ImagePlus aria-hidden="true" className="size-4" />
+                  ) : (
+                    <Camera aria-hidden="true" className="size-4" />
                   )}
-                  {photoBusy === "removing" ? "Removing…" : "Remove photo"}
+                  {photoBusy === "preparing"
+                    ? "Shrinking photo…"
+                    : photoBusy === "uploading"
+                      ? "Uploading…"
+                      : avatarUrl
+                        ? "Change photo"
+                        : "Upload photo"}
                 </Button>
-              ) : null}
+                {avatarUrl ? (
+                  <Button
+                    ref={removeButtonRef}
+                    type="button"
+                    variant="outline"
+                    className="text-destructive w-full sm:w-auto md:w-full"
+                    loading={photoBusy === "removing"}
+                    disabled={photoBusy !== null}
+                    focusableWhenDisabled
+                    onClick={() => setConfirmRemove(true)}
+                  >
+                    {photoBusy === "removing" ? null : (
+                      <Trash2 aria-hidden="true" className="size-4" />
+                    )}
+                    {photoBusy === "removing" ? "Removing…" : "Remove photo"}
+                  </Button>
+                ) : null}
+              </div>
+              <p className="text-muted-foreground text-center text-sm">
+                {ALLOWED_PHOTO_TYPES_LABEL}. Big photos get shrunk to fit.
+              </p>
             </div>
           </div>
-          <p className="text-muted-foreground text-sm">
-            {ALLOWED_PHOTO_TYPES_LABEL}. Big photos get shrunk to fit.
-          </p>
-          <StatusMessage status={photoStatus} />
+          <StatusMessage status={photoStatus} className="text-center" />
           <input
             ref={fileInputRef}
             type="file"
@@ -329,7 +375,7 @@ export function ProfileForm({
                 <NameLengthAnnouncer length={nameValue.length} />
               </div>
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
               <Button
                 type="submit"
                 className="w-full sm:w-auto"
@@ -357,6 +403,8 @@ export function ProfileForm({
           </form>
         </CardContent>
       </Card>
+
+      <FriendViewPreview displayName={nameValue} avatarUrl={avatarUrl} />
 
       {confirmRemove ? (
         <ConfirmDialog
