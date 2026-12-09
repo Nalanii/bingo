@@ -13,8 +13,10 @@ import { cn } from "@/lib/utils";
  * `children` reveals it too, so give a non-interactive trigger `tabIndex={0}`
  * if keyboard users need to reach it.
  *
- * This is a visual affordance only — it doesn't replace `aria-describedby`
- * wiring for screen readers.
+ * This is a visual affordance only: the bubble is `aria-hidden`, so screen
+ * readers never read it. Every use must expose the same information another
+ * way — an `aria-label` on the trigger, `aria-describedby` pointing at visible
+ * text, or the text already in the DOM — otherwise screen-reader users lose it.
  */
 export function Tooltip({
   label,
@@ -40,7 +42,10 @@ export function Tooltip({
     >
       {children}
       <span
-        role="tooltip"
+        // Hidden from the accessibility tree: every trigger already exposes
+        // this text (see the doc comment), so reading it here would announce
+        // it twice. The inner arrow inherits this.
+        aria-hidden="true"
         className={cn(
           // max-w (not whitespace-nowrap): a long label centered on a narrow
           // mobile square would otherwise force a single-line bubble wide
@@ -55,7 +60,6 @@ export function Tooltip({
       >
         {label}
         <span
-          aria-hidden="true"
           className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-foreground"
         />
       </span>
