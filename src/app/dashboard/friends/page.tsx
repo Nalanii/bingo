@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { getUser } from "@/lib/auth";
+import { BackLink } from "@/components/back-link";
 import { ensureFriendCode, listFriends } from "@/lib/firestore/friends";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,14 +18,8 @@ export default async function FriendsPage() {
 
   return (
     <div className="page-column flex flex-col gap-6">
-      <div className="flex items-center gap-2">
-        <Link
-          href="/dashboard"
-          aria-label="Back to your cards"
-          className="text-muted-foreground hover:text-foreground shrink-0 rounded-[var(--radius-sm)] p-1 transition-colors"
-        >
-          <ArrowLeft aria-hidden="true" className="size-5" />
-        </Link>
+      <div className="flex items-center gap-1">
+        <BackLink href="/dashboard" label="Back to your cards" />
         <h1 className="font-display text-3xl font-bold">Friends</h1>
       </div>
 

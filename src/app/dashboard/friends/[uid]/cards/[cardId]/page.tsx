@@ -1,6 +1,6 @@
-import Link from "next/link";
-import { ArrowLeft, Eye } from "lucide-react";
+import { Eye } from "lucide-react";
 import { getFriendCardOrNotFound } from "@/lib/cards/access";
+import { BackLink } from "@/components/back-link";
 import { buildGridCompletionState } from "@/lib/cards/progress";
 import { getCompletions } from "@/lib/firestore/completions";
 import { getPublicProfile } from "@/lib/firestore/friends";
@@ -28,14 +28,8 @@ export default async function FriendCardPage({
 
   return (
     <div className="page-column flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <Link
-          href={`/dashboard/friends/${uid}`}
-          aria-label={`Back to ${name}'s cards`}
-          className="text-muted-foreground hover:text-foreground shrink-0 rounded-[var(--radius-sm)] p-1 transition-colors"
-        >
-          <ArrowLeft aria-hidden="true" className="size-5" />
-        </Link>
+      <div className="flex items-center gap-1">
+        <BackLink href={`/dashboard/friends/${uid}`} label={`Back to ${name}'s cards`} />
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-2xl font-bold sm:text-3xl">{card.name}</h1>
           <p className="text-muted-foreground flex items-center gap-1.5 text-sm">

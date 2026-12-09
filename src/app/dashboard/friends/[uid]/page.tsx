@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { getUser } from "@/lib/auth";
+import { BackLink } from "@/components/back-link";
 import { computeCardProgress, countCompletionsBySquare } from "@/lib/cards/progress";
 import { listCardsByOwner } from "@/lib/firestore/cards";
 import { getCompletions } from "@/lib/firestore/completions";
@@ -39,18 +39,14 @@ export default async function FriendCardsPage({ params }: { params: Promise<{ ui
 
   return (
     <div className="page-column flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <Link
-          href="/dashboard/friends"
-          aria-label="Back to friends"
-          className="text-muted-foreground hover:text-foreground shrink-0 rounded-[var(--radius-sm)] p-1 transition-colors"
-        >
-          <ArrowLeft aria-hidden="true" className="size-5" />
-        </Link>
-        <FriendAvatar displayName={profile.displayName} avatarUrl={profile.avatarUrl} />
-        <h1 className="font-display min-w-0 truncate text-2xl font-bold sm:text-3xl">
-          {name}&rsquo;s cards
-        </h1>
+      <div className="flex items-center gap-1">
+        <BackLink href="/dashboard/friends" label="Back to friends" />
+        <div className="flex min-w-0 items-center gap-3">
+          <FriendAvatar displayName={profile.displayName} avatarUrl={profile.avatarUrl} />
+          <h1 className="font-display min-w-0 truncate text-2xl font-bold sm:text-3xl">
+            {name}&rsquo;s cards
+          </h1>
+        </div>
       </div>
 
       {ranked.length === 0 ? (
