@@ -3,14 +3,33 @@ import { getUser } from "@/lib/auth";
 import { buttonVariants } from "@/components/ui/button";
 import { SignInOptions } from "@/components/sign-in-options";
 import { MiniBingoPreview } from "@/components/mini-bingo-preview";
+import { SignOutOnMount } from "@/components/sign-out-on-mount";
 
-export default async function Home() {
-  const user = await getUser();
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ deleted?: string | string[] }>;
+}) {
+  const [user, { deleted }] = await Promise.all([getUser(), searchParams]);
+  const showDeletedMessage = deleted === "1" && !user;
 
   return (
     <main id="main-content" className="relative z-10 flex flex-1 flex-col items-center">
       <section className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-6 py-16 md:grid-cols-2 md:py-24">
         <div className="flex flex-col items-start gap-6 text-left">
+          {showDeletedMessage ? (
+            <>
+              {/* The server already cleared the session; drop the client SDK's user too. */}
+              <SignOutOnMount />
+              <p
+                role="status"
+                className="border-border bg-card text-card-foreground max-w-md rounded-[var(--radius-md)] border-2 px-4 py-3 text-sm font-semibold shadow-[0_4px_0_0_rgba(0,0,0,0.15)]"
+              >
+                Your account has been deleted. Thanks for playing — you&apos;re always welcome back.{" "}
+                <span aria-hidden="true">👋</span>
+              </p>
+            </>
+          ) : null}
           <span className="inline-flex items-center gap-2 rounded-full border-2 border-border bg-accent px-4 py-1.5 text-sm font-bold text-accent-foreground">
             <span aria-hidden="true">🎉</span> Goal &amp; event bingo, made easy
           </span>

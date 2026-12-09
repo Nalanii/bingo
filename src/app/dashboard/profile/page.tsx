@@ -3,17 +3,38 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getUser } from "@/lib/auth";
+import { getAccountDeletionSummary } from "@/lib/firestore/account";
 import { getOwnProfile } from "@/lib/firestore/profiles";
+import { DeleteAccountSection } from "./delete-account-section";
 import { ProfileForm } from "./profile-form";
 
 export const metadata: Metadata = { title: "Your profile" };
+
+/** The deletion counts, or null ones if they can't be loaded — the dialog then lists what goes without numbers. */
+async function loadDeletionSummary(
+  uid: string,
+): Promise<{ cardCount: number | null; friendCount: number | null }> {
+  try {
+    return await getAccountDeletionSummary(uid);
+  } catch (error) {
+    // The counts are only shown in the delete dialog; don't take the profile page down for them.
+    console.error("ProfilePage: failed to load account deletion summary", error);
+    return { cardCount: null, friendCount: null };
+  }
+}
 
 export default async function ProfilePage() {
   const user = await getUser();
   if (!user) redirect("/");
 
-  const profile = await getOwnProfile(user.uid);
+  const [profile, deletionSummary] = await Promise.all([
+    getOwnProfile(user.uid),
+    loadDeletionSummary(user.uid),
+  ]);
   const email = profile.email ?? user.email;
+  // Lets the delete dialog judge "recent sign-in" by the server's clock.
+  // eslint-disable-next-line react-hooks/purity -- a Server Component renders once per request; this stamps that render's time for the client.
+  const serverNow = Date.now();
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6">
@@ -40,6 +61,13 @@ export default async function ProfilePage() {
       </div>
 
       <ProfileForm initialDisplayName={profile.displayName} initialAvatarUrl={profile.avatarUrl} />
+
+      <DeleteAccountSection
+        cardCount={deletionSummary.cardCount}
+        friendCount={deletionSummary.friendCount}
+        signedInAt={user.authTime}
+        serverNow={serverNow}
+      />
     </div>
   );
 }
