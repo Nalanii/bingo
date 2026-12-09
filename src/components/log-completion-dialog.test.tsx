@@ -205,7 +205,8 @@ describe("LogCompletionDialog", () => {
 
     expect(screen.getByLabelText("Note")).toHaveValue("Halfway there");
     expect(onClose).not.toHaveBeenCalled();
-    expect(focusedBeforeConfirm).toHaveFocus();
+    // The confirm's cleanup effect restores focus, which can run just after it unmounts.
+    await waitFor(() => expect(focusedBeforeConfirm).toHaveFocus());
   });
 
   it("asks before discarding a picked photo", async () => {

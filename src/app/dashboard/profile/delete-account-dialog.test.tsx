@@ -198,7 +198,8 @@ describe("DeleteAccountDialog", () => {
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeEnabled();
     // The submit button was disabled while pending; focus goes back to the input.
-    expect(screen.getByLabelText(/to confirm/i)).toHaveFocus();
+    // An effect moves it, which can run just after the alert renders, so wait.
+    await waitFor(() => expect(screen.getByLabelText(/to confirm/i)).toHaveFocus());
     expect(onClose).not.toHaveBeenCalled();
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
@@ -215,7 +216,7 @@ describe("DeleteAccountDialog", () => {
     fireEvent.click(deleteButton);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
-    expect(screen.getByLabelText(/to confirm/i)).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText(/to confirm/i)).toHaveFocus());
     expect(unstable_rethrow).toHaveBeenCalledWith(new Error("network down"));
     expect(consoleError).toHaveBeenCalled();
     consoleError.mockRestore();

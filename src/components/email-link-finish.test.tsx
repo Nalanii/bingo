@@ -122,7 +122,8 @@ describe("EmailLinkFinish", () => {
       expect(prompt).toHaveAccessibleDescription(
         /There's no Bingoal account for player@example\.com yet\./,
       );
-      expect(prompt).toHaveFocus();
+      // The prompt focuses itself in an effect, which can run just after it renders.
+      await waitFor(() => expect(prompt).toHaveFocus());
       expect(screen.getByRole("status")).toBeEmptyDOMElement();
       expect(establishServerSession).toHaveBeenCalledTimes(1);
       expect(establishServerSession).toHaveBeenCalledWith(USER);
@@ -253,7 +254,7 @@ describe("EmailLinkFinish", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("That email doesn't match the link.");
     expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByLabelText("Email")).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText("Email")).toHaveFocus());
     expect(screen.getByLabelText("Email")).toHaveValue("other@example.com");
     expect(
       screen.getByText("Confirm the email address this link was sent to."),

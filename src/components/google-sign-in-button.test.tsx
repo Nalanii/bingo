@@ -93,7 +93,8 @@ describe("GoogleSignInButton", () => {
       expect(prompt).toHaveAccessibleDescription(
         /There's no Bingoal account for player@gmail\.com yet\./,
       );
-      expect(prompt).toHaveFocus();
+      // The prompt focuses itself in an effect, which can run just after it renders.
+      await waitFor(() => expect(prompt).toHaveFocus());
       expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
       expect(establishServerSession).toHaveBeenCalledTimes(1);
       expect(establishServerSession).toHaveBeenCalledWith(USER);
