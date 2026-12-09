@@ -5,7 +5,11 @@ import { adminAuth } from "@/lib/firebase/admin";
 export interface SessionUser {
   uid: string;
   email: string | null;
+  /** When the user last actually signed in (the session claims' `auth_time`), in seconds since the epoch. */
+  authTime: number;
 }
+
+export const SESSION_COOKIE_NAME = "session";
 
 /**
  * Returns the currently authenticated user from the session cookie, or null.
@@ -16,13 +20,13 @@ export interface SessionUser {
  */
 export const getUser = cache(async (): Promise<SessionUser | null> => {
   const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get("session")?.value;
+  const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
 
   if (!sessionCookie) return null;
 
   try {
     const claims = await adminAuth.verifySessionCookie(sessionCookie, true);
-    return { uid: claims.uid, email: claims.email ?? null };
+    return { uid: claims.uid, email: claims.email ?? null, authTime: claims.auth_time };
   } catch (error) {
     // Expired, revoked, or malformed cookie — or a misconfigured Admin SDK.
     // Log so credential/config issues are visible in server logs rather than
