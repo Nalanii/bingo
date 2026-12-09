@@ -55,6 +55,10 @@ export function ProfileForm({
   // Set when a removal succeeds: the focused "Remove photo" button is about to
   // unmount, so focus moves to the upload button once it's enabled again.
   const focusUploadRef = useRef(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  // Set when "Clear name" succeeds: that button unmounts with the saved name,
+  // so focus moves to the name input instead of falling back to the page.
+  const focusNameRef = useRef(false);
 
   const [savedName, setSavedName] = useState(initialDisplayName);
   const [nameValue, setNameValue] = useState(initialDisplayName ?? "");
@@ -74,9 +78,15 @@ export function ProfileForm({
     // render as the busy state it started, leaving photoBusy unchanged.
   }, [photoBusy, avatarUrl]);
 
+  useEffect(() => {
+    if (savingName || !focusNameRef.current) return;
+    focusNameRef.current = false;
+    nameInputRef.current?.focus();
+  }, [savingName, savedName]);
+
   const nameUnchanged = nameValue.trim() === (savedName ?? "");
 
-  async function saveName(raw: string) {
+  async function saveName(raw: string, { focusNameOnSuccess = false } = {}) {
     setSavingName(true);
     setNameStatus(null);
     try {
@@ -87,6 +97,7 @@ export function ProfileForm({
       }
       setSavedName(result.displayName);
       setNameValue(result.displayName ?? "");
+      if (focusNameOnSuccess) focusNameRef.current = true;
       setNameStatus({
         kind: "success",
         message: result.displayName
@@ -261,13 +272,16 @@ export function ProfileForm({
                 </span>
               </div>
               <Input
+                ref={nameInputRef}
                 id={nameId}
                 value={nameValue}
                 maxLength={MAX_DISPLAY_NAME_LENGTH}
                 autoComplete="nickname"
                 placeholder={friendName({ displayName: null })}
                 aria-describedby={nameHelpId}
-                disabled={savingName}
+                // readOnly rather than disabled, so a focused input keeps focus while saving.
+                readOnly={savingName}
+                className="read-only:opacity-70"
                 onChange={(event) => {
                   setNameValue(event.target.value);
                   if (nameStatus) setNameStatus(null);
@@ -293,7 +307,7 @@ export function ProfileForm({
                   variant="ghost"
                   className="w-full sm:w-auto"
                   disabled={savingName}
-                  onClick={() => void saveName("")}
+                  onClick={() => void saveName("", { focusNameOnSuccess: true })}
                 >
                   Clear name
                 </Button>

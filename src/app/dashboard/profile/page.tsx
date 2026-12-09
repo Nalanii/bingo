@@ -13,6 +13,7 @@ export default async function ProfilePage() {
   if (!user) redirect("/");
 
   const profile = await getOwnProfile(user.uid);
+  const email = profile.email ?? user.email;
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6">
@@ -31,6 +32,11 @@ export default async function ProfilePage() {
           This is how your friends see you — pick a name and a face worth cheering for.{" "}
           <span aria-hidden="true">✨</span>
         </p>
+        {email ? (
+          <p className="text-muted-foreground text-sm break-words">
+            Signed in as <span className="text-foreground font-semibold">{email}</span>
+          </p>
+        ) : null}
       </div>
 
       <ProfileForm initialDisplayName={profile.displayName} initialAvatarUrl={profile.avatarUrl} />

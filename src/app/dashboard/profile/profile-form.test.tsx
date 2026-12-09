@@ -70,6 +70,39 @@ describe("ProfileForm", () => {
     await waitFor(() => expect(screen.getByLabelText("Display name")).toHaveValue(""));
     expect(mockUpdateName).toHaveBeenCalledWith("");
     expect(screen.queryByRole("button", { name: "Clear name" })).not.toBeInTheDocument();
+    // The focused "Clear name" button is gone, so focus lands on the name input.
+    await waitFor(() => expect(screen.getByLabelText("Display name")).toHaveFocus());
+  });
+
+  it("keeps the name input focusable (read-only, not disabled) while saving", async () => {
+    let resolveSave: (value: Awaited<ReturnType<typeof updateDisplayName>>) => void = () => {};
+    mockUpdateName.mockReturnValue(new Promise((resolve) => (resolveSave = resolve)));
+    renderForm();
+
+    const input = screen.getByLabelText("Display name");
+    fireEvent.change(input, { target: { value: "Grace" } });
+    input.focus();
+    fireEvent.submit(input.closest("form")!);
+
+    await waitFor(() => expect(input).toHaveAttribute("readonly"));
+    expect(input).not.toBeDisabled();
+    expect(input).toHaveFocus();
+
+    resolveSave({ ok: true, displayName: "Grace" });
+    await waitFor(() => expect(input).not.toHaveAttribute("readonly"));
+    expect(input).toHaveFocus();
+  });
+
+  it("leaves focus alone when clearing the name fails", async () => {
+    mockUpdateName.mockResolvedValue({ ok: false, error: "Something went wrong. Try again." });
+    renderForm();
+
+    const clearButton = screen.getByRole("button", { name: "Clear name" });
+    clearButton.focus();
+    fireEvent.click(clearButton);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+    expect(screen.getByLabelText("Display name")).not.toHaveFocus();
   });
 
   it("shows the action's error as an alert", async () => {
