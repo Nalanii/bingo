@@ -18,11 +18,28 @@ import {
   type Completion,
 } from "@/lib/firestore/completions";
 import {
+  COMPLETION_PHOTO_CONTENT_TYPE,
   completionPhotoPath,
   deleteCompletionPhoto,
   getCompletionPhotoSignedUrl,
+  normalizeCompletionPhoto,
   uploadCompletionPhoto,
 } from "@/lib/firebase/storage";
+
+const UNREADABLE_PHOTO_ERROR = "We couldn't read that photo. Try a different one.";
+
+/**
+ * Re-encodes an uploaded photo for storage (strips EXIF/GPS metadata, applies
+ * orientation, caps its size), or returns null if it isn't a readable image.
+ */
+async function readCompletionPhoto(file: File, caller: string): Promise<Buffer | null> {
+  try {
+    return await normalizeCompletionPhoto(Buffer.from(await file.arrayBuffer()));
+  } catch (error) {
+    console.error(`${caller}: failed to read photo`, error);
+    return null;
+  }
+}
 
 export type CounterProgressResult = { ok: true; count: number } | { ok: false; error: string };
 
@@ -109,20 +126,26 @@ export async function logSquareCompletion(
     if (!parsed.ok) return parsed;
     const { completedAt, note, photo } = parsed.value;
 
+    // Read the photo before creating the completion, so an unreadable image
+    // is rejected without writing anything.
+    const photoBuffer = photo ? await readCompletionPhoto(photo, "logSquareCompletion") : null;
+    if (photo && !photoBuffer) {
+      return { ok: false, error: UNREADABLE_PHOTO_ERROR };
+    }
+
     const completionId = await createCompletion(cardId, squareId, { completedAt, note });
     const entry: CompletionHistoryEntry = {
       id: completionId,
       completedAt: completedAt.toISOString(),
       ...(note !== null ? { note } : {}),
     };
-    if (!photo) {
+    if (!photoBuffer) {
       return { ok: true, entry };
     }
 
-    const path = completionPhotoPath(cardId, completionId, photo.type);
+    const path = completionPhotoPath(cardId, completionId, COMPLETION_PHOTO_CONTENT_TYPE);
     try {
-      const buffer = Buffer.from(await photo.arrayBuffer());
-      await uploadCompletionPhoto(path, buffer, photo.type);
+      await uploadCompletionPhoto(path, photoBuffer, COMPLETION_PHOTO_CONTENT_TYPE);
       await updateCompletionPhoto(cardId, completionId, path);
     } catch (error) {
       console.error("logSquareCompletion: failed to save photo, rolling back", error);
@@ -340,14 +363,18 @@ export async function uploadSquareCompletionPhoto(
     };
   }
 
+  const photoBuffer = await readCompletionPhoto(file, "uploadSquareCompletionPhoto");
+  if (!photoBuffer) {
+    return { ok: false, error: UNREADABLE_PHOTO_ERROR };
+  }
+
   try {
     const resolvedCompletion = await getOwnedCompletion(cardId, squareId, completionId);
     if (!resolvedCompletion.ok) return resolvedCompletion;
     const { completion: existing } = resolvedCompletion;
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const path = completionPhotoPath(cardId, completionId, file.type);
-    await uploadCompletionPhoto(path, buffer, file.type);
+    const path = completionPhotoPath(cardId, completionId, COMPLETION_PHOTO_CONTENT_TYPE);
+    await uploadCompletionPhoto(path, photoBuffer, COMPLETION_PHOTO_CONTENT_TYPE);
     await updateCompletionPhoto(cardId, completionId, path);
 
     if (existing.photoPath && existing.photoPath !== path) {

@@ -30,6 +30,12 @@ const PROFILE_PHOTO_CACHE_CONTROL = "private, max-age=86400";
  */
 const PROFILE_PHOTO_SWEEP_GRACE_MS = 10 * 60 * 1000; // 10 minutes
 
+/** Uploaded completion photos are scaled down so their long edge is at most this many pixels. */
+const COMPLETION_PHOTO_MAX_DIMENSION = 2048;
+
+/** Every newly stored completion photo is WebP, whatever was uploaded. */
+export const COMPLETION_PHOTO_CONTENT_TYPE = "image/webp";
+
 /**
  * Builds the Storage object path for a completion's photo. `contentType` must
  * be an allowed type. Each call yields a new path (a timestamp suffix) so a
@@ -86,6 +92,23 @@ async function signObjectUrl(path: string, expires: number): Promise<string> {
  */
 export function profilePhotoUrlExpiry(now: number): number {
   return Math.floor(now / DAY_MS) * DAY_MS + SIGNED_URL_TTL_MS;
+}
+
+/**
+ * Re-encodes an uploaded completion photo as a WebP: EXIF orientation
+ * applied, scaled down (never up) to fit within a 2048x2048 box without
+ * cropping, and all metadata (EXIF, GPS) dropped. Throws if the bytes aren't
+ * a readable image. Animated GIFs keep their first frame.
+ */
+export async function normalizeCompletionPhoto(buffer: Buffer): Promise<Buffer> {
+  return sharp(buffer)
+    .rotate()
+    .resize(COMPLETION_PHOTO_MAX_DIMENSION, COMPLETION_PHOTO_MAX_DIMENSION, {
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .webp({ quality: 82 })
+    .toBuffer();
 }
 
 /** Uploads (or overwrites) a completion photo at the given path. */

@@ -31,6 +31,7 @@ import {
   deleteProfilePhotosExcept,
   getCompletionPhotoSignedUrl,
   getProfilePhotoSignedUrl,
+  normalizeCompletionPhoto,
   normalizeProfilePhoto,
   profilePhotoPath,
   profilePhotoUrlExpiry,
@@ -113,6 +114,28 @@ describe("normalizeProfilePhoto", () => {
   it("throws when the bytes aren't a readable image", async () => {
     sharpPipeline.toBuffer.mockRejectedValue(new Error("unsupported image format"));
     await expect(normalizeProfilePhoto(Buffer.from("nope"))).rejects.toThrow();
+  });
+});
+
+describe("normalizeCompletionPhoto", () => {
+  it("re-encodes to a WebP capped at 2048px, uncropped, with orientation applied", async () => {
+    const output = Buffer.from("webp");
+    sharpPipeline.toBuffer.mockResolvedValue(output);
+    const input = Buffer.from("jpeg");
+
+    await expect(normalizeCompletionPhoto(input)).resolves.toBe(output);
+    expect(sharp).toHaveBeenCalledWith(input);
+    expect(sharpPipeline.rotate).toHaveBeenCalled();
+    expect(sharpPipeline.resize).toHaveBeenCalledWith(2048, 2048, {
+      fit: "inside",
+      withoutEnlargement: true,
+    });
+    expect(sharpPipeline.webp).toHaveBeenCalledWith({ quality: 82 });
+  });
+
+  it("throws when the bytes aren't a readable image", async () => {
+    sharpPipeline.toBuffer.mockRejectedValue(new Error("unsupported image format"));
+    await expect(normalizeCompletionPhoto(Buffer.from("nope"))).rejects.toThrow();
   });
 });
 

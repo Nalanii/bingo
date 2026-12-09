@@ -151,6 +151,9 @@ user must type `DELETE`) → `deleteAccountAction` (`account-actions.ts`) →
   direct client access, same as `firestore.rules` — every read goes through
   a Server Action that mints a short-lived signed URL, and every
   upload/delete goes through the Admin SDK (`src/lib/firebase/storage.ts`).
+  Uploads are re-encoded on the server to WebP (orientation applied,
+  EXIF/GPS stripped, long edge capped at 2048px, animated GIFs keep their
+  first frame).
 - **Profile pictures live under `profile-photos/{uid}/`** with the same rules.
   Uploads are re-encoded on the server to a 512×512 WebP (orientation
   applied, EXIF/GPS stripped) and served through signed URLs that stay the

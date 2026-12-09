@@ -15,9 +15,11 @@ vi.mock("@/lib/firestore/completions", () => ({
   updateCompletionPhoto: vi.fn(),
 }));
 vi.mock("@/lib/firebase/storage", () => ({
+  COMPLETION_PHOTO_CONTENT_TYPE: "image/webp",
   completionPhotoPath: vi.fn(),
   deleteCompletionPhoto: vi.fn(),
   getCompletionPhotoSignedUrl: vi.fn(),
+  normalizeCompletionPhoto: vi.fn(),
   uploadCompletionPhoto: vi.fn(),
 }));
 
@@ -34,12 +36,15 @@ import {
   completionPhotoPath,
   deleteCompletionPhoto,
   getCompletionPhotoSignedUrl,
+  normalizeCompletionPhoto,
   uploadCompletionPhoto,
 } from "@/lib/firebase/storage";
-import { logSquareCompletion, undoSquareCompletion } from "./actions";
+import { logSquareCompletion, undoSquareCompletion, uploadSquareCompletionPhoto } from "./actions";
 
 const CARD_ID = "card-1";
-const PHOTO_PATH = "completion-photos/card-1/new-id-abc.jpg";
+const PHOTO_PATH = "completion-photos/card-1/new-id-abc.webp";
+const WEBP = Buffer.from("normalized-webp");
+const UNREADABLE_PHOTO_ERROR = "We couldn't read that photo. Try a different one.";
 
 const card: Card = {
   id: CARD_ID,
@@ -74,6 +79,7 @@ beforeEach(() => {
   vi.mocked(createCompletion).mockResolvedValue("new-id");
   vi.mocked(completionPhotoPath).mockReturnValue(PHOTO_PATH);
   vi.mocked(getCompletionPhotoSignedUrl).mockResolvedValue("https://signed");
+  vi.mocked(normalizeCompletionPhoto).mockResolvedValue(WEBP);
 });
 
 describe("logSquareCompletion", () => {
@@ -92,19 +98,33 @@ describe("logSquareCompletion", () => {
     expect(uploadCompletionPhoto).not.toHaveBeenCalled();
   });
 
-  it("uploads the photo and returns its signed url", async () => {
+  it("re-encodes the photo, stores it as WebP, and returns its signed url", async () => {
     const photo = new File([new Uint8Array([1, 2, 3])], "run.jpg", { type: "image/jpeg" });
 
     const result = await logSquareCompletion(CARD_ID, "sq-count", logForm({ completedAt: PAST, photo }));
 
-    expect(completionPhotoPath).toHaveBeenCalledWith(CARD_ID, "new-id", "image/jpeg");
-    expect(uploadCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH, expect.any(Buffer), "image/jpeg");
+    expect(normalizeCompletionPhoto).toHaveBeenCalledWith(Buffer.from([1, 2, 3]));
+    expect(completionPhotoPath).toHaveBeenCalledWith(CARD_ID, "new-id", "image/webp");
+    expect(uploadCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH, WEBP, "image/webp");
     expect(updateCompletionPhoto).toHaveBeenCalledWith(CARD_ID, "new-id", PHOTO_PATH);
     expect(getCompletionPhotoSignedUrl).toHaveBeenCalledWith(PHOTO_PATH);
     expect(result).toEqual({
       ok: true,
       entry: { id: "new-id", completedAt: PAST, photoUrl: "https://signed" },
     });
+  });
+
+  it("rejects an unreadable photo without creating a completion or uploading", async () => {
+    vi.mocked(normalizeCompletionPhoto).mockRejectedValue(new Error("unsupported image format"));
+    const photo = new File([new Uint8Array([1, 2, 3])], "run.jpg", { type: "image/jpeg" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST, photo }));
+
+    expect(result).toEqual({ ok: false, error: UNREADABLE_PHOTO_ERROR });
+    expect(createCompletion).not.toHaveBeenCalled();
+    expect(uploadCompletionPhoto).not.toHaveBeenCalled();
+    expect(updateCompletionPhoto).not.toHaveBeenCalled();
   });
 
   it("deletes the new completion when the photo upload fails", async () => {
@@ -216,5 +236,57 @@ describe("undoSquareCompletion", () => {
     const result = await undoSquareCompletion(CARD_ID, "sq-check");
 
     expect(result).toEqual({ ok: false, error: "Something went wrong. Try again." });
+  });
+});
+
+describe("uploadSquareCompletionPhoto", () => {
+  const OLD_PATH = "completion-photos/card-1/comp-1-old.jpg";
+
+  function photoForm(photo: File): FormData {
+    const formData = new FormData();
+    formData.set("photo", photo);
+    return formData;
+  }
+
+  beforeEach(() => {
+    vi.mocked(getCompletionsForSquare).mockResolvedValue([
+      { id: "comp-1", squareId: "sq-count", completedAt: new Date(PAST), photoPath: OLD_PATH },
+    ]);
+  });
+
+  it("re-encodes the photo, stores it as WebP, and replaces the old one", async () => {
+    const photo = new File([new Uint8Array([4, 5, 6])], "book.png", { type: "image/png" });
+
+    const result = await uploadSquareCompletionPhoto(CARD_ID, "sq-count", "comp-1", photoForm(photo));
+
+    expect(normalizeCompletionPhoto).toHaveBeenCalledWith(Buffer.from([4, 5, 6]));
+    expect(completionPhotoPath).toHaveBeenCalledWith(CARD_ID, "comp-1", "image/webp");
+    expect(uploadCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH, WEBP, "image/webp");
+    expect(updateCompletionPhoto).toHaveBeenCalledWith(CARD_ID, "comp-1", PHOTO_PATH);
+    expect(deleteCompletionPhoto).toHaveBeenCalledWith(OLD_PATH);
+    expect(result).toEqual({ ok: true, photoUrl: "https://signed" });
+  });
+
+  it("rejects an unreadable photo without uploading or touching the old one", async () => {
+    vi.mocked(normalizeCompletionPhoto).mockRejectedValue(new Error("unsupported image format"));
+    const photo = new File([new Uint8Array([4, 5, 6])], "book.png", { type: "image/png" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await uploadSquareCompletionPhoto(CARD_ID, "sq-count", "comp-1", photoForm(photo));
+
+    expect(result).toEqual({ ok: false, error: UNREADABLE_PHOTO_ERROR });
+    expect(uploadCompletionPhoto).not.toHaveBeenCalled();
+    expect(updateCompletionPhoto).not.toHaveBeenCalled();
+    expect(deleteCompletionPhoto).not.toHaveBeenCalled();
+  });
+
+  it("refuses a disallowed type before reading the photo", async () => {
+    const photo = new File([new Uint8Array([4, 5, 6])], "book.bmp", { type: "image/bmp" });
+
+    const result = await uploadSquareCompletionPhoto(CARD_ID, "sq-count", "comp-1", photoForm(photo));
+
+    expect(result).toEqual({ ok: false, error: "Photo must be a JPEG, PNG, WebP, or GIF image." });
+    expect(normalizeCompletionPhoto).not.toHaveBeenCalled();
+    expect(uploadCompletionPhoto).not.toHaveBeenCalled();
   });
 });
