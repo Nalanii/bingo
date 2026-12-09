@@ -42,8 +42,11 @@ Browser ──► Next.js (App Router, on Vercel)
    (`src/lib/firebase/session-client.ts`), which gets the Firebase ID token and
    POSTs it to `/api/auth/session`.
 3. That route handler verifies the ID token with the Admin SDK, mints an
-   HTTP-only session cookie, and **upserts** a `profiles/{uid}` Firestore doc.
-   The route is provider-agnostic. Firebase's default "one account per email
+   HTTP-only session cookie, and **upserts** a `profiles/{uid}` Firestore doc
+   (in a transaction, so it can't race a profile edit). Email always
+   refreshes; the provider's name and picture refresh only until the user has
+   edited that field on their profile (`nameEdited` / `avatarEdited`), after
+   which sign-in leaves it alone. The route is provider-agnostic. Firebase's default "one account per email
    address" setting means signing in by link with the email of an existing
    Google account reaches the same `uid`, so the same profile and cards.
 4. `src/proxy.ts` guards `/dashboard/*`: no valid session cookie → redirect to
@@ -56,6 +59,15 @@ Browser ──► Next.js (App Router, on Vercel)
 ## Data model
 
 - **`profiles/{uid}`** — one per user; `uid` mirrors the Firebase Auth user id.
+  `email`, `displayName` and `avatarUrl` (the provider's picture URL) come
+  from sign-in; the user can change their name and picture on the profile
+  settings screen (`/dashboard/profile`). Edits add:
+  - `avatarPath` — Storage path of an uploaded picture
+    (`profile-photos/{uid}/…`). When set it wins over `avatarUrl`; the
+    picture shown is `avatarPath` (as a signed URL), else `avatarUrl`, else
+    the initial avatar.
+  - `nameEdited` / `avatarEdited` — set once the user saves (or clears) that
+    field, so sign-in stops overwriting it. Missing means `false`.
 - **`cards/{cardId}`** — `name`, `gridSize` (3 or 5), `hasFreeSpace`, `layout`
   (RANDOM|SET), and an embedded `squares` array (`id`, `position`, `label`,
   `kind`, `goal`, `isFreeSpace`).
@@ -85,6 +97,11 @@ Browser ──► Next.js (App Router, on Vercel)
   direct client access, same as `firestore.rules` — every read goes through
   a Server Action that mints a short-lived signed URL, and every
   upload/delete goes through the Admin SDK (`src/lib/firebase/storage.ts`).
+- **Profile pictures live under `profile-photos/{uid}/`** with the same rules.
+  Uploads are re-encoded on the server to a 512×512 WebP (orientation
+  applied, EXIF/GPS stripped) and served through signed URLs that stay the
+  same for a UTC day so browsers can cache them. Replacing or removing a
+  picture deletes the user's older files under that prefix.
 - **Squares are embedded in the card doc.** The grid shape is fixed at
   creation and small (max 25 squares), so embedding gets the whole board in
   one read instead of a subcollection fetch.
