@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithPopup, type User } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebase/client";
@@ -48,8 +48,10 @@ export function GoogleSignInButton({
   const refocusButton = useRef(false);
   const router = useRouter();
 
-  // After cancelling the prompt the button is back; hand focus to it.
-  useEffect(() => {
+  // After cancelling the prompt the button is back; hand focus to it. A layout
+  // effect runs in the same commit that swaps the prompt for the button, so
+  // focus never lingers on <body> in between.
+  useLayoutEffect(() => {
     if (!newAccount && refocusButton.current) {
       refocusButton.current = false;
       buttonRef.current?.focus();
