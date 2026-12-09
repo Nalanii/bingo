@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import type { DocumentData, Timestamp } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase/admin";
 import { generateFriendCode } from "@/lib/friends/code";
+import { resolveAvatarUrl } from "@/lib/firestore/profiles";
 
 /** The public face of a profile — what a friend (or someone holding your code) gets to see. */
 export interface PublicProfile {
@@ -68,11 +69,11 @@ export async function getUidForFriendCode(code: string): Promise<string | null> 
   return typeof uid === "string" ? uid : null;
 }
 
-function toPublicProfile(uid: string, data: DocumentData | undefined): PublicProfile {
+async function toPublicProfile(uid: string, data: DocumentData | undefined): Promise<PublicProfile> {
   return {
     uid,
     displayName: typeof data?.displayName === "string" ? data.displayName : null,
-    avatarUrl: typeof data?.avatarUrl === "string" ? data.avatarUrl : null,
+    avatarUrl: await resolveAvatarUrl(data),
   };
 }
 
@@ -122,10 +123,11 @@ export async function listFriends(uid: string): Promise<Friend[]> {
   const profiles = await db.getAll(...snapshot.docs.map((doc) => profileRef(doc.id)));
   const profilesByUid = new Map(profiles.map((profile) => [profile.id, profile.data()]));
 
-  return snapshot.docs
-    .map((doc) => ({
-      ...toPublicProfile(doc.id, profilesByUid.get(doc.id)),
+  const friends = await Promise.all(
+    snapshot.docs.map(async (doc) => ({
+      ...(await toPublicProfile(doc.id, profilesByUid.get(doc.id))),
       since: (doc.get("since") as Timestamp).toDate(),
-    }))
-    .sort((a, b) => (a.displayName ?? "").localeCompare(b.displayName ?? ""));
+    })),
+  );
+  return friends.sort((a, b) => (a.displayName ?? "").localeCompare(b.displayName ?? ""));
 }

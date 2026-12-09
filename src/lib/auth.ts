@@ -5,8 +5,6 @@ import { adminAuth } from "@/lib/firebase/admin";
 export interface SessionUser {
   uid: string;
   email: string | null;
-  displayName: string | null;
-  avatarUrl: string | null;
 }
 
 /**
@@ -24,12 +22,7 @@ export const getUser = cache(async (): Promise<SessionUser | null> => {
 
   try {
     const claims = await adminAuth.verifySessionCookie(sessionCookie, true);
-    return {
-      uid: claims.uid,
-      email: claims.email ?? null,
-      displayName: typeof claims.name === "string" ? claims.name : null,
-      avatarUrl: claims.picture ?? null,
-    };
+    return { uid: claims.uid, email: claims.email ?? null };
   } catch (error) {
     // Expired, revoked, or malformed cookie — or a misconfigured Admin SDK.
     // Log so credential/config issues are visible in server logs rather than

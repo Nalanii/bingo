@@ -25,27 +25,69 @@ export function completionPhotoPath(
   return `completion-photos/${cardId}/${completionId}-${Date.now().toString(36)}.${extension}`;
 }
 
+/**
+ * Builds the Storage object path for a user's profile picture. `contentType`
+ * must be an allowed type. Like completion photos, each call yields a new path
+ * so a replacement never serves from a stale cache; the caller deletes the
+ * previous object once the new one is saved.
+ */
+export function profilePhotoPath(uid: string, contentType: string): string {
+  const extension = ALLOWED_PHOTO_TYPES[contentType];
+  return `profile-photos/${uid}/${Date.now().toString(36)}.${extension}`;
+}
+
+async function saveObject(path: string, buffer: Buffer, contentType: string): Promise<void> {
+  await bucket.file(path).save(buffer, { contentType });
+}
+
+async function deleteObject(path: string): Promise<void> {
+  await bucket.file(path).delete({ ignoreNotFound: true });
+}
+
+async function signObjectUrl(path: string): Promise<string> {
+  const [url] = await bucket.file(path).getSignedUrl({
+    action: "read",
+    expires: Date.now() + SIGNED_URL_TTL_MS,
+  });
+  return url;
+}
+
 /** Uploads (or overwrites) a completion photo at the given path. */
 export async function uploadCompletionPhoto(
   path: string,
   buffer: Buffer,
   contentType: string,
 ): Promise<void> {
-  await bucket.file(path).save(buffer, { contentType });
+  await saveObject(path, buffer, contentType);
 }
 
 /** Deletes a completion photo, silently succeeding if it's already gone. */
 export async function deleteCompletionPhoto(path: string): Promise<void> {
-  await bucket.file(path).delete({ ignoreNotFound: true });
+  await deleteObject(path);
 }
 
 /** Generates a time-limited signed URL for reading a completion photo. */
 export async function getCompletionPhotoSignedUrl(path: string): Promise<string> {
-  const [url] = await bucket.file(path).getSignedUrl({
-    action: "read",
-    expires: Date.now() + SIGNED_URL_TTL_MS,
-  });
-  return url;
+  return signObjectUrl(path);
+}
+
+/** Uploads (or overwrites) a profile picture at the given path. */
+export async function uploadProfilePhoto(
+  path: string,
+  buffer: Buffer,
+  contentType: string,
+): Promise<void> {
+  await saveObject(path, buffer, contentType);
+}
+
+/** Deletes a profile picture, silently succeeding if it's already gone. */
+export async function deleteProfilePhoto(path: string): Promise<void> {
+  await deleteObject(path);
+}
+
+/** Generates a time-limited signed URL for reading a profile picture. */
+export async function getProfilePhotoSignedUrl(path: string): Promise<string> {
+  return signObjectUrl(path);
 }
 
 /**
