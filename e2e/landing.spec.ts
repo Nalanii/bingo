@@ -13,4 +13,13 @@ test.describe("landing page", () => {
       page.getByRole("button", { name: "Continue with Google" }),
     ).toBeVisible();
   });
+
+  test("offers email-link sign-in alongside Google", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Email me a sign-in link" }),
+    ).toBeVisible();
+  });
 });

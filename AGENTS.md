@@ -6,8 +6,8 @@ repo. `CLAUDE.md` points here. Read it before making changes.
 ## What this project is
 
 Bingoal is a web app for building **goal & event bingo cards**. Users sign in
-with Google, create as many cards as they want, fill each square with a goal,
-and complete them to score BINGO. See `README.md` for the product overview and
+with Google or an emailed sign-in link, create as many cards as they want,
+fill each square with a goal, and complete them to score BINGO. See `README.md` for the product overview and
 `docs/ARCHITECTURE.md` for how the pieces fit together.
 
 ## Golden rules
@@ -31,8 +31,8 @@ and complete them to score BINGO. See `README.md` for the product overview and
 - **Styling:** Tailwind CSS v4 utilities + the shadcn/ui-style components in
   `src/components/ui`. Use the semantic tokens (`bg-primary`, `text-muted-foreground`,
   `rounded-[var(--radius-lg)]`, …), not raw colors.
-- **Auth is Google-only** via Firebase Auth. Do not add other providers
-  without a product decision.
+- **Auth is Google + email link** (passwordless) via Firebase Auth. Do not add
+  other providers without a product decision.
 - **Database access is Admin-SDK only** (`src/lib/firebase/admin.ts`), from
   Server Components/Server Actions/Route Handlers — never the client Firestore
   SDK. Data-access helpers live in `src/lib/firestore/`.

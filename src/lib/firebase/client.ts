@@ -14,5 +14,5 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 /** Firebase Auth instance for use in Client Components. */
 export const auth = getAuth(app);
 
-/** Google-only auth provider. */
+/** Google auth provider (the other sign-in option, email link, needs no provider object). */
 export const googleProvider = new GoogleAuthProvider();

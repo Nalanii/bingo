@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getUser } from "@/lib/auth";
 import { buttonVariants } from "@/components/ui/button";
-import { GoogleSignInButton } from "@/components/google-sign-in-button";
+import { SignInOptions } from "@/components/sign-in-options";
 import { MiniBingoPreview } from "@/components/mini-bingo-preview";
 
 export default async function Home() {
@@ -28,18 +28,17 @@ export default async function Home() {
             off, count reps up, celebrate every line.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {user ? (
-              <Link href="/dashboard" className={buttonVariants({ size: "lg" })}>
-                Go to your cards →
-              </Link>
-            ) : (
-              <GoogleSignInButton size="lg" />
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Free to play — sign in with Google, make as many cards as you
-            like.
+          {user ? (
+            <Link href="/dashboard" className={buttonVariants({ size: "lg" })}>
+              Go to your cards →
+            </Link>
+          ) : (
+            // Matches the lead paragraph's width so the sign-in buttons line up with it.
+            <SignInOptions className="max-w-md" />
+          )}
+          <p className="text-xs text-muted-foreground lg:whitespace-nowrap">
+            Free to play — sign in with Google or just your email, make as
+            many cards as you like.
           </p>
         </div>
 

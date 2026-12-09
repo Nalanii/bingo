@@ -7,14 +7,15 @@ A short guide to how Bingoal fits together.
 ```
 Browser ──► Next.js (App Router, on Vercel)
               │  Server Components render + Server Actions/Route Handlers mutate
-              ├──► Firebase Auth  (Google OAuth, session cookie in an HTTP-only cookie)
+              ├──► Firebase Auth  (Google OAuth or email link, session cookie in an HTTP-only cookie)
               └──► Firebase Admin SDK ──► Firestore (server-only, no client reads/writes)
 ```
 
 - **Next.js** renders everything. Public marketing lives at `/`; the signed-in
   app lives under `/dashboard`.
-- **Firebase Auth** handles Google sign-in. The client SDK signs the user in,
-  then a session cookie is minted server-side and verified on every request by
+- **Firebase Auth** handles Google and email-link sign-in. The client SDK
+  signs the user in, then a session cookie is minted server-side and verified
+  on every request by
   `src/proxy.ts` (Node.js runtime — Next.js's post-16 name for what used to be
   `middleware.ts`).
 - **Firestore, via the Admin SDK, is the only way we touch the database** —
@@ -22,22 +23,35 @@ Browser ──► Next.js (App Router, on Vercel)
 
 ## Auth flow
 
-1. User clicks **Continue with Google** (`GoogleSignInButton`, a client
-   component), which calls `signInWithPopup` with the Firebase JS SDK.
-   (`signInWithRedirect` was tried first but dropped — its completion relies
-   on cross-origin storage access to the `authDomain`, which modern browsers'
-   third-party storage partitioning frequently blocks, silently failing sign-in
-   with no error. Popup avoids that failure mode entirely.)
-2. On success, the client gets the Firebase ID token and POSTs it to
-   `/api/auth/session`.
+1. The landing page and `/sign-in` both render `SignInOptions`, which offers
+   two paths:
+   - **Google:** the user clicks **Continue with Google** (`GoogleSignInButton`,
+     a client component), which calls `signInWithPopup` with the Firebase JS
+     SDK. (`signInWithRedirect` was tried first but dropped — its completion
+     relies on cross-origin storage access to the `authDomain`, which modern
+     browsers' third-party storage partitioning frequently blocks, silently
+     failing sign-in with no error. Popup avoids that failure mode entirely.)
+   - **Email link:** the user enters their email (`EmailLinkSignInForm`), which
+     calls `sendSignInLinkToEmail` with `handleCodeInApp: true` and a continue
+     URL of `<origin>/sign-in/finish` (plus an optional `next` path), and
+     remembers the address in `localStorage`. Opening the emailed link lands on
+     `/sign-in/finish` (`EmailLinkFinish`), which calls `signInWithEmailLink`.
+     If the link is opened on a different device or browser, there is no
+     remembered address, so the user is asked to confirm their email first.
+2. On success, either path hands the user to `establishServerSession`
+   (`src/lib/firebase/session-client.ts`), which gets the Firebase ID token and
+   POSTs it to `/api/auth/session`.
 3. That route handler verifies the ID token with the Admin SDK, mints an
    HTTP-only session cookie, and **upserts** a `profiles/{uid}` Firestore doc.
+   The route is provider-agnostic. Firebase's default "one account per email
+   address" setting means signing in by link with the email of an existing
+   Google account reaches the same `uid`, so the same profile and cards.
 4. `src/proxy.ts` guards `/dashboard/*`: no valid session cookie → redirect to
    `/`. `dashboard/page.tsx` also redirects defensively if `getUser()` returns
    null (closes a narrow gap where a revoked-but-unexpired cookie passes the
    proxy's check but fails the stricter revocation check inside `getUser()`).
-5. Sign out calls Firebase's client `signOut()` and sends `DELETE
-   /api/auth/session`, which clears the cookie and revokes refresh tokens.
+5. Sign out calls Firebase's client `signOut()` and sends a `DELETE` to
+   `/api/auth/session`, which clears the cookie and revokes refresh tokens.
 
 ## Data model
 

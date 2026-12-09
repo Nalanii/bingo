@@ -27,7 +27,8 @@ challenge, a year of adventures, a chore chart — not just games.
 
 ## Features
 
-- 🔐 **Google sign-in** — one-tap auth, nothing else to remember.
+- 🔐 **Google or email-link sign-in** — one-tap Google, or a passwordless
+  link sent to your inbox. Nothing to remember.
 - 🗂️ **Unlimited cards** — every signed-in user can make as many as they like.
 - 🔲 **3×3 or 5×5** grids, with an optional **free space**.
 - ✅ **Two square types** — _check_ (one and done) and _counter_ (reach a target).
@@ -50,6 +51,8 @@ challenge, a year of adventures, a chore chart — not just games.
 - A [Firebase](https://firebase.google.com) project with Firestore and
   Authentication enabled
 - The Google sign-in provider enabled in Firebase Authentication
+- The Email/Password provider with **Email link (passwordless sign-in)**
+  enabled in Firebase Authentication
 
 ## Setup
 
@@ -82,11 +85,13 @@ challenge, a year of adventures, a chore chart — not just games.
    | `FIREBASE_PRIVATE_KEY`             | Yes      | Admin SDK service account. Server-only, never expose.  |
    | `NEXT_PUBLIC_SITE_URL`             | Yes      | Base URL of the app, no trailing slash.                |
 
-3. **Enable Google sign-in**
+3. **Enable sign-in providers**
 
    In the Firebase console: **Authentication → Sign-in method → Google**,
-   enable the provider. Add `localhost` (and your production domain) to
-   **Authentication → Settings → Authorized domains**.
+   enable the provider. Then enable **Email/Password** and turn on **Email
+   link (passwordless sign-in)**. Add `localhost` (and your production domain)
+   to **Authentication → Settings → Authorized domains** — the email link's
+   continue URL points at your site, so its domain must be listed.
 
 4. **Set up Firestore**
 
@@ -108,7 +113,8 @@ challenge, a year of adventures, a chore chart — not just games.
 
 ## Usage
 
-1. Sign in with Google from the landing page.
+1. Sign in from the landing page — with Google, or enter your email and open
+   the link we send you.
 2. Build a card: pick a 3×3 or 5×5 grid, an optional free space, and fill in
    each square as either a one-and-done **check** or a **counter** goal.
 3. Play it: tap a check square, or **+** on a counter, to log it with a date,

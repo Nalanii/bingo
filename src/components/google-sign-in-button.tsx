@@ -4,51 +4,73 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithPopup } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebase/client";
+import { establishServerSession } from "@/lib/firebase/session-client";
 import { safeRedirectPath } from "@/lib/redirect";
 import { Button } from "@/components/ui/button";
+
+const COLLISION_MESSAGE =
+  "You've signed in with an email link before — use the email option to get back in.";
+const GENERIC_MESSAGE = "Google sign-in didn't work. Please try again.";
+/** The user dismissed the popup, so there is nothing to report. */
+const SILENT_CODES = new Set(["auth/popup-closed-by-user", "auth/cancelled-popup-request"]);
 
 /** Google-only sign-in via Firebase Auth, then mints a server session cookie. */
 export function GoogleSignInButton({
   size = "lg",
   label = "Continue with Google",
+  className,
 }: {
   size?: "sm" | "md" | "lg";
   label?: string;
+  className?: string;
 }) {
   const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
   const router = useRouter();
 
   async function signIn() {
     setLoading(true);
+    setMessage(null);
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      const idToken = await result.user.getIdToken();
-
-      const response = await fetch("/api/auth/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to establish session");
-      }
+      await establishServerSession(result.user);
 
       // Read at click time (not via useSearchParams) so this button works in
       // any layout without needing a Suspense boundary around it.
       router.push(safeRedirectPath(new URLSearchParams(window.location.search).get("next")));
       router.refresh();
     } catch (error) {
-      console.error("Google sign-in failed", error);
+      const code = (error as { code?: string } | null)?.code;
+      if (code && SILENT_CODES.has(code)) {
+        // The user closed the popup themselves; nothing to report.
+      } else if (code === "auth/account-exists-with-different-credential") {
+        setMessage(COLLISION_MESSAGE);
+      } else {
+        console.error("Google sign-in failed", error);
+        setMessage(GENERIC_MESSAGE);
+      }
       setLoading(false);
     }
   }
 
   return (
-    <Button variant="outline" size={size} onClick={signIn} loading={loading}>
-      {loading ? null : <GoogleGlyph />}
-      {loading ? "Signing in…" : label}
-    </Button>
+    <>
+      <Button
+        variant="outline"
+        size={size}
+        onClick={signIn}
+        loading={loading}
+        className={className}
+      >
+        {loading ? null : <GoogleGlyph />}
+        {loading ? "Signing in…" : label}
+      </Button>
+      {message ? (
+        <p role="alert" className="text-destructive mt-3 text-center text-sm">
+          {message}
+        </p>
+      ) : null}
+    </>
   );
 }
 

@@ -8,7 +8,7 @@ const SESSION_EXPIRES_IN_MS = 14 * 24 * 60 * 60 * 1000; // 2 weeks
 
 /**
  * Exchanges a Firebase ID token for an HTTP-only session cookie, and upserts
- * the user's profile doc. Called by the client right after Google sign-in.
+ * the user's profile doc. Called by the client right after any sign-in (Google or email link).
  */
 export async function POST(request: Request) {
   let idToken: string | undefined;

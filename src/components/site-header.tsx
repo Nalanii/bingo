@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Users } from "lucide-react";
 import { getUser } from "@/lib/auth";
 import { SignOutButton } from "@/components/sign-out-button";
-import { GoogleSignInButton } from "@/components/google-sign-in-button";
+import { buttonVariants } from "@/components/ui/button";
 import { BingoGlyph } from "@/lib/cards/bingo-mark";
 
 /**
@@ -51,7 +51,12 @@ export async function SiteHeader() {
               <SignOutButton />
             </>
           ) : (
-            <GoogleSignInButton size="sm" label="Sign in" />
+            <Link
+              href="/sign-in"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              Sign in
+            </Link>
           )}
         </div>
       </nav>
