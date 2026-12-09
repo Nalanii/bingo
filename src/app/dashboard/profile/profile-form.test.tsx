@@ -40,12 +40,36 @@ describe("ProfileForm", () => {
     expect(screen.getByText("5/40")).toBeInTheDocument();
   });
 
+  it("announces the remaining name length to screen readers only near the limit", () => {
+    const { container } = renderForm({ displayName: null });
+    const liveRegion = container.querySelector('[aria-live="polite"]');
+    expect(liveRegion).toHaveClass("sr-only");
+    expect(liveRegion).toBeEmptyDOMElement();
+
+    const input = screen.getByLabelText("Display name");
+    fireEvent.change(input, { target: { value: "a".repeat(29) } });
+    expect(liveRegion).toBeEmptyDOMElement();
+
+    fireEvent.change(input, { target: { value: "a".repeat(30) } });
+    expect(liveRegion).toHaveTextContent("10 characters left.");
+
+    fireEvent.change(input, { target: { value: "a".repeat(39) } });
+    expect(liveRegion).toHaveTextContent("1 character left.");
+
+    fireEvent.change(input, { target: { value: "a".repeat(40) } });
+    expect(liveRegion).toHaveTextContent("Character limit reached.");
+  });
+
   it("saves the name trimmed and refreshes the route", async () => {
     mockUpdateName.mockResolvedValue({ ok: true, displayName: "Grace Hopper" });
     renderForm();
 
     const saveButton = screen.getByRole("button", { name: "Save name" });
-    expect(saveButton).toBeDisabled();
+    // Unchanged name: unavailable, but via aria-disabled so it stays focusable.
+    expect(saveButton).toHaveAttribute("aria-disabled", "true");
+    expect(saveButton).not.toBeDisabled();
+    fireEvent.click(saveButton);
+    expect(mockUpdateName).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("Display name"), {
       target: { value: "  Grace Hopper  " },
@@ -59,6 +83,42 @@ describe("ProfileForm", () => {
     expect(mockUpdateName).toHaveBeenCalledWith("  Grace Hopper  ");
     expect(screen.getByLabelText("Display name")).toHaveValue("Grace Hopper");
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("keeps focus on Save name while saving and after the save succeeds", async () => {
+    let resolveSave: (value: Awaited<ReturnType<typeof updateDisplayName>>) => void = () => {};
+    mockUpdateName.mockReturnValue(new Promise((resolve) => (resolveSave = resolve)));
+    renderForm();
+
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Grace" } });
+    const saveButton = screen.getByRole("button", { name: "Save name" });
+    saveButton.focus();
+    fireEvent.click(saveButton);
+
+    await waitFor(() => expect(saveButton).toHaveAttribute("aria-disabled", "true"));
+    expect(saveButton).not.toBeDisabled();
+    expect(saveButton).toHaveFocus();
+
+    resolveSave({ ok: true, displayName: "Grace" });
+    await screen.findByText("Saved! Friends now see you as Grace.");
+    // The saved name now matches the input, so the button is unavailable but still focused.
+    expect(saveButton).toHaveAttribute("aria-disabled", "true");
+    expect(saveButton).not.toBeDisabled();
+    expect(saveButton).toHaveFocus();
+  });
+
+  it("keeps focus on Save name when the save fails", async () => {
+    mockUpdateName.mockResolvedValue({ ok: false, error: "Something went wrong. Try again." });
+    renderForm();
+
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Grace" } });
+    const saveButton = screen.getByRole("button", { name: "Save name" });
+    saveButton.focus();
+    fireEvent.click(saveButton);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+    expect(saveButton).not.toHaveAttribute("aria-disabled");
+    expect(saveButton).toHaveFocus();
   });
 
   it("clears the name by saving an empty value", async () => {
@@ -93,16 +153,23 @@ describe("ProfileForm", () => {
     expect(input).toHaveFocus();
   });
 
-  it("leaves focus alone when clearing the name fails", async () => {
-    mockUpdateName.mockResolvedValue({ ok: false, error: "Something went wrong. Try again." });
+  it("keeps focus on Clear name while clearing and when clearing fails", async () => {
+    let resolveSave: (value: Awaited<ReturnType<typeof updateDisplayName>>) => void = () => {};
+    mockUpdateName.mockReturnValue(new Promise((resolve) => (resolveSave = resolve)));
     renderForm();
 
     const clearButton = screen.getByRole("button", { name: "Clear name" });
     clearButton.focus();
     fireEvent.click(clearButton);
 
+    await waitFor(() => expect(clearButton).toHaveAttribute("aria-disabled", "true"));
+    expect(clearButton).not.toBeDisabled();
+    expect(clearButton).toHaveFocus();
+
+    resolveSave({ ok: false, error: "Something went wrong. Try again." });
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
-    expect(screen.getByLabelText("Display name")).not.toHaveFocus();
+    expect(clearButton).not.toHaveAttribute("aria-disabled");
+    expect(clearButton).toHaveFocus();
   });
 
   it("shows the action's error as an alert", async () => {
@@ -136,6 +203,28 @@ describe("ProfileForm", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("keeps focus on Remove photo while removing and when the removal fails", async () => {
+    let resolveRemove: (value: Awaited<ReturnType<typeof removeProfilePhoto>>) => void = () => {};
+    mockRemove.mockReturnValue(new Promise((resolve) => (resolveRemove = resolve)));
+    const { container } = renderForm();
+
+    const removeButton = screen.getByRole("button", { name: "Remove photo" });
+    removeButton.focus();
+    fireEvent.click(removeButton);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+    await waitFor(() => expect(mockRemove).toHaveBeenCalledTimes(1));
+    const removingButton = screen.getByRole("button", { name: "Removing…" });
+    expect(removingButton).toHaveAttribute("aria-disabled", "true");
+    expect(removingButton).not.toBeDisabled();
+    expect(removingButton).toHaveFocus();
+
+    resolveRemove({ ok: false, error: "Something went wrong. Try again." });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+    expect(container.querySelector(`img[src="${photoUrl}"]`)).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Remove photo" })).toHaveFocus();
+  });
+
   it("keeps the photo when the removal is cancelled", async () => {
     const { container } = renderForm();
 
@@ -161,6 +250,48 @@ describe("ProfileForm", () => {
     const formData = mockUpload.mock.calls[0][0];
     expect(formData.get("photo")).toBe(file);
     expect(screen.getByRole("button", { name: "Change photo" })).toBeInTheDocument();
+  });
+
+  it("keeps focus on the upload button while uploading and after the upload succeeds", async () => {
+    const newUrl = "https://example.com/new.png";
+    let resolveUpload: (value: Awaited<ReturnType<typeof uploadProfilePhoto>>) => void = () => {};
+    mockUpload.mockReturnValue(new Promise((resolve) => (resolveUpload = resolve)));
+    const { container } = renderForm({ avatarUrl: null });
+
+    const uploadButton = screen.getByRole("button", { name: "Upload photo" });
+    uploadButton.focus();
+    fireEvent.click(uploadButton);
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([new Uint8Array(10)], "me.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
+    expect(uploadButton).toHaveTextContent("Uploading…");
+    expect(uploadButton).toHaveAttribute("aria-disabled", "true");
+    expect(uploadButton).not.toBeDisabled();
+    expect(uploadButton).toHaveFocus();
+
+    resolveUpload({ ok: true, avatarUrl: newUrl });
+    await waitFor(() => expect(container.querySelector(`img[src="${newUrl}"]`)).not.toBeNull());
+    const changeButton = screen.getByRole("button", { name: "Change photo" });
+    expect(changeButton).not.toHaveAttribute("aria-disabled");
+    expect(changeButton).toHaveFocus();
+  });
+
+  it("keeps focus on the upload button when the upload fails", async () => {
+    mockUpload.mockResolvedValue({ ok: false, error: "Something went wrong. Try again." });
+    const { container } = renderForm({ avatarUrl: null });
+
+    const uploadButton = screen.getByRole("button", { name: "Upload photo" });
+    uploadButton.focus();
+    fireEvent.click(uploadButton);
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([new Uint8Array(10)], "me.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+    expect(screen.getByRole("button", { name: "Upload photo" })).toHaveFocus();
+    expect(uploadButton).not.toHaveAttribute("aria-disabled");
   });
 
   it("rejects an unsupported file type without uploading", async () => {

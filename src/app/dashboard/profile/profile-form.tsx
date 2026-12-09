@@ -35,6 +35,30 @@ function StatusMessage({ status }: { status: Status }) {
   );
 }
 
+/** Start announcing the remaining name length once this few characters are left. */
+const NAME_ANNOUNCE_REMAINING_AT = 10;
+
+/**
+ * Screen-reader-only countdown for the display name. The visual `n/40`
+ * counter is aria-hidden and `maxLength` truncates silently, so this polite
+ * live region speaks the remaining count, but only near the limit so it
+ * isn't chatty on every keystroke.
+ */
+function NameLengthAnnouncer({ length }: { length: number }) {
+  const remaining = MAX_DISPLAY_NAME_LENGTH - length;
+  const message =
+    remaining <= 0
+      ? "Character limit reached."
+      : remaining <= NAME_ANNOUNCE_REMAINING_AT
+        ? `${remaining} ${remaining === 1 ? "character" : "characters"} left.`
+        : "";
+  return (
+    <span aria-live="polite" aria-atomic="true" className="sr-only">
+      {message}
+    </span>
+  );
+}
+
 /**
  * Edits the signed-in user's display name and profile picture — what friends
  * see next to their cards. Each change saves through a Server Action, then
@@ -52,8 +76,9 @@ export function ProfileForm({
   const nameHelpId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadButtonRef = useRef<HTMLButtonElement>(null);
+  const removeButtonRef = useRef<HTMLButtonElement>(null);
   // Set when a removal succeeds: the focused "Remove photo" button is about to
-  // unmount, so focus moves to the upload button once it's enabled again.
+  // unmount, so focus moves to the upload button once the removal settles.
   const focusUploadRef = useRef(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   // Set when "Clear name" succeeds: that button unmounts with the saved name,
@@ -167,6 +192,8 @@ export function ProfileForm({
       const result = await removeProfilePhoto();
       if (!result.ok) {
         setPhotoStatus({ kind: "error", message: result.error });
+        // The confirm dialog has closed; put focus back on the button that opened it.
+        removeButtonRef.current?.focus();
         return;
       }
       setAvatarUrl(null);
@@ -176,6 +203,7 @@ export function ProfileForm({
     } catch (error) {
       console.error("handleRemovePhoto: failed to remove profile photo", error);
       setPhotoStatus({ kind: "error", message: GENERIC_ERROR });
+      removeButtonRef.current?.focus();
     } finally {
       setPhotoBusy(null);
     }
@@ -206,6 +234,8 @@ export function ProfileForm({
                 className="w-full sm:w-auto"
                 loading={uploading}
                 disabled={photoBusy !== null}
+                // Stay focusable while busy so keyboard focus survives the upload.
+                focusableWhenDisabled
                 onClick={() => fileInputRef.current?.click()}
               >
                 {uploading ? null : avatarUrl ? (
@@ -223,11 +253,13 @@ export function ProfileForm({
               </Button>
               {avatarUrl ? (
                 <Button
+                  ref={removeButtonRef}
                   type="button"
                   variant="outline"
                   className="text-destructive w-full sm:w-auto"
                   loading={photoBusy === "removing"}
                   disabled={photoBusy !== null}
+                  focusableWhenDisabled
                   onClick={() => setConfirmRemove(true)}
                 >
                   {photoBusy === "removing" ? null : (
@@ -270,6 +302,7 @@ export function ProfileForm({
                 <span className="text-muted-foreground text-xs tabular-nums" aria-hidden="true">
                   {nameValue.length}/{MAX_DISPLAY_NAME_LENGTH}
                 </span>
+                <NameLengthAnnouncer length={nameValue.length} />
               </div>
               <Input
                 ref={nameInputRef}
@@ -298,6 +331,8 @@ export function ProfileForm({
                 className="w-full sm:w-auto"
                 loading={savingName}
                 disabled={nameUnchanged}
+                // A successful save makes the name "unchanged"; keep focus on this button.
+                focusableWhenDisabled
               >
                 {savingName ? "Saving…" : "Save name"}
               </Button>
@@ -307,6 +342,7 @@ export function ProfileForm({
                   variant="ghost"
                   className="w-full sm:w-auto"
                   disabled={savingName}
+                  focusableWhenDisabled
                   onClick={() => void saveName("", { focusNameOnSuccess: true })}
                 >
                   Clear name
