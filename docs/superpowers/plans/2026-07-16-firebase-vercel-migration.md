@@ -17,6 +17,7 @@
 ### Task 1: Swap dependencies
 
 **Files:**
+
 - Modify: `package.json`
 
 - [ ] **Step 1: Update `package.json`**
@@ -81,6 +82,7 @@ git commit -m "chore: swap Supabase/Prisma deps for Firebase"
 ### Task 2: Environment variables
 
 **Files:**
+
 - Modify: `src/lib/env.ts`
 - Create: `src/lib/env.server.ts`
 - Modify: `.env.example`
@@ -99,19 +101,14 @@ only by `src/lib/firebase/admin.ts` (Task 4), avoids that entirely.
 /** Small helper to read required public env vars with a clear error. */
 function required(name: string, value: string | undefined): string {
   if (!value) {
-    throw new Error(
-      `Missing environment variable: ${name}. See .env.example for setup.`,
-    );
+    throw new Error(`Missing environment variable: ${name}. See .env.example for setup.`);
   }
   return value;
 }
 
 export const env = {
   firebase: {
-    apiKey: required(
-      "NEXT_PUBLIC_FIREBASE_API_KEY",
-      process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-    ),
+    apiKey: required("NEXT_PUBLIC_FIREBASE_API_KEY", process.env.NEXT_PUBLIC_FIREBASE_API_KEY),
     authDomain: required(
       "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
       process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
@@ -120,10 +117,7 @@ export const env = {
       "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
       process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
     ),
-    appId: required(
-      "NEXT_PUBLIC_FIREBASE_APP_ID",
-      process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-    ),
+    appId: required("NEXT_PUBLIC_FIREBASE_APP_ID", process.env.NEXT_PUBLIC_FIREBASE_APP_ID),
   },
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
 };
@@ -135,9 +129,7 @@ export const env = {
 /** Small helper to read required server-only env vars with a clear error. */
 function required(name: string, value: string | undefined): string {
   if (!value) {
-    throw new Error(
-      `Missing environment variable: ${name}. See .env.example for setup.`,
-    );
+    throw new Error(`Missing environment variable: ${name}. See .env.example for setup.`);
   }
   return value;
 }
@@ -145,15 +137,12 @@ function required(name: string, value: string | undefined): string {
 export const envServer = {
   firebaseAdmin: {
     projectId: required("FIREBASE_PROJECT_ID", process.env.FIREBASE_PROJECT_ID),
-    clientEmail: required(
-      "FIREBASE_CLIENT_EMAIL",
-      process.env.FIREBASE_CLIENT_EMAIL,
-    ),
+    clientEmail: required("FIREBASE_CLIENT_EMAIL", process.env.FIREBASE_CLIENT_EMAIL),
     // Vercel/`.env` files store literal "\n" in the private key; restore real newlines.
-    privateKey: required(
-      "FIREBASE_PRIVATE_KEY",
-      process.env.FIREBASE_PRIVATE_KEY,
-    ).replace(/\\n/g, "\n"),
+    privateKey: required("FIREBASE_PRIVATE_KEY", process.env.FIREBASE_PRIVATE_KEY).replace(
+      /\\n/g,
+      "\n",
+    ),
   },
 };
 ```
@@ -196,6 +185,7 @@ git commit -m "chore: replace Supabase env vars with Firebase config"
 ### Task 3: Firebase client SDK
 
 **Files:**
+
 - Create: `src/lib/firebase/client.ts`
 
 - [ ] **Step 1: Write the client init**
@@ -238,6 +228,7 @@ git commit -m "feat: add Firebase client SDK init"
 ### Task 4: Firebase Admin SDK
 
 **Files:**
+
 - Create: `src/lib/firebase/admin.ts`
 
 - [ ] **Step 1: Write the Admin SDK init**
@@ -287,6 +278,7 @@ git commit -m "feat: add Firebase Admin SDK init"
 ### Task 5: Firestore data-access helpers
 
 **Files:**
+
 - Create: `src/lib/firestore/profiles.ts`
 - Create: `src/lib/firestore/cards.ts`
 
@@ -388,6 +380,7 @@ git commit -m "feat: add Firestore data-access helpers for profiles and cards"
 ### Task 6: Session-aware `getUser()`
 
 **Files:**
+
 - Modify: `src/lib/auth.ts`
 
 - [ ] **Step 1: Rewrite `src/lib/auth.ts`**
@@ -437,6 +430,7 @@ git commit -m "feat: verify Firebase session cookie in getUser()"
 ### Task 7: Session API route
 
 **Files:**
+
 - Create: `src/app/api/auth/session/route.ts`
 - Delete: `src/app/auth/callback/route.ts`
 - Delete: `src/app/auth/signout/route.ts`
@@ -536,6 +530,7 @@ git commit -m "feat: add session cookie route handler, remove Supabase auth rout
 ### Task 8: Route protection on the Node.js runtime (`proxy.ts`)
 
 **Files:**
+
 - Create: `src/proxy.ts`
 - Delete: `src/middleware.ts`
 - Delete: `src/lib/supabase/middleware.ts`
@@ -584,9 +579,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Run on all paths except static assets and images.
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 };
 ```
 
@@ -608,6 +601,7 @@ git commit -m "feat: verify Firebase session cookie in Node.js proxy (formerly m
 ### Task 9: Google sign-in button
 
 **Files:**
+
 - Modify: `src/components/google-sign-in-button.tsx`
 
 - [ ] **Step 1: Rewrite the component**
@@ -731,6 +725,7 @@ git commit -m "feat: sign in with Firebase Auth Google popup"
 ### Task 10: Sign-out button
 
 **Files:**
+
 - Modify: `src/components/sign-out-button.tsx`
 
 - [ ] **Step 1: Rewrite the component**
@@ -765,13 +760,7 @@ export function SignOutButton() {
   }
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      onClick={handleSignOut}
-      disabled={loading}
-    >
+    <Button type="button" variant="ghost" size="sm" onClick={handleSignOut} disabled={loading}>
       Sign out
     </Button>
   );
@@ -790,6 +779,7 @@ git commit -m "feat: sign out via Firebase Auth client SDK"
 ### Task 11: Update dashboard pages
 
 **Files:**
+
 - Modify: `src/app/dashboard/layout.tsx`
 - Modify: `src/app/dashboard/page.tsx`
 
@@ -802,24 +792,18 @@ import Link from "next/link";
 import { getUser } from "@/lib/auth";
 import { SignOutButton } from "@/components/sign-out-button";
 
-export default async function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-20 border-b-2 border-border bg-background/80 backdrop-blur">
+      <header className="border-border bg-background/80 sticky top-0 z-20 border-b-2 backdrop-blur">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-3">
           <Link href="/dashboard" className="font-display text-xl font-bold">
             Bingoal
           </Link>
           <div className="flex items-center gap-3">
-            <span className="hidden text-sm text-muted-foreground sm:inline">
-              {user?.email}
-            </span>
+            <span className="text-muted-foreground hidden text-sm sm:inline">{user?.email}</span>
             <SignOutButton />
           </div>
         </div>
@@ -861,7 +845,7 @@ export default async function DashboardPage() {
             <span className="text-5xl">🎲</span>
             <div>
               <CardTitle>No cards yet</CardTitle>
-              <p className="mt-1 text-muted-foreground">
+              <p className="text-muted-foreground mt-1">
                 Make your first bingo card and start chasing that line.
               </p>
             </div>
@@ -876,7 +860,7 @@ export default async function DashboardPage() {
             <Card key={card.id}>
               <CardContent className="flex flex-col gap-2 py-6">
                 <CardTitle>{card.name}</CardTitle>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-muted-foreground text-sm">
                   {card.gridSize}×{card.gridSize} · {card.squareCount} squares
                 </p>
               </CardContent>
@@ -901,6 +885,7 @@ git commit -m "feat: read cards from Firestore in the dashboard"
 ### Task 12: Remove Supabase and Prisma
 
 **Files:**
+
 - Delete: `src/lib/supabase/client.ts`, `src/lib/supabase/server.ts`
 - Delete: `src/lib/prisma.ts`
 - Delete: `prisma/schema.prisma` (and the `prisma/` directory)
@@ -935,6 +920,7 @@ git commit -m "chore: remove Supabase and Prisma"
 ### Task 13: Firestore security rules and indexes
 
 **Files:**
+
 - Create: `firestore.rules`
 - Create: `firestore.indexes.json`
 - Create: `firebase.json`
@@ -1004,6 +990,7 @@ this repo's CI, documented in Task 15.
 ### Task 14: Update CI workflow
 
 **Files:**
+
 - Modify: `.github/workflows/ci.yml`
 
 - [ ] **Step 1: Replace the Supabase/Prisma env and steps**
@@ -1074,6 +1061,7 @@ git commit -m "ci: use Firebase env vars, drop Prisma generate step"
 ### Task 15: Update documentation
 
 **Files:**
+
 - Modify: `AGENTS.md`
 - Modify: `CLAUDE.md`
 - Modify: `docs/ARCHITECTURE.md`
@@ -1083,10 +1071,13 @@ git commit -m "ci: use Firebase env vars, drop Prisma generate step"
 - [ ] **Step 0: Update `CLAUDE.md`**
 
 Change line 10 from:
+
 ```
 - Auth is Google-only (Supabase); data access is Prisma-only.
 ```
+
 to:
+
 ```
 - Auth is Google-only (Firebase); data access is Firestore via the Admin SDK only.
 ```
@@ -1127,12 +1118,13 @@ Replace the file's contents with:
 A short guide to how Bingoal fits together.
 
 ## Overview
-
 ```
+
 Browser ──► Next.js (App Router, on Vercel)
-              │  Server Components render + Server Actions/Route Handlers mutate
-              ├──► Firebase Auth  (Google OAuth, session cookie in an HTTP-only cookie)
-              └──► Firebase Admin SDK ──► Firestore (server-only, no client reads/writes)
+│ Server Components render + Server Actions/Route Handlers mutate
+├──► Firebase Auth (Google OAuth, session cookie in an HTTP-only cookie)
+└──► Firebase Admin SDK ──► Firestore (server-only, no client reads/writes)
+
 ```
 
 - **Next.js** renders everything. Public marketing lives at `/`; the signed-in
@@ -1206,7 +1198,8 @@ client SDK; `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` /
 `FIREBASE_PRIVATE_KEY` are the Admin SDK service-account credentials used
 server-side only.
 ```
-```
+
+````
 
 - [ ] **Step 3: Update `README.md`**
 
@@ -1215,7 +1208,7 @@ Replace the "Tech stack" table's Auth and Database rows:
 ```markdown
 | Auth       | Firebase Auth (Google provider only)               |
 | Database   | Firestore, via the Firebase Admin SDK              |
-```
+````
 
 Replace the "Prerequisites" list:
 
@@ -1265,12 +1258,12 @@ table (keep `dev`, `build`, `start`, `lint`, `typecheck`, `format`).
 Replace the "Project structure" block's `lib/` and top-level entries:
 
 ```markdown
-  lib/
-    firebase/                 # client.ts (browser SDK), admin.ts (server SDK)
-    firestore/                # profiles.ts, cards.ts — Admin SDK data access
-    auth.ts                   # getUser() helper (verifies the session cookie)
-firestore.rules               # denies all direct client access
-firebase.json                 # points the Firebase CLI at firestore.rules
+lib/
+firebase/ # client.ts (browser SDK), admin.ts (server SDK)
+firestore/ # profiles.ts, cards.ts — Admin SDK data access
+auth.ts # getUser() helper (verifies the session cookie)
+firestore.rules # denies all direct client access
+firebase.json # points the Firebase CLI at firestore.rules
 ```
 
 Replace the "Deploying to Vercel" step 3:
@@ -1286,11 +1279,14 @@ step 4.
 - [ ] **Step 4: Update `docs/BACKLOG.md`**
 
 Change the two completed-item lines:
+
 ```
 - [x] Supabase Google-only auth (sign in/out, session middleware, callback)
 - [x] Prisma schema: Profile, Card, Square, Completion
 ```
+
 to:
+
 ```
 - [x] Firebase Google-only auth (sign in/out, session cookie, middleware)
 - [x] Firestore data model: profiles, cards (embedded squares)
@@ -1300,19 +1296,25 @@ to:
 ```
 
 Change:
+
 ```
 - [ ] Supabase Row Level Security policies (defense-in-depth) `chore`
 ```
+
 to:
+
 ```
 - [x] Firestore security rules denying direct client access (defense-in-depth) `chore`
 ```
 
 Change:
+
 ```
 - [ ] Photos attached to completions (Supabase Storage)
 ```
+
 to:
+
 ```
 - [ ] Photos attached to completions (Firebase Storage)
 ```

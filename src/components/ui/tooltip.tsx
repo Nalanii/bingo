@@ -51,17 +51,15 @@ export function Tooltip({
           // mobile square would otherwise force a single-line bubble wide
           // enough to push past the viewport edge, causing horizontal page
           // scroll even though the bubble is invisible until hover.
-          "pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 w-max max-w-[min(80vw,16rem)] -translate-x-1/2 scale-95 rounded-md bg-foreground px-2.5 py-1.5 text-xs font-semibold text-background opacity-0 shadow-lg transition-[opacity,transform] duration-150",
+          "bg-foreground text-background pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 w-max max-w-[min(80vw,16rem)] -translate-x-1/2 scale-95 rounded-md px-2.5 py-1.5 text-xs font-semibold opacity-0 shadow-lg transition-[opacity,transform] duration-150",
           // focus-within: a focusable trigger (e.g. the dashboard's meta-line
           // icons) reveals the bubble for keyboard users too. Wrappers around
           // disabled controls never receive focus, so they're unaffected.
-          "group-hover:scale-100 group-hover:opacity-100 group-focus-within:scale-100 group-focus-within:opacity-100",
+          "group-focus-within:scale-100 group-focus-within:opacity-100 group-hover:scale-100 group-hover:opacity-100",
         )}
       >
         {label}
-        <span
-          className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-foreground"
-        />
+        <span className="border-t-foreground absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent" />
       </span>
     </span>
   );

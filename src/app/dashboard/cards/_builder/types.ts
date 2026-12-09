@@ -25,7 +25,10 @@ export type SaveCardResult = { ok: false; error: string } | void;
  * update server actions so the rule only has to change in one place.
  * Returns an error message, or null if the pairing is valid.
  */
-export function validateSquareKindAndGoal(square: { kind: SquareKind; goal: number }): string | null {
+export function validateSquareKindAndGoal(square: {
+  kind: SquareKind;
+  goal: number;
+}): string | null {
   if (square.kind !== "CHECK" && square.kind !== "COUNTER") {
     return "Invalid square type.";
   }

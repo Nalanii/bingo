@@ -22,18 +22,14 @@ export function assignPositions(
   settings: CardSettings,
 ): PositionedSquareDraft[] {
   const total = settings.gridSize * settings.gridSize;
-  const reservedPosition = settings.hasFreeSpace
-    ? freeSpacePosition(settings.gridSize)
-    : -1;
+  const reservedPosition = settings.hasFreeSpace ? freeSpacePosition(settings.gridSize) : -1;
 
   const availablePositions = Array.from({ length: total }, (_, i) => i).filter(
     (position) => position !== reservedPosition,
   );
 
   const orderedPositions =
-    settings.layout === "RANDOM"
-      ? shuffled(availablePositions)
-      : availablePositions;
+    settings.layout === "RANDOM" ? shuffled(availablePositions) : availablePositions;
 
   return squares.map((square, index) => ({
     ...square,
@@ -53,9 +49,7 @@ export function attachExistingPositions(
   initialSquares: PositionedSquareDraft[],
 ): PositionedSquareDraft[] {
   if (squares.length !== initialSquares.length) {
-    throw new Error(
-      "attachExistingPositions: squares and initialSquares must be the same length",
-    );
+    throw new Error("attachExistingPositions: squares and initialSquares must be the same length");
   }
   return squares.map((square, index) => ({
     ...square,

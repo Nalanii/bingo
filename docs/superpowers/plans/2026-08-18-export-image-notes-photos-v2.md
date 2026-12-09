@@ -22,6 +22,7 @@
 ### Task 1: Rewrite `export-footnotes.ts` for per-square-history grouping
 
 **Files:**
+
 - Modify (full replace): `src/lib/cards/export-footnotes.ts`
 - Modify (full replace): `src/lib/cards/export-footnotes.test.ts`
 
@@ -73,7 +74,12 @@ function makeCompletion(overrides: Partial<Completion> = {}): Completion {
 describe("getFootnoteBlockCandidates", () => {
   it("includes a square if ANY of its completions has a note or photo, not just the latest", () => {
     const square = makeSquare({ id: "a" });
-    const older = makeCompletion({ id: "c1", squareId: "a", completedAt: new Date("2026-07-06"), note: "test" });
+    const older = makeCompletion({
+      id: "c1",
+      squareId: "a",
+      completedAt: new Date("2026-07-06"),
+      note: "test",
+    });
     const latest = makeCompletion({ id: "c2", squareId: "a", completedAt: new Date("2026-07-24") });
 
     const candidates = getFootnoteBlockCandidates([square], { a: [latest, older] });
@@ -84,8 +90,18 @@ describe("getFootnoteBlockCandidates", () => {
 
   it("sorts a square's qualifying completions oldest first regardless of input order", () => {
     const square = makeSquare({ id: "a" });
-    const newer = makeCompletion({ id: "newer", squareId: "a", completedAt: new Date("2026-06-01"), note: "second" });
-    const older = makeCompletion({ id: "older", squareId: "a", completedAt: new Date("2026-01-01"), note: "first" });
+    const newer = makeCompletion({
+      id: "newer",
+      squareId: "a",
+      completedAt: new Date("2026-06-01"),
+      note: "second",
+    });
+    const older = makeCompletion({
+      id: "older",
+      squareId: "a",
+      completedAt: new Date("2026-01-01"),
+      note: "first",
+    });
 
     const candidates = getFootnoteBlockCandidates([square], { a: [newer, older] });
 
@@ -130,8 +146,14 @@ describe("truncateNote", () => {
 describe("buildFootnoteBlocks", () => {
   it("numbers blocks sequentially in candidate order", () => {
     const blocks = buildFootnoteBlocks([
-      { square: makeSquare({ id: "a" }), entries: [{ completion: makeCompletion({ note: "First" }), photoUrl: undefined }] },
-      { square: makeSquare({ id: "b" }), entries: [{ completion: makeCompletion({ note: "Second" }), photoUrl: undefined }] },
+      {
+        square: makeSquare({ id: "a" }),
+        entries: [{ completion: makeCompletion({ note: "First" }), photoUrl: undefined }],
+      },
+      {
+        square: makeSquare({ id: "b" }),
+        entries: [{ completion: makeCompletion({ note: "Second" }), photoUrl: undefined }],
+      },
     ]);
 
     expect(blocks.map((b) => b.number)).toEqual([1, 2]);
@@ -143,8 +165,14 @@ describe("buildFootnoteBlocks", () => {
       {
         square: makeSquare(),
         entries: [
-          { completion: makeCompletion({ completedAt: new Date("2026-01-01"), note: "First" }), photoUrl: undefined },
-          { completion: makeCompletion({ completedAt: new Date("2026-02-01"), note: "Second" }), photoUrl: undefined },
+          {
+            completion: makeCompletion({ completedAt: new Date("2026-01-01"), note: "First" }),
+            photoUrl: undefined,
+          },
+          {
+            completion: makeCompletion({ completedAt: new Date("2026-02-01"), note: "Second" }),
+            photoUrl: undefined,
+          },
         ],
       },
     ]);
@@ -159,7 +187,12 @@ describe("buildFootnoteBlocks", () => {
     const blocks = buildFootnoteBlocks([
       {
         square: makeSquare(),
-        entries: [{ completion: makeCompletion({ photoPath: "path.png" }), photoUrl: "https://storage.example/signed" }],
+        entries: [
+          {
+            completion: makeCompletion({ photoPath: "path.png" }),
+            photoUrl: "https://storage.example/signed",
+          },
+        ],
       },
     ]);
 
@@ -173,7 +206,10 @@ describe("buildFootnoteBlocks", () => {
         square: makeSquare(),
         entries: [
           { completion: makeCompletion({ id: "ok", note: "Keep me" }), photoUrl: undefined },
-          { completion: makeCompletion({ id: "fails", photoPath: "path.png" }), photoUrl: undefined },
+          {
+            completion: makeCompletion({ id: "fails", photoPath: "path.png" }),
+            photoUrl: undefined,
+          },
         ],
       },
     ]);
@@ -198,7 +234,10 @@ describe("buildFootnoteBlocks", () => {
     const longNote = "b".repeat(NOTE_TRUNCATE_LENGTH + 5);
 
     const blocks = buildFootnoteBlocks([
-      { square: makeSquare(), entries: [{ completion: makeCompletion({ note: longNote }), photoUrl: undefined }] },
+      {
+        square: makeSquare(),
+        entries: [{ completion: makeCompletion({ note: longNote }), photoUrl: undefined }],
+      },
     ]);
 
     expect(blocks[0].entries[0].note).toBe(truncateNote(longNote));
@@ -426,7 +465,8 @@ export function computeFootnoteSectionHeight(blocks: FootnoteBlock[]): number {
   const blocksHeight = blocks.reduce((total, block) => {
     const entriesHeight = block.entries.reduce(
       (sum, entry) =>
-        sum + (entry.note ? FOOTNOTE_ENTRY_ROW_HEIGHT_WITH_NOTE : FOOTNOTE_ENTRY_ROW_HEIGHT_WITHOUT_NOTE),
+        sum +
+        (entry.note ? FOOTNOTE_ENTRY_ROW_HEIGHT_WITH_NOTE : FOOTNOTE_ENTRY_ROW_HEIGHT_WITHOUT_NOTE),
       0,
     );
     const entryGaps = FOOTNOTE_ENTRY_ROW_GAP * (block.entries.length - 1);
@@ -461,6 +501,7 @@ Assisted by Claude."
 ### Task 2: Rewrite `route.tsx`'s footnote data flow and rendering
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/[id]/export-image/image/route.tsx`
 
 - [ ] **Step 1: Update the `export-footnotes` import list**
@@ -508,96 +549,99 @@ import {
 Find:
 
 ```tsx
-  const completions = await getCompletions(id);
-  const countsBySquareId = countCompletionsBySquare(completions);
-  const latestCompletionsBySquareId = completions.reduce<Record<string, Completion>>(
-    (latest, completion) => {
-      const existing = latest[completion.squareId];
-      if (!existing || completion.completedAt > existing.completedAt) {
-        latest[completion.squareId] = completion;
-      }
-      return latest;
-    },
-    {},
-  );
+const completions = await getCompletions(id);
+const countsBySquareId = countCompletionsBySquare(completions);
+const latestCompletionsBySquareId = completions.reduce<Record<string, Completion>>(
+  (latest, completion) => {
+    const existing = latest[completion.squareId];
+    if (!existing || completion.completedAt > existing.completedAt) {
+      latest[completion.squareId] = completion;
+    }
+    return latest;
+  },
+  {},
+);
 
-  const squaresByPosition = new Map(card.squares.map((square) => [square.position, square]));
-  const slotCount = card.gridSize * card.gridSize;
-  const slots = Array.from({ length: slotCount }, (_, position) => squaresByPosition.get(position));
+const squaresByPosition = new Map(card.squares.map((square) => [square.position, square]));
+const slotCount = card.gridSize * card.gridSize;
+const slots = Array.from({ length: slotCount }, (_, position) => squaresByPosition.get(position));
 
-  // Each square whose latest completion has a note and/or a photo gets a
-  // numbered footnote — see
-  // docs/superpowers/specs/2026-08-18-export-image-notes-photos-design.md.
-  const footnoteCandidates = getFootnoteCandidateSquares(slots, latestCompletionsBySquareId);
-  const resolvedFootnoteCandidates = await Promise.all(
-    footnoteCandidates.map(async (candidate) => {
-      if (!candidate.completion.photoPath) {
-        return { ...candidate, photoUrl: undefined };
-      }
-      try {
-        const photoUrl = await getCompletionPhotoSignedUrl(candidate.completion.photoPath);
-        return { ...candidate, photoUrl };
-      } catch (error) {
-        console.error("export-image: failed to sign completion photo URL", error);
-        return { ...candidate, photoUrl: undefined };
-      }
-    }),
-  );
-  const footnoteEntries = buildFootnoteEntries(resolvedFootnoteCandidates);
-  const footnoteNumbers = footnoteNumberBySquareId(footnoteEntries);
-  const footnoteSectionHeight = computeFootnoteSectionHeight(footnoteEntries);
+// Each square whose latest completion has a note and/or a photo gets a
+// numbered footnote — see
+// docs/superpowers/specs/2026-08-18-export-image-notes-photos-design.md.
+const footnoteCandidates = getFootnoteCandidateSquares(slots, latestCompletionsBySquareId);
+const resolvedFootnoteCandidates = await Promise.all(
+  footnoteCandidates.map(async (candidate) => {
+    if (!candidate.completion.photoPath) {
+      return { ...candidate, photoUrl: undefined };
+    }
+    try {
+      const photoUrl = await getCompletionPhotoSignedUrl(candidate.completion.photoPath);
+      return { ...candidate, photoUrl };
+    } catch (error) {
+      console.error("export-image: failed to sign completion photo URL", error);
+      return { ...candidate, photoUrl: undefined };
+    }
+  }),
+);
+const footnoteEntries = buildFootnoteEntries(resolvedFootnoteCandidates);
+const footnoteNumbers = footnoteNumberBySquareId(footnoteEntries);
+const footnoteSectionHeight = computeFootnoteSectionHeight(footnoteEntries);
 ```
 
 Replace with:
 
 ```tsx
-  const completions = await getCompletions(id);
-  const countsBySquareId = countCompletionsBySquare(completions);
-  const latestCompletionsBySquareId = completions.reduce<Record<string, Completion>>(
-    (latest, completion) => {
-      const existing = latest[completion.squareId];
-      if (!existing || completion.completedAt > existing.completedAt) {
-        latest[completion.squareId] = completion;
-      }
-      return latest;
-    },
-    {},
-  );
-  const completionsBySquareId = completions.reduce<Record<string, Completion[]>>((bySquare, completion) => {
+const completions = await getCompletions(id);
+const countsBySquareId = countCompletionsBySquare(completions);
+const latestCompletionsBySquareId = completions.reduce<Record<string, Completion>>(
+  (latest, completion) => {
+    const existing = latest[completion.squareId];
+    if (!existing || completion.completedAt > existing.completedAt) {
+      latest[completion.squareId] = completion;
+    }
+    return latest;
+  },
+  {},
+);
+const completionsBySquareId = completions.reduce<Record<string, Completion[]>>(
+  (bySquare, completion) => {
     (bySquare[completion.squareId] ??= []).push(completion);
     return bySquare;
-  }, {});
+  },
+  {},
+);
 
-  const squaresByPosition = new Map(card.squares.map((square) => [square.position, square]));
-  const slotCount = card.gridSize * card.gridSize;
-  const slots = Array.from({ length: slotCount }, (_, position) => squaresByPosition.get(position));
+const squaresByPosition = new Map(card.squares.map((square) => [square.position, square]));
+const slotCount = card.gridSize * card.gridSize;
+const slots = Array.from({ length: slotCount }, (_, position) => squaresByPosition.get(position));
 
-  // Every square with at least one completion that has a note and/or a
-  // photo gets a numbered footnote block listing all of them — see
-  // docs/superpowers/specs/2026-08-18-export-image-notes-photos-v2-design.md.
-  const footnoteBlockCandidates = getFootnoteBlockCandidates(slots, completionsBySquareId);
-  const resolvedFootnoteBlockCandidates = await Promise.all(
-    footnoteBlockCandidates.map(async (candidate) => ({
-      square: candidate.square,
-      entries: await Promise.all(
-        candidate.completions.map(async (completion) => {
-          if (!completion.photoPath) {
-            return { completion, photoUrl: undefined };
-          }
-          try {
-            const photoUrl = await getCompletionPhotoSignedUrl(completion.photoPath);
-            return { completion, photoUrl };
-          } catch (error) {
-            console.error("export-image: failed to sign completion photo URL", error);
-            return { completion, photoUrl: undefined };
-          }
-        }),
-      ),
-    })),
-  );
-  const footnoteBlocks = buildFootnoteBlocks(resolvedFootnoteBlockCandidates);
-  const footnoteNumbers = footnoteNumberBySquareId(footnoteBlocks);
-  const footnoteSectionHeight = computeFootnoteSectionHeight(footnoteBlocks);
+// Every square with at least one completion that has a note and/or a
+// photo gets a numbered footnote block listing all of them — see
+// docs/superpowers/specs/2026-08-18-export-image-notes-photos-v2-design.md.
+const footnoteBlockCandidates = getFootnoteBlockCandidates(slots, completionsBySquareId);
+const resolvedFootnoteBlockCandidates = await Promise.all(
+  footnoteBlockCandidates.map(async (candidate) => ({
+    square: candidate.square,
+    entries: await Promise.all(
+      candidate.completions.map(async (completion) => {
+        if (!completion.photoPath) {
+          return { completion, photoUrl: undefined };
+        }
+        try {
+          const photoUrl = await getCompletionPhotoSignedUrl(completion.photoPath);
+          return { completion, photoUrl };
+        } catch (error) {
+          console.error("export-image: failed to sign completion photo URL", error);
+          return { completion, photoUrl: undefined };
+        }
+      }),
+    ),
+  })),
+);
+const footnoteBlocks = buildFootnoteBlocks(resolvedFootnoteBlockCandidates);
+const footnoteNumbers = footnoteNumberBySquareId(footnoteBlocks);
+const footnoteSectionHeight = computeFootnoteSectionHeight(footnoteBlocks);
 ```
 
 Note: `latestCompletionsBySquareId` is kept unchanged and still used below for the board's `latestCompletionDate` prop (the "Completed:"/"Last completed:" caption) — that stays tied to the true latest completion regardless of notes, per the design.
@@ -617,7 +661,14 @@ function ExportFootnotes({ entries, width }: { entries: FootnoteEntry[]; width: 
   if (entries.length === 0) return null;
 
   return (
-    <div style={{ display: "flex", justifyContent: "center", marginTop: FOOTNOTE_SECTION_TOP_GAP, width: "100%" }}>
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        marginTop: FOOTNOTE_SECTION_TOP_GAP,
+        width: "100%",
+      }}
+    >
       <div style={{ display: "flex", flexDirection: "column", width }}>
         <div
           style={{
@@ -640,11 +691,21 @@ function ExportFootnotes({ entries, width }: { entries: FootnoteEntry[]; width: 
                 display: "flex",
                 alignItems: "center",
                 gap: 14,
-                height: entry.note ? FOOTNOTE_ROW_HEIGHT_WITH_NOTE : FOOTNOTE_ROW_HEIGHT_WITHOUT_NOTE,
+                height: entry.note
+                  ? FOOTNOTE_ROW_HEIGHT_WITH_NOTE
+                  : FOOTNOTE_ROW_HEIGHT_WITHOUT_NOTE,
               }}
             >
               <FootnoteBadge number={entry.number} diameter={32} />
-              <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, justifyContent: "center" }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  flex: 1,
+                  minWidth: 0,
+                  justifyContent: "center",
+                }}
+              >
                 <div
                   style={{
                     display: "-webkit-box",
@@ -719,7 +780,14 @@ function ExportFootnotes({ blocks, width }: { blocks: FootnoteBlock[]; width: nu
   if (blocks.length === 0) return null;
 
   return (
-    <div style={{ display: "flex", justifyContent: "center", marginTop: FOOTNOTE_SECTION_TOP_GAP, width: "100%" }}>
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        marginTop: FOOTNOTE_SECTION_TOP_GAP,
+        width: "100%",
+      }}
+    >
       <div style={{ display: "flex", flexDirection: "column", width }}>
         <div
           style={{
@@ -762,7 +830,9 @@ function ExportFootnotes({ blocks, width }: { blocks: FootnoteBlock[]; width: nu
                   {block.label}
                 </div>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: FOOTNOTE_ENTRY_ROW_GAP }}>
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: FOOTNOTE_ENTRY_ROW_GAP }}
+              >
                 {block.entries.map((entry, index) => (
                   <div
                     key={index}
@@ -771,11 +841,28 @@ function ExportFootnotes({ blocks, width }: { blocks: FootnoteBlock[]; width: nu
                       alignItems: "center",
                       gap: 14,
                       paddingLeft: 38,
-                      height: entry.note ? FOOTNOTE_ENTRY_ROW_HEIGHT_WITH_NOTE : FOOTNOTE_ENTRY_ROW_HEIGHT_WITHOUT_NOTE,
+                      height: entry.note
+                        ? FOOTNOTE_ENTRY_ROW_HEIGHT_WITH_NOTE
+                        : FOOTNOTE_ENTRY_ROW_HEIGHT_WITHOUT_NOTE,
                     }}
                   >
-                    <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, justifyContent: "center" }}>
-                      <div style={{ display: "flex", fontSize: 14, fontStyle: "italic", color: MUTED_FOREGROUND }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        flex: 1,
+                        minWidth: 0,
+                        justifyContent: "center",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          fontSize: 14,
+                          fontStyle: "italic",
+                          color: MUTED_FOREGROUND,
+                        }}
+                      >
                         {formatDate(entry.date)}
                       </div>
                       {entry.note && (
@@ -832,13 +919,13 @@ Note: `formatDate` is the existing helper already defined near the top of this f
 Find:
 
 ```tsx
-      <ExportFootnotes entries={footnoteEntries} width={contentWidth} />
+<ExportFootnotes entries={footnoteEntries} width={contentWidth} />
 ```
 
 Replace with:
 
 ```tsx
-      <ExportFootnotes blocks={footnoteBlocks} width={contentWidth} />
+<ExportFootnotes blocks={footnoteBlocks} width={contentWidth} />
 ```
 
 (The `ExportSquare` call site's `footnoteNumber={footnoteNumbers[square.id]}` line does **not** need to change — `footnoteNumbers` is still the variable name, just now derived from `footnoteBlocks` instead of the old `footnoteEntries`.)

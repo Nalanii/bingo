@@ -15,6 +15,7 @@ Design doc: `docs/superpowers/specs/2026-07-18-bingo-blackout-celebration-design
 ### Task 1: Add a `variant` prop to `BingoCelebration`
 
 **Files:**
+
 - Modify: `src/components/bingo-celebration.tsx`
 
 **Context:** The component currently hardcodes 24 confetti pieces, a 1500ms visible duration, and a "Bingo!" badge. It's rendered as `<BingoCelebration key={celebrationTrigger} />` from `src/components/bingo-grid.tsx:216`.
@@ -22,10 +23,11 @@ Design doc: `docs/superpowers/specs/2026-07-18-bingo-blackout-celebration-design
 - [ ] **Step 1: Add the `variant` prop and per-variant config**
 
 Add a `BingoCelebrationVariant = "line" | "blackout"` type and a `BingoCelebrationProps { variant?: BingoCelebrationVariant }` interface (default `"line"`). Introduce a small config keyed by variant with:
-  - `confettiCount`: 24 for `"line"`, 48 for `"blackout"`
-  - `visibleDurationMs`: 1500 for `"line"`, 2500 for `"blackout"`
-  - `badgeText`: `"Bingo!"` for `"line"`, `"Blackout!"` for `"blackout"`
-  - `srText`: `"Bingo! You completed a line."` for `"line"`, `"Blackout! You completed the whole card."` for `"blackout"`
+
+- `confettiCount`: 24 for `"line"`, 48 for `"blackout"`
+- `visibleDurationMs`: 1500 for `"line"`, 2500 for `"blackout"`
+- `badgeText`: `"Bingo!"` for `"line"`, `"Blackout!"` for `"blackout"`
+- `srText`: `"Bingo! You completed a line."` for `"line"`, `"Blackout! You completed the whole card."` for `"blackout"`
 
 Use the resolved config's `confettiCount` when calling `createConfettiPieces`, its `visibleDurationMs` in the `setTimeout`, and its `badgeText`/`srText` in the JSX in place of the current hardcoded `"Bingo!"` / `"Bingo! You completed a line."` strings. Keep everything else (colors, animation names, layout, self-clearing behavior) unchanged.
 
@@ -48,6 +50,7 @@ git commit -m "feat: add blackout variant to BingoCelebration"
 ### Task 2: Detect full-card blackout and fire the blackout celebration in `BingoGrid`
 
 **Files:**
+
 - Modify: `src/components/bingo-grid.tsx`
 
 **Context:** `BingoGrid` already has an effect (currently `src/components/bingo-grid.tsx:79-98`) that computes `doneByPosition` from `squares`/`completedSquareIds`/`counts`, diffs `getBingoLines(...)` results against `previousLineKeysRef`, and bumps `celebrationTrigger` on new lines. This task adds a sibling blackout check inside that same effect (single source of truth for done-ness, computed once per run) and a second trigger/component for the blackout celebration.
@@ -66,9 +69,8 @@ const previousBlackoutRef = useRef<boolean | null>(null);
 Inside the effect body (`src/components/bingo-grid.tsx:79-98`), after building `doneByPosition` (which already has one entry per square) and before returning early on `previousLineKeys === null`, add:
 
 ```tsx
-const isBlackout = squares.length > 0 && squares.every((square) =>
-  isSquareDone(square, completedSquareIds, counts),
-);
+const isBlackout =
+  squares.length > 0 && squares.every((square) => isSquareDone(square, completedSquareIds, counts));
 const previousBlackout = previousBlackoutRef.current;
 previousBlackoutRef.current = isBlackout;
 const isNewBlackout = previousBlackout !== null && !previousBlackout && isBlackout;
@@ -87,14 +89,18 @@ if (hasNewLine && !isNewBlackout) {
 }
 ```
 
-Keep the existing `if (previousLineKeys === null) return;` early-return for line detection where it is — it should run *after* the blackout computation above so blackout state is still seeded correctly on the mounting render (mirroring how line keys are seeded), but before the `hasNewLine` check. Reorder so both refs (`previousLineKeysRef`, `previousBlackoutRef`) get seeded before either early-returns, then bail out of the rest of the new-completion logic on the seeding render.
+Keep the existing `if (previousLineKeys === null) return;` early-return for line detection where it is — it should run _after_ the blackout computation above so blackout state is still seeded correctly on the mounting render (mirroring how line keys are seeded), but before the `hasNewLine` check. Reorder so both refs (`previousLineKeysRef`, `previousBlackoutRef`) get seeded before either early-returns, then bail out of the rest of the new-completion logic on the seeding render.
 
 - [ ] **Step 3: Render the blackout celebration**
 
 In the returned JSX (`src/components/bingo-grid.tsx:215-216`), alongside the existing line celebration render, add:
 
 ```tsx
-{blackoutTrigger > 0 && <BingoCelebration key={`blackout-${blackoutTrigger}`} variant="blackout" />}
+{
+  blackoutTrigger > 0 && (
+    <BingoCelebration key={`blackout-${blackoutTrigger}`} variant="blackout" />
+  );
+}
 ```
 
 Placed right after the existing `{celebrationTrigger > 0 && <BingoCelebration key={celebrationTrigger} />}` line. Use distinct `key` namespaces (`blackout-${n}` vs. the existing plain `n`) since they're now two sibling elements that must remount independently.

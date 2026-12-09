@@ -28,6 +28,7 @@
 ### Task 1: `Input` primitive
 
 **Files:**
+
 - Create: `src/components/ui/input.tsx`
 
 - [ ] **Step 1: Write the component**
@@ -36,15 +37,14 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export interface InputProps
-  extends React.InputHTMLAttributes<HTMLInputElement> {}
+export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {}
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, ...props }, ref) => (
     <input
       ref={ref}
       className={cn(
-        "h-11 w-full rounded-[var(--radius-md)] border-2 border-border bg-card px-4 text-sm text-card-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
+        "border-border bg-card text-card-foreground placeholder:text-muted-foreground focus-visible:ring-ring focus-visible:ring-offset-background h-11 w-full rounded-[var(--radius-md)] border-2 px-4 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
         className,
       )}
       {...props}
@@ -71,6 +71,7 @@ git commit -m "feat: add Input UI primitive"
 ### Task 2: `SegmentedControl` primitive
 
 **Files:**
+
 - Create: `src/components/ui/segmented-control.tsx`
 
 - [ ] **Step 1: Write the component**
@@ -113,10 +114,7 @@ export function SegmentedControl({
     <div
       role="radiogroup"
       aria-label={props["aria-label"]}
-      className={cn(
-        "inline-flex rounded-full border-2 border-border bg-muted p-1",
-        className,
-      )}
+      className={cn("border-border bg-muted inline-flex rounded-full border-2 p-1", className)}
     >
       {options.map((option, index) => {
         const selected = option.value === value;
@@ -162,6 +160,7 @@ git commit -m "feat: add SegmentedControl UI primitive"
 ### Task 3: `Switch` primitive
 
 **Files:**
+
 - Create: `src/components/ui/switch.tsx`
 
 - [ ] **Step 1: Write the component**
@@ -180,13 +179,7 @@ export interface SwitchProps {
   className?: string;
 }
 
-export function Switch({
-  checked,
-  onChange,
-  className,
-  id,
-  ...props
-}: SwitchProps) {
+export function Switch({ checked, onChange, className, id, ...props }: SwitchProps) {
   return (
     <button
       type="button"
@@ -196,14 +189,14 @@ export function Switch({
       aria-label={props["aria-label"]}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "border-border focus-visible:ring-ring focus-visible:ring-offset-background relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
         checked ? "bg-primary" : "bg-muted",
         className,
       )}
     >
       <span
         className={cn(
-          "inline-block h-5 w-5 transform rounded-full bg-card shadow transition-transform",
+          "bg-card inline-block h-5 w-5 transform rounded-full shadow transition-transform",
           checked ? "translate-x-5" : "translate-x-1",
         )}
       />
@@ -229,6 +222,7 @@ git commit -m "feat: add Switch UI primitive"
 ### Task 4: `CardSettings` type + `CardBuilder` wizard shell
 
 **Files:**
+
 - Create: `src/app/dashboard/cards/new/types.ts`
 - Create: `src/app/dashboard/cards/new/card-builder.tsx`
 
@@ -267,9 +261,7 @@ export function CardBuilder() {
   const [settings, setSettings] = React.useState<CardSettings>(DEFAULT_SETTINGS);
 
   if (step === 2) {
-    return (
-      <SquareEntryStepStub settings={settings} onBack={() => setStep(1)} />
-    );
+    return <SquareEntryStepStub settings={settings} onBack={() => setStep(1)} />;
   }
 
   return (
@@ -291,6 +283,7 @@ export function CardBuilder() {
 ### Task 5: `CardSettingsStep` (the settings form)
 
 **Files:**
+
 - Create: `src/app/dashboard/cards/new/card-settings-step.tsx`
 
 - [ ] **Step 1: Write the component**
@@ -300,12 +293,7 @@ export function CardBuilder() {
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
@@ -322,9 +310,7 @@ export function CardSettingsStep({
 }) {
   const [name, setName] = React.useState(defaultValues.name);
   const [gridSize, setGridSize] = React.useState(defaultValues.gridSize);
-  const [hasFreeSpace, setHasFreeSpace] = React.useState(
-    defaultValues.hasFreeSpace,
-  );
+  const [hasFreeSpace, setHasFreeSpace] = React.useState(defaultValues.hasFreeSpace);
   const [layout, setLayout] = React.useState(defaultValues.layout);
   const [nameError, setNameError] = React.useState<string | null>(null);
 
@@ -357,9 +343,7 @@ export function CardSettingsStep({
               if (nameError) setNameError(null);
             }}
           />
-          {nameError ? (
-            <p className="text-sm text-primary">{nameError}</p>
-          ) : null}
+          {nameError ? <p className="text-primary text-sm">{nameError}</p> : null}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -416,6 +400,7 @@ export function CardSettingsStep({
 ### Task 6: `SquareEntryStepStub` + wire up + verify
 
 **Files:**
+
 - Create: `src/app/dashboard/cards/new/square-entry-step-stub.tsx`
 - Modify: `src/app/dashboard/cards/new/page.tsx`
 
@@ -425,12 +410,7 @@ export function CardSettingsStep({
 "use client";
 
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CardSettings } from "./types";
 
 export function SquareEntryStepStub({
@@ -447,12 +427,11 @@ export function SquareEntryStepStub({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p className="text-muted-foreground">
-          Card &ldquo;{settings.name}&rdquo; · {settings.gridSize}×
-          {settings.gridSize} · free space{" "}
-          {settings.hasFreeSpace ? "on" : "off"} ·{" "}
-          {settings.layout === "RANDOM" ? "random" : "set"} order
+          Card &ldquo;{settings.name}&rdquo; · {settings.gridSize}×{settings.gridSize} · free space{" "}
+          {settings.hasFreeSpace ? "on" : "off"} · {settings.layout === "RANDOM" ? "random" : "set"}{" "}
+          order
         </p>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Filling in each square is tracked in issue #2.
         </p>
         <Button variant="outline" onClick={onBack} className="self-start">
@@ -483,7 +462,7 @@ export default async function NewCardPage() {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <Link href="/dashboard" className="text-sm text-muted-foreground">
+      <Link href="/dashboard" className="text-muted-foreground text-sm">
         ← Back to your cards
       </Link>
       <CardBuilder />
@@ -521,6 +500,7 @@ Expected: build succeeds with no type or lint errors.
 - [ ] **Step 2: Manual browser walkthrough**
 
 Start the dev server (`npm run dev`) and, signed in, navigate to `/dashboard/cards/new`. Confirm:
+
 - Form loads with defaults: empty name, 5×5 selected, free space on, Random selected.
 - Clicking "Next" with an empty name shows the "Give your card a name" error and does not advance.
 - Typing a name clears the error.

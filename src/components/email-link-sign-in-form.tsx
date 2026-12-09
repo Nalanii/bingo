@@ -123,7 +123,7 @@ export function EmailLinkSignInForm() {
             </Button>
           </div>
           {status.kind === "failed" ? (
-            <p role="alert" className="text-left text-sm text-destructive">
+            <p role="alert" className="text-destructive text-left text-sm">
               {SEND_FAILED_MESSAGE}
             </p>
           ) : null}

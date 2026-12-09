@@ -81,7 +81,8 @@ export function BingoCelebration({ variant = "line", lines }: BingoCelebrationPr
 
   if (!visible) return null;
 
-  const srText = variant === "blackout" ? config.srText : buildLineSrText(lines ?? [], config.srText);
+  const srText =
+    variant === "blackout" ? config.srText : buildLineSrText(lines ?? [], config.srText);
   const isBlackout = variant === "blackout";
 
   return (
@@ -89,7 +90,7 @@ export function BingoCelebration({ variant = "line", lines }: BingoCelebrationPr
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
         {isBlackout && (
           <div
-            className="absolute inset-0 bg-gradient-to-br from-accent/40 via-primary/25 to-transparent"
+            className="from-accent/40 via-primary/25 absolute inset-0 bg-gradient-to-br to-transparent"
             style={{ animation: "blackout-flash 0.8s ease-out forwards" }}
           />
         )}
@@ -110,7 +111,7 @@ export function BingoCelebration({ variant = "line", lines }: BingoCelebrationPr
             className={cn(
               "font-display inline-block rounded-[var(--radius-sm)] border-2 font-bold tracking-wide uppercase shadow-lg",
               isBlackout
-                ? "border-primary bg-gradient-to-r from-accent via-primary to-accent bg-[length:200%_100%] px-6 py-3 text-2xl text-primary-foreground"
+                ? "border-primary from-accent via-primary to-accent text-primary-foreground bg-gradient-to-r bg-[length:200%_100%] px-6 py-3 text-2xl"
                 : "border-accent bg-accent text-accent-foreground px-4 py-2 text-lg",
             )}
             style={{

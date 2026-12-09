@@ -32,7 +32,7 @@ export function Switch({
       disabled={disabled}
       onClick={() => !disabled && onChange(!checked)}
       className={cn(
-        "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-control-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "border-control-border focus-visible:ring-ring focus-visible:ring-offset-background relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
         checked ? "bg-primary" : "bg-muted",
         disabled && "cursor-not-allowed opacity-50",
         className,
@@ -40,7 +40,7 @@ export function Switch({
     >
       <span
         className={cn(
-          "inline-block h-5 w-5 transform rounded-full bg-card shadow transition-transform",
+          "bg-card inline-block h-5 w-5 transform rounded-full shadow transition-transform",
           checked ? "translate-x-5" : "translate-x-1",
         )}
       />

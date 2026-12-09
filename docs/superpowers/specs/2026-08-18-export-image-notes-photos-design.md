@@ -40,6 +40,7 @@ existing `getCompletionPhotoSignedUrl` (from
 [storage.ts](../../../src/lib/firebase/storage.ts)), in parallel via
 `Promise.all`, each call wrapped in its own try/catch. If a signed URL
 fails to generate:
+
 - If the candidate also has a note, it stays a footnote entry, just
   without a thumbnail.
 - If it had no note (photo was its only reason to be a candidate), it's

@@ -37,6 +37,7 @@
 ### Task 1: Shared date-input helpers and log-form parser
 
 **Files:**
+
 - Create: `src/lib/date-input.ts`
 - Create: `src/lib/date-input.test.ts`
 - Create: `src/lib/completion-log.ts`
@@ -44,6 +45,7 @@
 - Modify: `src/components/completion-history-modal.tsx:42-61` (delete the three local helpers, import from `@/lib/date-input`)
 
 **Interfaces:**
+
 - Produces (`src/lib/date-input.ts`):
   - `isoToDateInputValue(iso: string): string`: moved verbatim from the modal.
   - `dateInputValueToIso(value: string): string`: moved verbatim (local midnight).
@@ -58,6 +60,7 @@
 - [ ] **Step 1: Write the failing tests**
 
 `src/lib/date-input.test.ts`:
+
 ```ts
 const now = new Date(2026, 11, 3, 15, 30); // Dec 3 2026, 3:30pm local
 it("todayDateInputValue uses the local calendar date", () => {
@@ -77,11 +80,12 @@ it("isValidDateInputValue rejects empty and partial values", () => {
 ```
 
 `src/lib/completion-log.test.ts` (build `FormData` per case; `now = new Date("2026-12-03T15:00:00Z")`):
+
 - `accepts a past date with no note or photo` → `ok`, `note === null`, `photo === null`, `completedAt` equals the input.
 - `trims the note and stores an empty note as null` → `"  hi  "` → `"hi"`; `"   "` → `null`.
 - `rejects a missing or invalid date` → `{ ok: false, error: "Enter a valid date." }`.
 - `rejects a future date` → `"2026-12-04T00:00:00Z"` → `"Completion date can't be in the future."`.
-- `rejects a note over the limit` → `"a".repeat(MAX_NOTE_LENGTH + 1)` → ``Note is too long (max ${MAX_NOTE_LENGTH} characters).``
+- `rejects a note over the limit` → `"a".repeat(MAX_NOTE_LENGTH + 1)` → `Note is too long (max ${MAX_NOTE_LENGTH} characters).`
 - `treats an empty file as no photo` → `new File([], "")` → `photo === null`.
 - `rejects a wrong-type or oversized photo` → the two Global Constraints messages.
 
@@ -111,11 +115,13 @@ git commit -m "feat(play): add date-input helpers and log-completion form parser
 ### Task 2: Firestore helpers and the log/undo server actions
 
 **Files:**
+
 - Modify: `src/lib/firestore/completions.ts` (add two functions; nothing removed yet)
 - Modify: `src/app/dashboard/cards/[id]/play/actions.ts` (add two actions)
 - Create: `src/app/dashboard/cards/[id]/play/actions.test.ts`
 
 **Interfaces:**
+
 - Consumes: `parseLogCompletionForm`, `LogCompletionInput` (Task 1).
 - Produces (`completions.ts`):
   - `createCompletion(cardId: string, squareId: string, data: { completedAt: Date; note: string | null }): Promise<string>`: adds the doc (omit `note` when null) and returns its id.
@@ -131,6 +137,7 @@ git commit -m "feat(play): add date-input helpers and log-completion form parser
 - [ ] **Step 1: Write the failing tests**
 
 `actions.test.ts` (`// @vitest-environment node`). `vi.mock` `@/lib/auth`, `@/lib/firestore/cards`, `@/lib/firestore/completions`, `@/lib/firebase/storage`. Default mocks: owned card with one CHECK square (`id: "sq-check"`) and one COUNTER square (`id: "sq-count"`, `goal: 3`); `getCompletionCount` → 0; `createCompletion` → `"new-id"`; `getCompletionPhotoSignedUrl` → `"https://signed"`.
+
 - `logs a past completion with a note and returns the entry` → `createCompletion` called with `{ completedAt: <Date>, note: "Done!" }`; result `{ ok: true, entry: { id: "new-id", completedAt: <iso>, note: "Done!" } }`.
 - `uploads the photo and returns its signed url` → `uploadCompletionPhoto` and `updateCompletionPhoto(cardId, "new-id", <path>)` called; `entry.photoUrl === "https://signed"`.
 - `deletes the new completion when the photo upload fails` → `uploadCompletionPhoto` rejects; `deleteCompletion` called with `(cardId, "new-id")`; result `{ ok: false, error: "Couldn't save the photo. Try again." }`.
@@ -163,14 +170,17 @@ git commit -m "feat(play): add server actions to log and undo a completion" -m "
 ### Task 3: `LogCompletionDialog` component
 
 **Files:**
+
 - Create: `src/components/log-completion-dialog.tsx`
 - Create: `src/components/log-completion-dialog.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `compressPhotoToFit(file: File, maxBytes: number)` from `src/lib/compress-photo.ts` (#72): compress when the photo is picked, so the thumbnail and the upload use the same file. `logSquareCompletion`, `CompletionHistoryEntry` (Task 2); `todayDateInputValue`, `dateInputValueToCompletedAt`, `isValidDateInputValue` (Task 1); `LOG_FORM_FIELDS` (Task 1); `ConfirmDialog`; `useDialogA11y`; `useExitAnimation`.
 - Produces: `LogCompletionDialog({ cardId, square, onClose, onLogged }: { cardId: string; square: Square; onClose: () => void; onLogged: (entry: CompletionHistoryEntry) => void })`
 
 UI, matching the history modal's chrome:
+
 - `role="dialog"`, `aria-label={`Log completion for ${square.label}`}`
 - heading "Log it!" with the square label underneath
 - date input labelled "Date" (`max` = today)
@@ -184,6 +194,7 @@ On a successful **Add**, call `onLogged(entry)` then `requestClose(onClose)`. On
 - [ ] **Step 1: Write the failing tests**
 
 Mock `@/app/dashboard/cards/[id]/play/actions` (`logSquareCompletion: vi.fn()`).
+
 - `defaults the date to today and logs with two taps` → date input value `todayDateInputValue()`; clicking **Add** calls `logSquareCompletion(cardId, square.id, expect.any(FormData))`; the FormData's `completedAt` is within 5s of now; `onLogged` called with the returned entry.
 - `sends a past date at local midnight, the note and the photo` → change date to `"2026-11-28"`, pick a 1KB PNG, type a note; FormData has `completedAt === new Date(2026, 10, 28).toISOString()`, `note`, and `photo` as a File.
 - `shrinks an oversized photo before sending it` → mock `@/lib/compress-photo` so `compressPhotoToFit` resolves a 1KB JPEG; pick a `MAX_PHOTO_SIZE_BYTES + 1` PNG, click Add → the FormData `photo` is the compressed file.
@@ -216,15 +227,18 @@ git commit -m "feat(play): add log completion dialog with date, photo and note" 
 ### Task 4: Autosaving history modal with Undo
 
 **Files:**
+
 - Modify: `src/components/completion-history-modal.tsx`
 - Modify: `src/components/completion-history-modal.test.tsx` (replace the Save-button tests; keep the photo tests, minus their `saveButton` assertions)
 
 **Interfaces:**
+
 - Consumes: existing `updateSquareCompletionDate`, `updateSquareCompletionNote`, `getSquareCompletionHistory`; Task 1 date helpers.
 - Produces: `CompletionHistoryModal` props gain `onUndo?: () => void`. When given (the grid passes it for CHECK squares only), an "Undo completion" button (destructive text style, bottom of the dialog) opens a `ConfirmDialog`. That dialog keeps today's wording: "Undo completion of **{label}**? This permanently deletes its completion history." with confirm label "Undo". Confirming calls `onUndo()`. The grid closes the modal and performs the undo.
 - Produces: `export const NOTE_AUTOSAVE_DELAY_MS = 800` from the modal file.
 
 Behaviour:
+
 - **Date:** on change, if the value is valid and differs from the saved one, call `updateSquareCompletionDate` immediately. On success, refetch history, update `entries`, call `onEntriesChange`, and flash "Saved". On failure, show the date error and keep the draft. Invalid or empty values do nothing.
 - **Note:** saves `NOTE_AUTOSAVE_DELAY_MS` after the last keystroke, or immediately on blur, when it differs from the saved note. On success, update that entry's `note` locally and flash "Saved". On failure, show the note error and keep the draft.
 - **Saved flash:** reuse the existing `photoSaved` flash for all three kinds; rename it `rowSaved`/`flashRowSaved`.
@@ -268,6 +282,7 @@ git commit -m "feat(play): autosave completion history edits and add undo" -m "A
 ### Task 5: Wire the grid to the new flow and remove the old actions
 
 **Files:**
+
 - Modify: `src/components/bingo-grid.tsx`
 - Create: `src/components/bingo-grid.test.tsx`
 - Modify: `src/app/dashboard/cards/[id]/play/actions.ts` (delete `toggleSquareCompletion`, `incrementSquareProgress`, `ToggleCompletionResult`)
@@ -275,10 +290,12 @@ git commit -m "feat(play): autosave completion history edits and add undo" -m "A
 - Modify: `README.md:36,113-115` (describe the log form: tap a square or + to log it with a date, photo and note; history edits save automatically)
 
 **Interfaces:**
+
 - Consumes: `LogCompletionDialog` (Task 3); `CompletionHistoryModal` with `onUndo` (Task 4); `undoSquareCompletion` (Task 2).
 - Produces: `export function newerIso(current: string | undefined, candidate: string): string` in `bingo-grid.tsx`, which returns whichever ISO timestamp is later.
 
 Grid behaviour:
+
 - Incomplete CHECK square tap, or COUNTER **+**, sets `logSquare` and renders `LogCompletionDialog`. `onLogged(entry)`: CHECK adds the square to `completedSquareIds`; COUNTER does `counts[id] + 1`. Both set `latestCompletionDates[id] = newerIso(prev[id], entry.completedAt)`.
 - Completed CHECK square tap opens `CompletionHistoryModal` with `onUndo`. `onUndo` closes the modal, marks the square pending, calls `undoSquareCompletion`, removes it from `completedSquareIds` and clears its latest date on success, and shows `error` on failure.
 - Delete `squareToUncheck` and its `ConfirmDialog`, and `performToggle`. Update the check button's `aria-label` suffix from "tap to toggle" to "tap to log" or "tap to view" depending on state.
@@ -287,6 +304,7 @@ Grid behaviour:
 - [ ] **Step 1: Write the failing tests**
 
 `bingo-grid.test.tsx` (jsdom). Mock the actions module and `@/components/bingo-celebration` (render null). One CHECK square and one COUNTER square (`goal: 3`) on a 2×2 grid; fill the rest with CHECK squares.
+
 - `newerIso keeps the newer timestamp` → `newerIso("2026-12-03T10:00:00Z", "2026-11-01T00:00:00Z") === "2026-12-03T10:00:00Z"`; `newerIso(undefined, x) === x`.
 - `opens the log form when an incomplete check square is tapped, without logging` → dialog "Log completion for …" shown; `logSquareCompletion` not called.
 - `marks the square done after the form logs it` → `logSquareCompletion` resolves an entry; click Add → the square's button has `aria-pressed="true"`.

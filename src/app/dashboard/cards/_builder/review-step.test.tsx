@@ -22,14 +22,7 @@ describe("ReviewStep", () => {
       visibleToFriends: true,
     };
 
-    render(
-      <ReviewStep
-        settings={settings}
-        squares={squares}
-        onBack={vi.fn()}
-        onSave={vi.fn()}
-      />,
-    );
+    render(<ReviewStep settings={settings} squares={squares} onBack={vi.fn()} onSave={vi.fn()} />);
 
     // The array passed in as `squares` (standing in for the parent's state)
     // must be untouched, in its original entry order.
@@ -50,14 +43,7 @@ describe("ReviewStep", () => {
       visibleToFriends: true,
     };
 
-    render(
-      <ReviewStep
-        settings={settings}
-        squares={squares}
-        onBack={vi.fn()}
-        onSave={vi.fn()}
-      />,
-    );
+    render(<ReviewStep settings={settings} squares={squares} onBack={vi.fn()} onSave={vi.fn()} />);
 
     expect(screen.getByText("First")).toBeInTheDocument();
     expect(screen.getByText("Second")).toBeInTheDocument();

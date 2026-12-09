@@ -24,6 +24,7 @@
 ### Task 1: Install and configure Playwright, add the first smoke test
 
 **Files:**
+
 - Modify: `package.json` (new devDependency `@playwright/test`, two new scripts)
 - Create: `playwright.config.ts`
 - Modify: `.gitignore` (ignore Playwright's local output dirs)
@@ -31,6 +32,7 @@
 - Create (local only, gitignored, **do not commit**): `.env.local`
 
 **Interfaces:**
+
 - Consumes: nothing (first task).
 - Produces: `playwright.config.ts` (testDir `./e2e`, `baseURL: "http://localhost:3000"`, `webServer` that runs `npm run build && npm run start`); npm script `test:e2e` (`playwright test`) and `test:e2e:ui` (`playwright test --ui`); the `e2e/` directory convention that Tasks 2 and 3 build on.
 
@@ -121,12 +123,8 @@ test.describe("landing page", () => {
   }) => {
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(
-      "Turn your goals into a",
-    );
-    await expect(
-      page.getByRole("button", { name: "Continue with Google" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Turn your goals into a");
+    await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   });
 });
 ```
@@ -174,10 +172,12 @@ Do not `git add .env.local` — confirm `git status` shows it untracked/ignored 
 ### Task 2: Add smoke tests for the 404 page and the unauthenticated dashboard redirect
 
 **Files:**
+
 - Create: `e2e/not-found.spec.ts`
 - Create: `e2e/auth-redirect.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `playwright.config.ts` and the `test:e2e` script from Task 1; no new config.
 - Produces: nothing further tasks depend on.
 
@@ -189,14 +189,10 @@ Create `e2e/not-found.spec.ts`. This exercises `src/app/not-found.tsx`:
 import { test, expect } from "@playwright/test";
 
 test.describe("404 page", () => {
-  test("shows a not-found message and links back to the homepage", async ({
-    page,
-  }) => {
+  test("shows a not-found message and links back to the homepage", async ({ page }) => {
     await page.goto("/this-page-does-not-exist");
 
-    await expect(
-      page.getByRole("heading", { name: "Page not found" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 
     await page.getByRole("link", { name: "Go back home" }).click();
 
@@ -213,15 +209,11 @@ Create `e2e/auth-redirect.spec.ts`. This exercises the `redirect("/")` in `src/a
 import { test, expect } from "@playwright/test";
 
 test.describe("dashboard access", () => {
-  test("redirects signed-out visitors from the dashboard to the homepage", async ({
-    page,
-  }) => {
+  test("redirects signed-out visitors from the dashboard to the homepage", async ({ page }) => {
     await page.goto("/dashboard");
 
     await expect(page).toHaveURL("/");
-    await expect(
-      page.getByRole("button", { name: "Continue with Google" }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   });
 });
 ```
@@ -248,10 +240,12 @@ git commit -m "test: add e2e coverage for the 404 page and dashboard auth redire
 ### Task 3: Run the e2e suite in CI and document it
 
 **Files:**
+
 - Modify: `.github/workflows/ci.yml`
 - Modify: `AGENTS.md` (pre-PR checklist)
 
 **Interfaces:**
+
 - Consumes: the `test:e2e` npm script from Task 1.
 - Produces: nothing further tasks depend on (final task).
 
@@ -260,19 +254,19 @@ git commit -m "test: add e2e coverage for the 404 page and dashboard auth redire
 In `.github/workflows/ci.yml`, after the existing `- name: Build` step (the last step in the `build` job), add:
 
 ```yaml
-      - name: Install Playwright Browsers
-        run: npx playwright install --with-deps chromium
+- name: Install Playwright Browsers
+  run: npx playwright install --with-deps chromium
 
-      - name: E2E tests
-        run: npm run test:e2e
+- name: E2E tests
+  run: npm run test:e2e
 
-      - name: Upload Playwright report
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7
+- name: Upload Playwright report
+  if: failure()
+  uses: actions/upload-artifact@v4
+  with:
+    name: playwright-report
+    path: playwright-report/
+    retention-days: 7
 ```
 
 These run after lint/typecheck/unit-test/build so the (slower) browser install and e2e run only happen once the cheaper checks already passed. No changes to the job's `env:` block are needed — it already exports the placeholder Firebase vars every step in the job sees, and Task 1's `webServer` command relies on exactly that.

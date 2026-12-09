@@ -26,8 +26,7 @@ export type LogCompletionInput = {
 };
 
 export type ParseLogCompletionResult =
-  | { ok: true; value: LogCompletionInput }
-  | { ok: false; error: string };
+  { ok: true; value: LogCompletionInput } | { ok: false; error: string };
 
 /**
  * Validates the log-completion form: `completedAt` must be a valid ISO
@@ -37,15 +36,10 @@ export type ParseLogCompletionResult =
  * and capped at `MAX_NOTE_LENGTH`; an empty file counts as no photo, and any
  * other photo must pass the same type and size rules as photo uploads.
  */
-export function parseLogCompletionForm(
-  formData: FormData,
-  now: Date,
-): ParseLogCompletionResult {
+export function parseLogCompletionForm(formData: FormData, now: Date): ParseLogCompletionResult {
   const rawCompletedAt = formData.get(LOG_FORM_FIELDS.completedAt);
   const submittedAt =
-    typeof rawCompletedAt === "string" && rawCompletedAt !== ""
-      ? new Date(rawCompletedAt)
-      : null;
+    typeof rawCompletedAt === "string" && rawCompletedAt !== "" ? new Date(rawCompletedAt) : null;
   if (!submittedAt || Number.isNaN(submittedAt.getTime())) {
     return { ok: false, error: "Enter a valid date." };
   }

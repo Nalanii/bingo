@@ -26,11 +26,7 @@ export async function generateMetadata({
  * from the play page and has a back link to it. See GitHub issues #60, #64, #66
  * and #71.
  */
-export default async function ExportImagePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function ExportImagePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const card = await getOwnedCardOrNotFound(id);
   const completions = await getCompletions(id);
@@ -42,15 +38,17 @@ export default async function ExportImagePage({
         <Link
           href={`/dashboard/cards/${id}/play`}
           aria-label={`Back to ${card.name}`}
-          className="shrink-0 rounded-[var(--radius-sm)] p-1 text-muted-foreground transition-colors hover:text-foreground"
+          className="text-muted-foreground hover:text-foreground shrink-0 rounded-[var(--radius-sm)] p-1 transition-colors"
         >
           <ArrowLeft aria-hidden="true" className="size-5" />
         </Link>
-        <h1 className="flex-1 text-left font-display text-2xl font-bold sm:text-3xl">{card.name}</h1>
+        <h1 className="font-display flex-1 text-left text-2xl font-bold sm:text-3xl">
+          {card.name}
+        </h1>
       </div>
       <p className="text-muted-foreground max-w-sm text-sm">
-        Right-click (or press and hold) an image below to save, copy, or share it. Use Download to save one image, or
-        Save all to save them all.
+        Right-click (or press and hold) an image below to save, copy, or share it. Use Download to
+        save one image, or Save all to save them all.
       </p>
       <ExportImageViewer
         src={`/dashboard/cards/${id}/export-image/image`}

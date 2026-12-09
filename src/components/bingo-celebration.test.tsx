@@ -21,8 +21,6 @@ describe("BingoCelebration", () => {
 
   it("falls back to the generic message for the blackout variant", () => {
     render(<BingoCelebration variant="blackout" />);
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Blackout! You completed the whole card.",
-    );
+    expect(screen.getByRole("status")).toHaveTextContent("Blackout! You completed the whole card.");
   });
 });

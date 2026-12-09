@@ -11,10 +11,6 @@ export type SpinnerProps = React.SVGAttributes<SVGSVGElement>;
  */
 export function Spinner({ className, ...props }: SpinnerProps) {
   return (
-    <Loader2
-      aria-hidden="true"
-      className={cn("h-4 w-4 animate-spin", className)}
-      {...props}
-    />
+    <Loader2 aria-hidden="true" className={cn("h-4 w-4 animate-spin", className)} {...props} />
   );
 }

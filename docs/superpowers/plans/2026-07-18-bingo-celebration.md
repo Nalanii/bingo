@@ -15,6 +15,7 @@ Design doc: `docs/superpowers/specs/2026-07-18-bingo-celebration-design.md`.
 ### Task 1: Add the confetti-fall keyframe to globals.css
 
 **Files:**
+
 - Modify: `src/app/globals.css:88-97`
 
 - [ ] **Step 1: Add `@keyframes confetti-fall` next to the existing `wobble` keyframe**
@@ -22,7 +23,6 @@ Design doc: `docs/superpowers/specs/2026-07-18-bingo-celebration-design.md`.
 In `src/app/globals.css`, immediately after the closing `}` of the existing `@keyframes wobble` block (currently ending at line 97, right before `.font-display`), insert:
 
 ```css
-
 /* Confetti pieces fall, spin, and fade out — used by BingoCelebration. */
 @keyframes confetti-fall {
   0% {
@@ -53,6 +53,7 @@ git commit -m "feat: add confetti-fall keyframe for bingo celebrations"
 ### Task 2: Create the BingoCelebration component
 
 **Files:**
+
 - Create: `src/components/bingo-celebration.tsx`
 
 - [ ] **Step 1: Write the component**
@@ -156,6 +157,7 @@ git commit -m "feat: add BingoCelebration confetti component"
 ### Task 3: Wire line detection into BingoGrid
 
 **Files:**
+
 - Modify: `src/components/bingo-grid.tsx`
 
 - [ ] **Step 1: Add imports**
@@ -201,29 +203,29 @@ function isSquareDone(
 Inside the `BingoGrid` function body, after the existing `useState` declarations (after `squareToUncheck` state, currently line 55) and before `refreshLatestCompletionDate` (currently line 58), add:
 
 ```tsx
-  const [celebrationTrigger, setCelebrationTrigger] = useState(0);
-  const previousLineKeysRef = useRef<Set<string> | null>(null);
+const [celebrationTrigger, setCelebrationTrigger] = useState(0);
+const previousLineKeysRef = useRef<Set<string> | null>(null);
 
-  useEffect(() => {
-    const doneByPosition = new Map<number, boolean>();
-    for (const square of squares) {
-      doneByPosition.set(square.position, isSquareDone(square, completedSquareIds, counts));
-    }
+useEffect(() => {
+  const doneByPosition = new Map<number, boolean>();
+  for (const square of squares) {
+    doneByPosition.set(square.position, isSquareDone(square, completedSquareIds, counts));
+  }
 
-    const currentLineKeys = new Set(
-      getBingoLines(gridSize, doneByPosition).map((line) => `${line.type}-${line.index}`),
-    );
-    const previousLineKeys = previousLineKeysRef.current;
-    previousLineKeysRef.current = currentLineKeys;
+  const currentLineKeys = new Set(
+    getBingoLines(gridSize, doneByPosition).map((line) => `${line.type}-${line.index}`),
+  );
+  const previousLineKeys = previousLineKeysRef.current;
+  previousLineKeysRef.current = currentLineKeys;
 
-    // Seed on mount without celebrating lines that were already complete on load.
-    if (previousLineKeys === null) return;
+  // Seed on mount without celebrating lines that were already complete on load.
+  if (previousLineKeys === null) return;
 
-    const hasNewLine = Array.from(currentLineKeys).some((key) => !previousLineKeys.has(key));
-    if (hasNewLine) {
-      setCelebrationTrigger((prev) => prev + 1);
-    }
-  }, [completedSquareIds, counts, squares, gridSize]);
+  const hasNewLine = Array.from(currentLineKeys).some((key) => !previousLineKeys.has(key));
+  if (hasNewLine) {
+    setCelebrationTrigger((prev) => prev + 1);
+  }
+}, [completedSquareIds, counts, squares, gridSize]);
 ```
 
 - [ ] **Step 4: Render the celebration**
@@ -231,7 +233,9 @@ Inside the `BingoGrid` function body, after the existing `useState` declarations
 In the returned JSX, add the celebration as the first child of the outer `<div className="flex flex-col gap-2">` (currently line 172), right before the grid `<div>`:
 
 ```tsx
-      {celebrationTrigger > 0 && <BingoCelebration key={celebrationTrigger} />}
+{
+  celebrationTrigger > 0 && <BingoCelebration key={celebrationTrigger} />;
+}
 ```
 
 So the top of the return block reads:

@@ -3,7 +3,11 @@
 import { getUser } from "@/lib/auth";
 import { parseLogCompletionForm } from "@/lib/completion-log";
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
-import { ALLOWED_PHOTO_TYPES_LABEL, MAX_PHOTO_SIZE_BYTES, isAllowedPhotoType } from "@/lib/completion-photos";
+import {
+  ALLOWED_PHOTO_TYPES_LABEL,
+  MAX_PHOTO_SIZE_BYTES,
+  isAllowedPhotoType,
+} from "@/lib/completion-photos";
 import { getCard, type Square } from "@/lib/firestore/cards";
 import {
   createCompletion,
@@ -51,20 +55,17 @@ export type CompletionHistoryEntry = {
 };
 
 export type CompletionHistoryResult =
-  | { ok: true; entries: CompletionHistoryEntry[] }
-  | { ok: false; error: string };
+  { ok: true; entries: CompletionHistoryEntry[] } | { ok: false; error: string };
 
 export type UpdateCompletionDateResult = { ok: true } | { ok: false; error: string };
 
 export type UploadCompletionPhotoResult =
-  | { ok: true; photoUrl: string }
-  | { ok: false; error: string };
+  { ok: true; photoUrl: string } | { ok: false; error: string };
 
 export type RemoveCompletionPhotoResult = { ok: true } | { ok: false; error: string };
 
 export type LogCompletionResult =
-  | { ok: true; entry: CompletionHistoryEntry }
-  | { ok: false; error: string };
+  { ok: true; entry: CompletionHistoryEntry } | { ok: false; error: string };
 
 export type UndoCompletionResult = { ok: true } | { ok: false; error: string };
 

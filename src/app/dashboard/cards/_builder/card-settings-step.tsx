@@ -2,12 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
@@ -28,13 +23,9 @@ export function CardSettingsStep({
 }) {
   const [name, setName] = React.useState(defaultValues.name);
   const [gridSize, setGridSize] = React.useState(defaultValues.gridSize);
-  const [hasFreeSpace, setHasFreeSpace] = React.useState(
-    defaultValues.hasFreeSpace,
-  );
+  const [hasFreeSpace, setHasFreeSpace] = React.useState(defaultValues.hasFreeSpace);
   const [layout, setLayout] = React.useState(defaultValues.layout);
-  const [visibleToFriends, setVisibleToFriends] = React.useState(
-    defaultValues.visibleToFriends,
-  );
+  const [visibleToFriends, setVisibleToFriends] = React.useState(defaultValues.visibleToFriends);
   const [nameError, setNameError] = React.useState<string | null>(null);
 
   const locked = mode === "edit";
@@ -94,11 +85,7 @@ export function CardSettingsStep({
         <div className="flex flex-col gap-2">
           <span className="text-sm font-semibold">Grid size</span>
           <Tooltip
-            label={
-              locked
-                ? "Grid size can't be changed after a card is created"
-                : undefined
-            }
+            label={locked ? "Grid size can't be changed after a card is created" : undefined}
           >
             <SegmentedControl
               aria-label="Grid size"
@@ -123,11 +110,7 @@ export function CardSettingsStep({
             Free space in the center
           </label>
           <Tooltip
-            label={
-              locked
-                ? "Free space can't be changed after a card is created"
-                : undefined
-            }
+            label={locked ? "Free space can't be changed after a card is created" : undefined}
           >
             <Switch
               id="free-space"
@@ -141,12 +124,8 @@ export function CardSettingsStep({
         </div>
 
         {locked ? (
-          <p
-            id="settings-locked-note"
-            className="text-sm text-muted-foreground"
-          >
-            Grid size and free space can&rsquo;t be changed after a card is
-            created.
+          <p id="settings-locked-note" className="text-muted-foreground text-sm">
+            Grid size and free space can&rsquo;t be changed after a card is created.
           </p>
         ) : null}
 
@@ -168,10 +147,7 @@ export function CardSettingsStep({
             <label htmlFor="visible-to-friends" className="text-sm font-semibold">
               Visible to friends
             </label>
-            <p
-              id="visible-to-friends-note"
-              className="text-sm text-muted-foreground"
-            >
+            <p id="visible-to-friends-note" className="text-muted-foreground text-sm">
               {visibleToFriends
                 ? "Friends can peek at it, but only you can mark squares."
                 : "Top secret — only you can see this card."}

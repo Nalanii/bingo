@@ -31,7 +31,10 @@ describe("parseLogCompletionForm", () => {
   });
 
   it("trims the note and stores an empty note as null", () => {
-    const trimmed = parseLogCompletionForm(buildForm({ completedAt: pastIso, note: "  hi  " }), now);
+    const trimmed = parseLogCompletionForm(
+      buildForm({ completedAt: pastIso, note: "  hi  " }),
+      now,
+    );
     expect(trimmed.ok && trimmed.value.note).toBe("hi");
 
     const blank = parseLogCompletionForm(buildForm({ completedAt: pastIso, note: "   " }), now);
@@ -46,10 +49,12 @@ describe("parseLogCompletionForm", () => {
   });
 
   it("rejects a future date", () => {
-    expect(parseLogCompletionForm(buildForm({ completedAt: "2026-12-04T00:00:00Z" }), now)).toEqual({
-      ok: false,
-      error: "Completion date can't be in the future.",
-    });
+    expect(parseLogCompletionForm(buildForm({ completedAt: "2026-12-04T00:00:00Z" }), now)).toEqual(
+      {
+        ok: false,
+        error: "Completion date can't be in the future.",
+      },
+    );
   });
 
   it("clamps a slightly-ahead device time to now", () => {

@@ -34,10 +34,7 @@ export function NavLink({
       href={href}
       // "page" on the exact route, "true" when inside the section.
       aria-current={exact ? "page" : active ? "true" : undefined}
-      className={cn(
-        className,
-        active && "bg-muted text-primary-on-surface",
-      )}
+      className={cn(className, active && "bg-muted text-primary-on-surface")}
     >
       {children}
     </Link>

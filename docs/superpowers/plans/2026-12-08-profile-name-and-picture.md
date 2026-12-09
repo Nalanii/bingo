@@ -22,6 +22,7 @@ later sign-ins and are what friends see.
 Existing fields: `email`, `displayName`, `avatarUrl`, `createdAt`, `updatedAt`, `friendCode`.
 
 New fields:
+
 - `avatarPath: string | null` — Storage object path of a custom picture (`profile-photos/{uid}/{base36 timestamp}.{ext}`). When set, it wins over `avatarUrl`.
 - `nameEdited: boolean` — true once the user has saved a name (including clearing it). Sign-in then stops writing `displayName`.
 - `avatarEdited: boolean` — true once the user has uploaded or removed a picture. Sign-in then stops writing `avatarUrl`.
@@ -35,6 +36,7 @@ Resolved avatar for display: `avatarPath` → short-lived signed URL; else `avat
 ## Task 1: Profile data layer and storage helpers
 
 **Files:**
+
 - Create `src/lib/profile.ts` (shared client/server, no server imports):
   - `export const MAX_DISPLAY_NAME_LENGTH = 40;`
   - `export function normalizeDisplayName(raw: string): { ok: true; value: string | null } | { ok: false; error: string }` — trims; empty → `{ ok: true, value: null }`; longer than 40 (after trim) → `{ ok: false, error: "Keep it to 40 characters or fewer." }`.
@@ -51,6 +53,7 @@ Resolved avatar for display: `avatarPath` → short-lived signed URL; else `avat
 ## Task 2: Profile Server Actions
 
 **Files:**
+
 - Create `src/app/dashboard/profile/actions.ts` (`"use server"`), each action authorizing with `getUser()` (signed out → `{ ok: false, error: "You need to sign in to do that." }`), wrapping failures in try/catch with `console.error` and a friendly `{ ok: false, error: "Something went wrong. Try again." }`, and calling `revalidatePath("/", "layout")` on success:
   - `updateDisplayName(raw: string): Promise<{ ok: true; displayName: string | null } | { ok: false; error: string }>` — `normalizeDisplayName`, then `setDisplayName(user.uid, value)`.
   - `uploadProfilePhoto(formData: FormData): Promise<{ ok: true; avatarUrl: string } | { ok: false; error: string }>` — reads `photo` File; validates type and size exactly like `uploadSquareCompletionPhoto` in `src/app/dashboard/cards/[id]/play/actions.ts` (same messages); builds `profilePhotoPath(user.uid, file.type)`; uploads; `setCustomAvatarPath`; deletes the returned previous path if it differs (a failure to delete the old file is logged, not surfaced). If the Firestore write fails after upload, delete the just-uploaded file (log cleanup failure) and return the error. Returns the new signed URL.
@@ -61,6 +64,7 @@ Resolved avatar for display: `avatarPath` → short-lived signed URL; else `avat
 ## Task 3: Profile settings screen and header link
 
 **Files:**
+
 - Create `src/app/dashboard/profile/page.tsx` (Server Component): redirect to `/sign-in` if signed out (follow how other dashboard pages handle a missing user); load `getOwnProfile(user.uid)`; render a heading (e.g. "Your profile"), a short playful line explaining this is how friends see you, and `<ProfileForm>`.
 - Create `src/app/dashboard/profile/loading.tsx` matching the style of sibling `loading.tsx` files.
 - Create `src/app/dashboard/profile/profile-form.tsx` (`"use client"`):

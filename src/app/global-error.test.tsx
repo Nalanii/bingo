@@ -12,7 +12,9 @@ describe("GlobalError", () => {
       />,
     );
 
-    expect(screen.getByRole("alert")).toHaveTextContent("The app hit a snag. Try reloading the page.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The app hit a snag. Try reloading the page.",
+    );
     expect(screen.queryByText(/permission-denied/)).not.toBeInTheDocument();
   });
 

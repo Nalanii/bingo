@@ -12,7 +12,13 @@ const CELLS: Cell[] = [
   { kind: "check", label: "Run a 5k", done: true, completedDate: "Apr 27, 2026" },
   { kind: "check", label: "Learn guitar", done: false },
   { kind: "free", label: "⭐ FREE SPACE" },
-  { kind: "counter", label: "Try 10 new recipes", count: 4, goal: 10, completedDate: "Jul 9, 2026" },
+  {
+    kind: "counter",
+    label: "Try 10 new recipes",
+    count: 4,
+    goal: 10,
+    completedDate: "Jul 9, 2026",
+  },
   { kind: "check", label: "Take an art class", done: false },
   { kind: "check", label: "Try pottery", done: true, completedDate: "Feb 14, 2026" },
   { kind: "counter", label: "Mediate 30 times", count: 30, goal: 30, completedDate: "Aug 2, 2026" },
@@ -23,15 +29,14 @@ export function MiniBingoPreview() {
   return (
     <div
       aria-hidden="true"
-      className="w-full max-w-sm rotate-2 rounded-[var(--radius-lg)] border-2 border-border bg-card p-4 shadow-[0_10px_0_0_rgba(0,0,0,0.08)]"
+      className="border-border bg-card w-full max-w-sm rotate-2 rounded-[var(--radius-lg)] border-2 p-4 shadow-[0_10px_0_0_rgba(0,0,0,0.08)]"
     >
-      <p className="mb-3 text-center font-display text-lg font-bold">
-        Sam&apos;s 2026 Bingo
-      </p>
+      <p className="font-display mb-3 text-center text-lg font-bold">Sam&apos;s 2026 Bingo</p>
       <div className="grid grid-cols-3 gap-2">
         {CELLS.map((c, i) => {
           const isFree = c.kind === "free";
-          const isDone = c.kind === "check" ? c.done : c.kind === "counter" ? c.count >= c.goal : false;
+          const isDone =
+            c.kind === "check" ? c.done : c.kind === "counter" ? c.count >= c.goal : false;
           const isPartial = c.kind === "counter" && c.count > 0 && c.count < c.goal;
 
           return (
@@ -51,7 +56,7 @@ export function MiniBingoPreview() {
               {isDone && !isFree && (
                 <Check
                   aria-hidden="true"
-                  className="absolute top-1 right-1 h-3 w-3 text-success-foreground"
+                  className="text-success-foreground absolute top-1 right-1 h-3 w-3"
                 />
               )}
               <span>{c.label}</span>

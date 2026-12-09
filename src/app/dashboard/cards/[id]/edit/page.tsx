@@ -8,11 +8,7 @@ import type { CardSettings } from "../../_builder/types";
 import { deleteCard, updateCard } from "./actions";
 import { DeleteCardButton } from "./delete-card-button";
 
-export default async function EditCardPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function EditCardPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const card = await getOwnedCardOrNotFound(id);
 
@@ -40,7 +36,7 @@ export default async function EditCardPage({
       <Link
         href="/dashboard"
         aria-label="Back to your cards"
-        className="w-fit shrink-0 rounded-[var(--radius-sm)] p-1 text-muted-foreground transition-colors hover:text-foreground"
+        className="text-muted-foreground hover:text-foreground w-fit shrink-0 rounded-[var(--radius-sm)] p-1 transition-colors"
       >
         <ArrowLeft aria-hidden="true" className="size-5" />
       </Link>

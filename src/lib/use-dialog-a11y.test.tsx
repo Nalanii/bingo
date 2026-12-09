@@ -166,9 +166,7 @@ describe("useDialogA11y", () => {
 
     it("focuses the parent dialog when the child closes and nothing was focused before it opened", () => {
       const noop = vi.fn();
-      const { rerender } = render(
-        <Parent showChild={false} onClose={noop} onChildClose={noop} />,
-      );
+      const { rerender } = render(<Parent showChild={false} onClose={noop} onChildClose={noop} />);
       (document.activeElement as HTMLElement).blur();
       expect(document.body).toHaveFocus();
 
@@ -183,9 +181,7 @@ describe("useDialogA11y", () => {
 
     it("focuses the parent dialog when the previously-focused control was removed meanwhile", () => {
       const noop = vi.fn();
-      const { rerender } = render(
-        <Parent showChild={false} onClose={noop} onChildClose={noop} />,
-      );
+      const { rerender } = render(<Parent showChild={false} onClose={noop} onChildClose={noop} />);
       const parentLast = screen.getByText("Parent last");
       parentLast.focus();
 

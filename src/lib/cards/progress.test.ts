@@ -140,10 +140,18 @@ describe("computeCardProgress", () => {
 
   it("only registers a blackout once every COUNTER square hits its full goal", () => {
     const squares = [square({ id: "a", position: 0, kind: "COUNTER", goal: 10 })];
-    const shortOfGoal = computeCardProgress(1, squares, Array.from({ length: 9 }, () => completion("a")));
+    const shortOfGoal = computeCardProgress(
+      1,
+      squares,
+      Array.from({ length: 9 }, () => completion("a")),
+    );
     expect(shortOfGoal.isBlackout).toBe(false);
 
-    const atGoal = computeCardProgress(1, squares, Array.from({ length: 10 }, () => completion("a")));
+    const atGoal = computeCardProgress(
+      1,
+      squares,
+      Array.from({ length: 10 }, () => completion("a")),
+    );
     expect(atGoal.isBlackout).toBe(true);
   });
 });

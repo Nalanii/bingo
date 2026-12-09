@@ -21,11 +21,7 @@ export default function RootError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const { isRetrying, handleRetry } = useErrorBoundaryRetry(
-    error,
-    reset,
-    "Root error boundary",
-  );
+  const { isRetrying, handleRetry } = useErrorBoundaryRetry(error, reset, "Root error boundary");
 
   return (
     <main

@@ -2,12 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { squareCount } from "@/lib/cards/grid";
@@ -16,16 +11,11 @@ import type { CardSettings, SquareDraft } from "./types";
 const LABEL_MAX_LENGTH = 128;
 const DEFAULT_GOAL = 2;
 
-function seedSquares(
-  settings: CardSettings,
-  defaultValues: SquareDraft[],
-): SquareDraft[] {
+function seedSquares(settings: CardSettings, defaultValues: SquareDraft[]): SquareDraft[] {
   const count = squareCount(settings.gridSize, settings.hasFreeSpace);
   return Array.from({ length: count }, (_, index) => {
     const existing = defaultValues[index];
-    return existing
-      ? { ...existing }
-      : { label: "", kind: "CHECK" as const, goal: 1 };
+    return existing ? { ...existing } : { label: "", kind: "CHECK" as const, goal: 1 };
   });
 }
 
@@ -47,9 +37,7 @@ export function SquareEntryStep({
   const labelRefs = React.useRef<Array<HTMLInputElement | null>>([]);
 
   const updateSquare = (index: number, patch: Partial<SquareDraft>) => {
-    setSquares((prev) =>
-      prev.map((square, i) => (i === index ? { ...square, ...patch } : square)),
-    );
+    setSquares((prev) => prev.map((square, i) => (i === index ? { ...square, ...patch } : square)));
     if (errorIndex === index) setErrorIndex(null);
   };
 
@@ -68,9 +56,7 @@ export function SquareEntryStep({
       labelRefs.current[firstEmpty]?.focus();
       return;
     }
-    onComplete(
-      squares.map((square) => ({ ...square, label: square.label.trim() })),
-    );
+    onComplete(squares.map((square) => ({ ...square, label: square.label.trim() })));
   };
 
   return (
@@ -84,7 +70,7 @@ export function SquareEntryStep({
         {squares.map((square, index) => (
           <div
             key={index}
-            className="flex flex-col gap-2 border-b border-border pb-4 last:border-b-0 last:pb-0 [animation:slide-up-fade_200ms_ease-out_backwards]"
+            className="border-border flex [animation:slide-up-fade_200ms_ease-out_backwards] flex-col gap-2 border-b pb-4 last:border-b-0 last:pb-0"
             style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }}
           >
             <span className="text-sm font-semibold">Square {index + 1}</span>
@@ -96,9 +82,7 @@ export function SquareEntryStep({
               maxLength={LABEL_MAX_LENGTH}
               placeholder="Do something bingo-worthy"
               aria-label={`Square ${index + 1} label`}
-              onChange={(event) =>
-                updateSquare(index, { label: event.target.value })
-              }
+              onChange={(event) => updateSquare(index, { label: event.target.value })}
             />
             {errorIndex === index ? (
               <p role="alert" className="text-destructive text-sm">
@@ -139,11 +123,7 @@ export function SquareEntryStep({
         ))}
 
         <div className="flex justify-between">
-          <Button
-            variant="outline"
-            onClick={() => onBack(squares)}
-            className="self-start"
-          >
+          <Button variant="outline" onClick={() => onBack(squares)} className="self-start">
             ← Back
           </Button>
           <Button onClick={handleNext} className="self-end">

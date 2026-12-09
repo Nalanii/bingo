@@ -38,16 +38,18 @@ Reference: design doc at
   and show generic copy instead.
 - Conventional Commits for every commit message.
 - Before considering the whole plan done: `npm run lint && npm run typecheck && npm run
-  build` must all pass.
+build` must all pass.
 
 ---
 
 ### Task 1: Dashboard card-list loading skeleton
 
 **Files:**
+
 - Create: `src/app/dashboard/loading.tsx`
 
 **Interfaces:**
+
 - Consumes: nothing project-specific — plain React/JSX, Tailwind classes only.
 - Produces: nothing consumed by later tasks (independent of every other task in this
   plan).
@@ -73,25 +75,22 @@ export default function DashboardLoading() {
       <p role="status" className="sr-only">
         Loading your cards…
       </p>
-      <div
-        aria-hidden="true"
-        className="flex flex-wrap items-center justify-between gap-3"
-      >
-        <div className="h-9 w-40 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
-        <div className="h-11 w-32 animate-pulse rounded-full bg-muted" />
+      <div aria-hidden="true" className="flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-muted h-9 w-40 animate-pulse rounded-[var(--radius-sm)]" />
+        <div className="bg-muted h-11 w-32 animate-pulse rounded-full" />
       </div>
       <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: 6 }).map((_, index) => (
           <div
             key={index}
-            className="flex flex-col gap-4 rounded-[var(--radius-lg)] border-2 border-border bg-card p-6"
+            className="border-border bg-card flex flex-col gap-4 rounded-[var(--radius-lg)] border-2 p-6"
           >
-            <div className="h-6 w-2/3 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
-            <div className="h-4 w-1/3 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
-            <div className="h-2 w-full animate-pulse rounded-full bg-muted" />
+            <div className="bg-muted h-6 w-2/3 animate-pulse rounded-[var(--radius-sm)]" />
+            <div className="bg-muted h-4 w-1/3 animate-pulse rounded-[var(--radius-sm)]" />
+            <div className="bg-muted h-2 w-full animate-pulse rounded-full" />
             <div className="flex gap-2">
-              <div className="h-9 flex-1 animate-pulse rounded-full bg-muted" />
-              <div className="h-9 flex-1 animate-pulse rounded-full bg-muted" />
+              <div className="bg-muted h-9 flex-1 animate-pulse rounded-full" />
+              <div className="bg-muted h-9 flex-1 animate-pulse rounded-full" />
             </div>
           </div>
         ))}
@@ -121,11 +120,13 @@ git commit -m "feat: add loading skeleton for the dashboard card list"
 ### Task 2: Shared builder skeleton (create + edit loading states)
 
 **Files:**
+
 - Create: `src/app/dashboard/cards/_builder/builder-skeleton.tsx`
 - Create: `src/app/dashboard/cards/new/loading.tsx`
 - Create: `src/app/dashboard/cards/[id]/edit/loading.tsx`
 
 **Interfaces:**
+
 - Consumes: `Card`, `CardHeader`, `CardContent` from `@/components/ui/card` (existing,
   see `src/components/ui/card.tsx`).
 - Produces: `BuilderSkeleton` (named export, no props) from
@@ -156,29 +157,29 @@ export function BuilderSkeleton() {
         Loading…
       </p>
       <div aria-hidden="true" className="flex flex-col gap-6">
-        <div className="h-4 w-32 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
+        <div className="bg-muted h-4 w-32 animate-pulse rounded-[var(--radius-sm)]" />
         <Card>
           <CardHeader>
-            <div className="h-6 w-48 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
+            <div className="bg-muted h-6 w-48 animate-pulse rounded-[var(--radius-sm)]" />
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
             <div className="flex flex-col gap-2">
-              <div className="h-4 w-24 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
-              <div className="h-11 w-full animate-pulse rounded-[var(--radius-sm)] bg-muted" />
+              <div className="bg-muted h-4 w-24 animate-pulse rounded-[var(--radius-sm)]" />
+              <div className="bg-muted h-11 w-full animate-pulse rounded-[var(--radius-sm)]" />
             </div>
             <div className="flex flex-col gap-2">
-              <div className="h-4 w-20 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
-              <div className="h-11 w-full animate-pulse rounded-full bg-muted" />
+              <div className="bg-muted h-4 w-20 animate-pulse rounded-[var(--radius-sm)]" />
+              <div className="bg-muted h-11 w-full animate-pulse rounded-full" />
             </div>
             <div className="flex items-center justify-between gap-4">
-              <div className="h-4 w-40 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
-              <div className="h-6 w-11 animate-pulse rounded-full bg-muted" />
+              <div className="bg-muted h-4 w-40 animate-pulse rounded-[var(--radius-sm)]" />
+              <div className="bg-muted h-6 w-11 animate-pulse rounded-full" />
             </div>
             <div className="flex flex-col gap-2">
-              <div className="h-4 w-28 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
-              <div className="h-11 w-full animate-pulse rounded-full bg-muted" />
+              <div className="bg-muted h-4 w-28 animate-pulse rounded-[var(--radius-sm)]" />
+              <div className="bg-muted h-11 w-full animate-pulse rounded-full" />
             </div>
-            <div className="h-11 w-24 animate-pulse self-end rounded-full bg-muted" />
+            <div className="bg-muted h-11 w-24 animate-pulse self-end rounded-full" />
           </CardContent>
         </Card>
       </div>
@@ -231,9 +232,11 @@ git commit -m "feat: add loading skeleton for the card builder"
 ### Task 3: Play-grid loading skeleton
 
 **Files:**
+
 - Create: `src/app/dashboard/cards/[id]/play/loading.tsx`
 
 **Interfaces:**
+
 - Consumes: nothing project-specific — plain React/JSX, Tailwind classes only. Grid
   cell classes are copied from `src/components/bingo-grid.tsx`'s real grid
   (`mx-auto grid w-full max-w-xl gap-1.5 sm:gap-2 md:gap-3`,
@@ -265,22 +268,20 @@ export default function PlayCardLoading() {
         Loading your card…
       </p>
       <div aria-hidden="true" className="flex flex-col gap-6">
-        <div className="h-4 w-32 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
-        <div className="h-8 w-2/3 animate-pulse rounded-[var(--radius-sm)] bg-muted" />
+        <div className="bg-muted h-4 w-32 animate-pulse rounded-[var(--radius-sm)]" />
+        <div className="bg-muted h-8 w-2/3 animate-pulse rounded-[var(--radius-sm)]" />
         <div
           className="mx-auto grid w-full max-w-xl gap-1.5 sm:gap-2 md:gap-3"
           style={{
             gridTemplateColumns: `repeat(${SKELETON_GRID_SIZE}, minmax(0, 1fr))`,
           }}
         >
-          {Array.from({ length: SKELETON_GRID_SIZE * SKELETON_GRID_SIZE }).map(
-            (_, index) => (
-              <div
-                key={index}
-                className="aspect-square animate-pulse rounded-[var(--radius-sm)] border-2 border-border bg-muted"
-              />
-            ),
-          )}
+          {Array.from({ length: SKELETON_GRID_SIZE * SKELETON_GRID_SIZE }).map((_, index) => (
+            <div
+              key={index}
+              className="border-border bg-muted aspect-square animate-pulse rounded-[var(--radius-sm)] border-2"
+            />
+          ))}
         </div>
       </div>
     </div>
@@ -308,16 +309,18 @@ git commit -m "feat: add loading skeleton for the play grid"
 ### Task 4: Shared dashboard error boundary
 
 **Files:**
+
 - Create: `src/app/dashboard/error.tsx`
 - Test: `src/app/dashboard/error.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `Button`, `buttonVariants` from `@/components/ui/button`; `Card`,
   `CardContent`, `CardTitle` from `@/components/ui/card` (existing, see
   `src/components/ui/button.tsx` and `src/components/ui/card.tsx`); `usePathname` from
   `next/navigation`; `Link` from `next/link`.
 - Produces: default export `DashboardError({ error, reset }: { error: Error & {
-  digest?: string }; reset: () => void })`, the Next.js `error.tsx` convention — no
+digest?: string }; reset: () => void })`, the Next.js `error.tsx` convention — no
   other task imports it directly (Next.js mounts it automatically for the `dashboard`
   segment and everything nested under it: the card list, and the create/edit/play
   routes).
@@ -385,9 +388,7 @@ describe("DashboardError", () => {
     vi.mocked(usePathname).mockReturnValue("/dashboard");
     render(<DashboardError error={new Error("boom")} reset={vi.fn()} />);
 
-    expect(
-      screen.queryByRole("link", { name: "Back to your cards" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Back to your cards" })).not.toBeInTheDocument();
   });
 });
 ```
@@ -440,7 +441,7 @@ export default function DashboardError({
         </span>
         <div>
           <CardTitle>Something went wrong</CardTitle>
-          <p role="alert" className="mt-1 text-muted-foreground">
+          <p role="alert" className="text-muted-foreground mt-1">
             We hit a snag loading this page. Give it another try.
           </p>
         </div>
@@ -485,12 +486,12 @@ git commit -m "feat: add error boundary for the dashboard"
 ## Final verification (after all four tasks land)
 
 - [ ] Run the full check sequence: `npm run lint && npm run typecheck && npm run build`
-  — all three must pass with all four routes' new files in place.
+      — all three must pass with all four routes' new files in place.
 - [ ] Run the full test suite: `npm run test` — all tests pass, including the new
-  `error.test.tsx`.
+      `error.test.tsx`.
 - [ ] Manual visual check in the browser (ask before starting a dev server): throttle
-  the network or add a temporary `await new Promise(r => setTimeout(r, 3000))` in one
-  data-fetching page to confirm each skeleton renders correctly, then temporarily
-  `throw new Error("test")` in a page to confirm the error card renders with working
-  "Try again" and "Back to your cards" actions — remove both temporary changes
-  afterward.
+      the network or add a temporary `await new Promise(r => setTimeout(r, 3000))` in one
+      data-fetching page to confirm each skeleton renders correctly, then temporarily
+      `throw new Error("test")` in a page to confirm the error card renders with working
+      "Try again" and "Back to your cards" actions — remove both temporary changes
+      afterward.

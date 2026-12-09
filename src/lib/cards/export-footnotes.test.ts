@@ -27,7 +27,12 @@ function makeCompletion(overrides: Partial<Completion> = {}): Completion {
 describe("getFootnoteBlockCandidates", () => {
   it("includes a square if ANY of its completions has a note or photo, not just the latest", () => {
     const square = makeSquare({ id: "a" });
-    const older = makeCompletion({ id: "c1", squareId: "a", completedAt: new Date("2026-07-06"), note: "test" });
+    const older = makeCompletion({
+      id: "c1",
+      squareId: "a",
+      completedAt: new Date("2026-07-06"),
+      note: "test",
+    });
     const latest = makeCompletion({ id: "c2", squareId: "a", completedAt: new Date("2026-07-24") });
 
     const candidates = getFootnoteBlockCandidates([square], { a: [latest, older] });
@@ -38,8 +43,18 @@ describe("getFootnoteBlockCandidates", () => {
 
   it("sorts a square's qualifying completions oldest first regardless of input order", () => {
     const square = makeSquare({ id: "a" });
-    const newer = makeCompletion({ id: "newer", squareId: "a", completedAt: new Date("2026-06-01"), note: "second" });
-    const older = makeCompletion({ id: "older", squareId: "a", completedAt: new Date("2026-01-01"), note: "first" });
+    const newer = makeCompletion({
+      id: "newer",
+      squareId: "a",
+      completedAt: new Date("2026-06-01"),
+      note: "second",
+    });
+    const older = makeCompletion({
+      id: "older",
+      squareId: "a",
+      completedAt: new Date("2026-01-01"),
+      note: "first",
+    });
 
     const candidates = getFootnoteBlockCandidates([square], { a: [newer, older] });
 

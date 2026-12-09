@@ -89,7 +89,9 @@ describe("buildExportPages", () => {
     const candidate = makeCandidate("a", 20);
     const pages = footnotePages(buildExportPages([candidate]));
 
-    expect(pages.flatMap((p) => p.completions.map((c) => c.id))).toEqual(candidate.completions.map((c) => c.id));
+    expect(pages.flatMap((p) => p.completions.map((c) => c.id))).toEqual(
+      candidate.completions.map((c) => c.id),
+    );
   });
 });
 
@@ -148,7 +150,9 @@ describe("computeExportVersion", () => {
   });
 
   it("changes when the card name changes", () => {
-    expect(computeExportVersion({ ...card, name: "Other" }, [c1])).not.toBe(computeExportVersion(card, [c1]));
+    expect(computeExportVersion({ ...card, name: "Other" }, [c1])).not.toBe(
+      computeExportVersion(card, [c1]),
+    );
   });
 
   it("includes the render version in the hashed payload", () => {

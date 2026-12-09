@@ -65,7 +65,7 @@ Each block renders as:
   original design — fixed character budget, fixed 2-line-clamp height), and
   its photo thumbnail if present.
 
-Row heights remain fixed JS constants per row *type* (header row; sub-row
+Row heights remain fixed JS constants per row _type_ (header row; sub-row
 with note; sub-row without note) — never derived from satori measuring
 rendered text, same rationale as the rest of this file. The total footnote
 section height is the sum of every block's header height plus its sub-rows'

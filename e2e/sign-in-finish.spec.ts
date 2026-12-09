@@ -1,9 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("sign-in finish page", () => {
-  test("visiting it directly shows the invalid-link message and a way back", async ({
-    page,
-  }) => {
+  test("visiting it directly shows the invalid-link message and a way back", async ({ page }) => {
     await page.goto("/sign-in/finish");
 
     await expect(

@@ -59,10 +59,14 @@ describe("EmailLinkSignInForm", () => {
     expect(status.querySelector("strong")).toHaveTextContent("player@example.com");
     expect(status).toHaveTextContent("We'll only create your account once you confirm.");
 
-    expect(sendSignInLinkToEmail).toHaveBeenCalledWith({ name: "mock-auth" }, "player@example.com", {
-      url: `${window.location.origin}/sign-in/finish?next=${encodeURIComponent("/dashboard/friends")}`,
-      handleCodeInApp: true,
-    });
+    expect(sendSignInLinkToEmail).toHaveBeenCalledWith(
+      { name: "mock-auth" },
+      "player@example.com",
+      {
+        url: `${window.location.origin}/sign-in/finish?next=${encodeURIComponent("/dashboard/friends")}`,
+        handleCodeInApp: true,
+      },
+    );
     expect(window.localStorage.getItem(EMAIL_FOR_SIGN_IN_KEY)).toBe("player@example.com");
   });
 
@@ -127,9 +131,7 @@ describe("EmailLinkSignInForm", () => {
     render(<EmailLinkSignInForm />);
     submit("player@example.com");
 
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent("Check your inbox!"),
-    );
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Check your inbox!"));
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -147,8 +149,6 @@ describe("EmailLinkSignInForm", () => {
     expect(button).toBeDisabled();
 
     resolveSend();
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent("Check your inbox!"),
-    );
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Check your inbox!"));
   });
 });

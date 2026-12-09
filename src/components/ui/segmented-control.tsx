@@ -47,7 +47,7 @@ export function SegmentedControl({
       aria-describedby={props["aria-describedby"]}
       aria-disabled={disabled || undefined}
       className={cn(
-        "inline-flex rounded-full border-2 border-border bg-muted p-1",
+        "border-border bg-muted inline-flex rounded-full border-2 p-1",
         disabled && "cursor-not-allowed opacity-50",
         className,
       )}
@@ -68,7 +68,7 @@ export function SegmentedControl({
             onClick={() => !disabled && onChange(option.value)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
-              "rounded-full px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+              "focus-visible:ring-ring focus-visible:ring-offset-background rounded-full px-4 py-2 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
               selected
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",

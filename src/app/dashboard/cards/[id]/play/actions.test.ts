@@ -56,7 +56,14 @@ const card: Card = {
   visibleToFriends: true,
   squares: [
     { id: "sq-check", position: 0, label: "Run a 5k", kind: "CHECK", goal: 1, isFreeSpace: false },
-    { id: "sq-count", position: 1, label: "Read 3 books", kind: "COUNTER", goal: 3, isFreeSpace: false },
+    {
+      id: "sq-count",
+      position: 1,
+      label: "Read 3 books",
+      kind: "COUNTER",
+      goal: 3,
+      isFreeSpace: false,
+    },
     { id: "sq-free", position: 4, label: "Free", kind: "CHECK", goal: 1, isFreeSpace: true },
   ],
 };
@@ -101,7 +108,11 @@ describe("logSquareCompletion", () => {
   it("re-encodes the photo, stores it as WebP, and returns its signed url", async () => {
     const photo = new File([new Uint8Array([1, 2, 3])], "run.jpg", { type: "image/jpeg" });
 
-    const result = await logSquareCompletion(CARD_ID, "sq-count", logForm({ completedAt: PAST, photo }));
+    const result = await logSquareCompletion(
+      CARD_ID,
+      "sq-count",
+      logForm({ completedAt: PAST, photo }),
+    );
 
     expect(normalizeCompletionPhoto).toHaveBeenCalledWith(Buffer.from([1, 2, 3]));
     expect(completionPhotoPath).toHaveBeenCalledWith(CARD_ID, "new-id", "image/webp");
@@ -119,7 +130,11 @@ describe("logSquareCompletion", () => {
     const photo = new File([new Uint8Array([1, 2, 3])], "run.jpg", { type: "image/jpeg" });
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST, photo }));
+    const result = await logSquareCompletion(
+      CARD_ID,
+      "sq-check",
+      logForm({ completedAt: PAST, photo }),
+    );
 
     expect(result).toEqual({ ok: false, error: UNREADABLE_PHOTO_ERROR });
     expect(createCompletion).not.toHaveBeenCalled();
@@ -132,7 +147,11 @@ describe("logSquareCompletion", () => {
     const photo = new File([new Uint8Array([1, 2, 3])], "run.jpg", { type: "image/jpeg" });
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST, photo }));
+    const result = await logSquareCompletion(
+      CARD_ID,
+      "sq-check",
+      logForm({ completedAt: PAST, photo }),
+    );
 
     expect(deleteCompletion).toHaveBeenCalledWith(CARD_ID, "new-id");
     expect(deleteCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH);
@@ -146,7 +165,11 @@ describe("logSquareCompletion", () => {
     const photo = new File([new Uint8Array([1, 2, 3])], "run.jpg", { type: "image/jpeg" });
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST, photo }));
+    const result = await logSquareCompletion(
+      CARD_ID,
+      "sq-check",
+      logForm({ completedAt: PAST, photo }),
+    );
 
     expect(deleteCompletion).toHaveBeenCalledWith(CARD_ID, "new-id");
     expect(result).toEqual({ ok: false, error: "Couldn't save the photo. Try again." });
@@ -257,7 +280,12 @@ describe("uploadSquareCompletionPhoto", () => {
   it("re-encodes the photo, stores it as WebP, and replaces the old one", async () => {
     const photo = new File([new Uint8Array([4, 5, 6])], "book.png", { type: "image/png" });
 
-    const result = await uploadSquareCompletionPhoto(CARD_ID, "sq-count", "comp-1", photoForm(photo));
+    const result = await uploadSquareCompletionPhoto(
+      CARD_ID,
+      "sq-count",
+      "comp-1",
+      photoForm(photo),
+    );
 
     expect(normalizeCompletionPhoto).toHaveBeenCalledWith(Buffer.from([4, 5, 6]));
     expect(completionPhotoPath).toHaveBeenCalledWith(CARD_ID, "comp-1", "image/webp");
@@ -272,7 +300,12 @@ describe("uploadSquareCompletionPhoto", () => {
     const photo = new File([new Uint8Array([4, 5, 6])], "book.png", { type: "image/png" });
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const result = await uploadSquareCompletionPhoto(CARD_ID, "sq-count", "comp-1", photoForm(photo));
+    const result = await uploadSquareCompletionPhoto(
+      CARD_ID,
+      "sq-count",
+      "comp-1",
+      photoForm(photo),
+    );
 
     expect(result).toEqual({ ok: false, error: UNREADABLE_PHOTO_ERROR });
     expect(uploadCompletionPhoto).not.toHaveBeenCalled();
@@ -283,7 +316,12 @@ describe("uploadSquareCompletionPhoto", () => {
   it("refuses a disallowed type before reading the photo", async () => {
     const photo = new File([new Uint8Array([4, 5, 6])], "book.bmp", { type: "image/bmp" });
 
-    const result = await uploadSquareCompletionPhoto(CARD_ID, "sq-count", "comp-1", photoForm(photo));
+    const result = await uploadSquareCompletionPhoto(
+      CARD_ID,
+      "sq-count",
+      "comp-1",
+      photoForm(photo),
+    );
 
     expect(result).toEqual({ ok: false, error: "Photo must be a JPEG, PNG, WebP, or GIF image." });
     expect(normalizeCompletionPhoto).not.toHaveBeenCalled();

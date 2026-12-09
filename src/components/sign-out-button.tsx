@@ -27,13 +27,7 @@ export function SignOutButton() {
   }
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      onClick={handleSignOut}
-      loading={loading}
-    >
+    <Button type="button" variant="ghost" size="sm" onClick={handleSignOut} loading={loading}>
       {loading ? "Signing out…" : "Sign out"}
     </Button>
   );

@@ -2,11 +2,7 @@
 
 import * as React from "react";
 import { CardSettingsStep } from "./card-settings-step";
-import {
-  assignPositions,
-  attachExistingPositions,
-  type PositionedSquareDraft,
-} from "./positions";
+import { assignPositions, attachExistingPositions, type PositionedSquareDraft } from "./positions";
 import { ReviewStep } from "./review-step";
 import { SquareEntryStep } from "./square-entry-step";
 import type { CardSettings, SaveCardResult, SquareDraft } from "./types";
@@ -32,21 +28,14 @@ export function CardBuilder({
   mode?: "create" | "edit";
   initialSettings?: CardSettings;
   initialSquares?: PositionedSquareDraft[];
-  onSave: (
-    settings: CardSettings,
-    squares: PositionedSquareDraft[],
-  ) => Promise<SaveCardResult>;
+  onSave: (settings: CardSettings, squares: PositionedSquareDraft[]) => Promise<SaveCardResult>;
 }) {
   const [step, setStep] = React.useState<1 | 2 | 3>(1);
-  const [settings, setSettings] = React.useState<CardSettings>(
-    initialSettings ?? DEFAULT_SETTINGS,
-  );
+  const [settings, setSettings] = React.useState<CardSettings>(initialSettings ?? DEFAULT_SETTINGS);
   const [squares, setSquares] = React.useState<SquareDraft[]>(() =>
     initialSquares ? toSquareDrafts(initialSquares) : [],
   );
-  const [positionedSquares, setPositionedSquares] = React.useState<
-    PositionedSquareDraft[]
-  >([]);
+  const [positionedSquares, setPositionedSquares] = React.useState<PositionedSquareDraft[]>([]);
 
   // Each step fully unmounts the others (rather than hiding them), so every
   // step always remounts fresh from the latest lifted state (`settings`,
@@ -83,12 +72,9 @@ export function CardBuilder({
             // user flipped RANDOM/SET during the edit, fall through to
             // assignPositions so the new layout actually takes effect.
             if (mode === "edit" && !initialSquares) {
-              throw new Error(
-                "CardBuilder: mode is 'edit' but initialSquares was not provided",
-              );
+              throw new Error("CardBuilder: mode is 'edit' but initialSquares was not provided");
             }
-            const layoutUnchanged =
-              mode === "edit" && settings.layout === initialSettings?.layout;
+            const layoutUnchanged = mode === "edit" && settings.layout === initialSettings?.layout;
             setPositionedSquares(
               layoutUnchanged && initialSquares
                 ? attachExistingPositions(nextSquares, initialSquares)

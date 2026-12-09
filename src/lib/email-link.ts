@@ -12,10 +12,7 @@ const DEFAULT_NEXT = safeRedirectPath(null);
  * Builds the continue URL embedded in the sign-in email. The post-sign-in
  * destination rides along as `next` only when it differs from the default.
  */
-export function buildEmailLinkContinueUrl(
-  origin: string,
-  next: string | null | undefined,
-): string {
+export function buildEmailLinkContinueUrl(origin: string, next: string | null | undefined): string {
   const url = `${origin}${EMAIL_LINK_FINISH_PATH}`;
   const safeNext = safeRedirectPath(next);
   return safeNext === DEFAULT_NEXT ? url : `${url}?next=${encodeURIComponent(safeNext)}`;

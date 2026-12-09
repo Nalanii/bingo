@@ -80,7 +80,11 @@ function isSquareDone(square: Square, count: number): boolean {
 
 /** Formats an ISO 8601 timestamp as a local date with a full month name, e.g. "January 1, 2026". Mirrors the client-side helper of the same name in src/components/bingo-grid.tsx. */
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 const CELL_PADDING = 10;
@@ -131,7 +135,9 @@ function ExportBadge({ label, variant }: { label: string; variant: "bingo" | "bl
         height: BADGE_HEIGHT,
         padding: "0 34px",
         borderRadius: "9999px",
-        background: isBlackout ? `linear-gradient(90deg, ${ACCENT}, ${PRIMARY}, ${ACCENT})` : ACCENT,
+        background: isBlackout
+          ? `linear-gradient(90deg, ${ACCENT}, ${PRIMARY}, ${ACCENT})`
+          : ACCENT,
         border: isBlackout ? `3px solid ${PRIMARY}` : "3px solid transparent",
         color: ACCENT_FOREGROUND,
         fontFamily: "Fredoka",
@@ -180,15 +186,16 @@ function ExportSquare({
   // Mirrors bingo-grid.tsx's historyDateButton condition: a CHECK square
   // shows "Completed:" once done, a COUNTER square shows "Last completed:"
   // once it has any progress — both only when a date is actually on record.
-  const captionLabel = !square.isFreeSpace && latestCompletionDate
-    ? isCounter
-      ? count > 0
-        ? "Last completed:"
-        : null
-      : done
-        ? "Completed:"
-        : null
-    : null;
+  const captionLabel =
+    !square.isFreeSpace && latestCompletionDate
+      ? isCounter
+        ? count > 0
+          ? "Last completed:"
+          : null
+        : done
+          ? "Completed:"
+          : null
+      : null;
 
   // Reserved footer space for the count/goal row and/or the completion-date
   // caption on COUNTER/CHECK squares, computed as plain numbers so they
@@ -303,7 +310,15 @@ function ExportSquare({
           }}
         >
           {isCounter && (
-            <div style={{ display: "flex", fontSize: cellSize * 0.095, fontWeight: 700, fontFamily: "Fredoka", color: textColor }}>
+            <div
+              style={{
+                display: "flex",
+                fontSize: cellSize * 0.095,
+                fontWeight: 700,
+                fontFamily: "Fredoka",
+                color: textColor,
+              }}
+            >
               {count}/{square.goal}
             </div>
           )}
@@ -351,7 +366,15 @@ function ExportFooter({ generatedOn, marginTop }: { generatedOn: string; marginT
       <div style={{ display: "flex", alignItems: "center" }}>
         <BingoGlyph size={28} />
         {/* Matches SiteHeader's colored-letter wordmark (src/components/site-header.tsx) exactly. */}
-        <div style={{ display: "flex", marginLeft: 8, fontFamily: "Fredoka", fontSize: 18, fontWeight: 700 }}>
+        <div
+          style={{
+            display: "flex",
+            marginLeft: 8,
+            fontFamily: "Fredoka",
+            fontSize: 18,
+            fontWeight: 700,
+          }}
+        >
           <div style={{ display: "flex", color: PRIMARY }}>B</div>
           <div style={{ display: "flex", color: SECONDARY }}>i</div>
           <div style={{ display: "flex", color: SUCCESS }}>n</div>
@@ -360,7 +383,9 @@ function ExportFooter({ generatedOn, marginTop }: { generatedOn: string; marginT
           <div style={{ display: "flex", color: FOREGROUND }}>al</div>
         </div>
       </div>
-      <div style={{ display: "flex", marginTop: 5, fontSize: 12, color: MUTED_FOREGROUND }}>Generated on {generatedOn}</div>
+      <div style={{ display: "flex", marginTop: 5, fontSize: 12, color: MUTED_FOREGROUND }}>
+        Generated on {generatedOn}
+      </div>
     </div>
   );
 }
@@ -395,7 +420,9 @@ const PHOTO_UNAVAILABLE_LINE = "Photo unavailable";
  */
 function footnoteLabelMaxWidth(part: number): number {
   const reservedForCont = part > 1 ? FOOTNOTE_CONT_WIDTH + FOOTNOTE_HEADER_GAP : 0;
-  return EXPORT_CANVAS - PADDING * 2 - FOOTNOTE_BADGE_DIAMETER - FOOTNOTE_HEADER_GAP - reservedForCont;
+  return (
+    EXPORT_CANVAS - PADDING * 2 - FOOTNOTE_BADGE_DIAMETER - FOOTNOTE_HEADER_GAP - reservedForCont
+  );
 }
 
 function captionHeightFor(fontSize: number): number {
@@ -419,14 +446,19 @@ const FOOTNOTE_GRID_AREA_HEIGHT =
  * font, and the largest square tile size (px) such that `count` tiles with
  * captions fit the grid area.
  */
-function footnotePageLayout(count: number): { columns: 1 | 2 | 3; captionFontSize: number; tileSize: number } {
+function footnotePageLayout(count: number): {
+  columns: 1 | 2 | 3;
+  captionFontSize: number;
+  tileSize: number;
+} {
   const columns = footnoteGridColumns(count);
   const rows = Math.ceil(count / columns);
   const captionFontSize = CAPTION_FONT_BY_COLUMNS[columns];
   const gridAreaWidth = EXPORT_CANVAS - PADDING * 2;
   const byWidth = (gridAreaWidth - FOOTNOTE_GRID_GAP * (columns - 1)) / columns;
   const byHeight =
-    (FOOTNOTE_GRID_AREA_HEIGHT - FOOTNOTE_GRID_GAP * (rows - 1)) / rows - captionHeightFor(captionFontSize);
+    (FOOTNOTE_GRID_AREA_HEIGHT - FOOTNOTE_GRID_GAP * (rows - 1)) / rows -
+    captionHeightFor(captionFontSize);
   return { columns, captionFontSize, tileSize: Math.floor(Math.min(byWidth, byHeight)) };
 }
 
@@ -524,7 +556,14 @@ function ExportFootnoteTile({
               {note}
             </div>
           ) : (
-            <div style={{ display: "flex", fontSize: bodyFontSize, color: MUTED_FOREGROUND, textAlign: "center" }}>
+            <div
+              style={{
+                display: "flex",
+                fontSize: bodyFontSize,
+                color: MUTED_FOREGROUND,
+                textAlign: "center",
+              }}
+            >
               {PHOTO_UNAVAILABLE_LINE}
             </div>
           )}
@@ -542,7 +581,14 @@ function ExportFootnoteTile({
           overflow: "hidden",
         }}
       >
-        <div style={{ display: "flex", fontSize: captionFontSize, fontStyle: "italic", color: MUTED_FOREGROUND }}>
+        <div
+          style={{
+            display: "flex",
+            fontSize: captionFontSize,
+            fontStyle: "italic",
+            color: MUTED_FOREGROUND,
+          }}
+        >
           {formatDate(completion.completedAt.toISOString())}
         </div>
         {photoUrl && note && (
@@ -628,7 +674,14 @@ function ExportFootnotePage({
         </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: FOOTNOTE_HEADER_GAP, height: FOOTNOTE_HEADER_HEIGHT }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: FOOTNOTE_HEADER_GAP,
+          height: FOOTNOTE_HEADER_HEIGHT,
+        }}
+      >
         <FootnoteBadge number={page.number} diameter={FOOTNOTE_BADGE_DIAMETER} />
         <div
           style={{
@@ -648,7 +701,15 @@ function ExportFootnotePage({
           {page.label}
         </div>
         {page.part > 1 && (
-          <div style={{ display: "flex", flexShrink: 0, width: FOOTNOTE_CONT_WIDTH, fontSize: FOOTNOTE_CONT_FONT_SIZE, color: MUTED_FOREGROUND }}>
+          <div
+            style={{
+              display: "flex",
+              flexShrink: 0,
+              width: FOOTNOTE_CONT_WIDTH,
+              fontSize: FOOTNOTE_CONT_FONT_SIZE,
+              color: MUTED_FOREGROUND,
+            }}
+          >
             (cont.)
           </div>
         )}
@@ -728,7 +789,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
   const page = pages[pageIndex];
 
-  const generatedOn = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const generatedOn = new Date().toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
   const optionsFor = (photoFailed: boolean) => ({
     width: EXPORT_CANVAS,
     height: EXPORT_CANVAS,
@@ -757,7 +822,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     ]);
     // A degraded render (a photo failed to load) must not be cached against `v`.
     return new ImageResponse(
-      <ExportFootnotePage cardName={card.name} page={page} photoUrls={photoUrls} generatedOn={generatedOn} />,
+      <ExportFootnotePage
+        cardName={card.name}
+        page={page}
+        photoUrls={photoUrls}
+        generatedOn={generatedOn}
+      />,
       { ...optionsFor(photoFailed), fonts },
     );
   }
@@ -883,7 +953,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                 square={square}
                 count={countsBySquareId[square.id] ?? 0}
                 cellSize={cellSize}
-                latestCompletionDate={latestCompletionsBySquareId[square.id]?.completedAt.toISOString()}
+                latestCompletionDate={latestCompletionsBySquareId[
+                  square.id
+                ]?.completedAt.toISOString()}
                 footnoteNumber={footnoteNumbers[square.id]}
               />
             ) : (

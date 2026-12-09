@@ -68,15 +68,13 @@ describe("design token contrast (light mode)", () => {
   });
 
   it("wordmark on-surface text tokens meet 4.5:1 against background", () => {
-    expect(
-      contrastRatio(LIGHT["primary-on-surface"], LIGHT.background),
-    ).toBeGreaterThanOrEqual(4.5);
-    expect(
-      contrastRatio(LIGHT["success-on-surface"], LIGHT.background),
-    ).toBeGreaterThanOrEqual(4.5);
-    expect(
-      contrastRatio(LIGHT["accent-on-surface"], LIGHT.background),
-    ).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(LIGHT["primary-on-surface"], LIGHT.background)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+    expect(contrastRatio(LIGHT["success-on-surface"], LIGHT.background)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+    expect(contrastRatio(LIGHT["accent-on-surface"], LIGHT.background)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("ring meets 3:1 against background", () => {

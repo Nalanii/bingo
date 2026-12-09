@@ -7,7 +7,13 @@ const ALT = "Weekend Fun! bingo card";
 
 function renderViewer(pageLabels = ["Board"]) {
   return render(
-    <ExportImageViewer src="/x" alt={ALT} cardName="Weekend Fun!" pageLabels={pageLabels} version="abc" />,
+    <ExportImageViewer
+      src="/x"
+      alt={ALT}
+      cardName="Weekend Fun!"
+      pageLabels={pageLabels}
+      version="abc"
+    />,
   );
 }
 
@@ -30,7 +36,11 @@ describe("ExportImageViewer", () => {
 
   beforeEach(() => {
     setPointer(true);
-    fetchMock = vi.fn(async () => ({ ok: true, status: 200, blob: async () => new Blob(["png"], { type: "image/png" }) }));
+    fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      blob: async () => new Blob(["png"], { type: "image/png" }),
+    }));
     vi.stubGlobal("fetch", fetchMock);
     URL.createObjectURL = vi.fn(() => "blob:fake");
     URL.revokeObjectURL = vi.fn();
@@ -146,7 +156,10 @@ describe("ExportImageViewer", () => {
     fireEvent.error(note);
     fireEvent.click(await screen.findByRole("button", { name: "Retry Note 1: A" }));
 
-    expect(screen.getByRole("img", { name: `${ALT} — Note 1: A` })).toHaveAttribute("src", "/x?page=1&v=abc&r=1");
+    expect(screen.getByRole("img", { name: `${ALT} — Note 1: A` })).toHaveAttribute(
+      "src",
+      "/x?page=1&v=abc&r=1",
+    );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -191,7 +204,11 @@ describe("ExportImageViewer", () => {
     await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
   });
 
-  const errorResponse = { ok: false, status: 500, blob: async () => new Blob(["{}"], { type: "application/json" }) };
+  const errorResponse = {
+    ok: false,
+    status: 500,
+    blob: async () => new Blob(["{}"], { type: "application/json" }),
+  };
 
   it("does not cache or share a failed response, and offers Retry that refetches only the failed page", async () => {
     const share = vi.fn(async () => undefined);

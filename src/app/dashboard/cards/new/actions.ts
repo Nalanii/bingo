@@ -5,7 +5,11 @@ import { getUser } from "@/lib/auth";
 import { freeSpacePosition, isValidGridSize, squareCount } from "@/lib/cards/grid";
 import { createCard, type Square } from "@/lib/firestore/cards";
 import type { PositionedSquareDraft } from "../_builder/positions";
-import { validateSquareKindAndGoal, type CardSettings, type SaveCardResult } from "../_builder/types";
+import {
+  validateSquareKindAndGoal,
+  type CardSettings,
+  type SaveCardResult,
+} from "../_builder/types";
 
 /** Validates a builder draft and persists it as a new card for the current user. */
 export async function saveCard(
@@ -31,9 +35,7 @@ export async function saveCard(
   }
 
   const total = settings.gridSize * settings.gridSize;
-  const reservedPosition = settings.hasFreeSpace
-    ? freeSpacePosition(settings.gridSize)
-    : -1;
+  const reservedPosition = settings.hasFreeSpace ? freeSpacePosition(settings.gridSize) : -1;
   const expectedCount = squareCount(settings.gridSize, settings.hasFreeSpace);
 
   if (squares.length !== expectedCount) {

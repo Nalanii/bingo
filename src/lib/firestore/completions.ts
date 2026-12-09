@@ -84,9 +84,7 @@ export async function deleteCompletion(cardId: string, completionId: string): Pr
  * the caller already fetched via `getSortedCompletionDocs`. Returns the
  * resulting completion count.
  */
-export async function removeLatestCompletion(
-  sorted: QueryDocumentSnapshot[],
-): Promise<number> {
+export async function removeLatestCompletion(sorted: QueryDocumentSnapshot[]): Promise<number> {
   if (sorted.length > 0) {
     await sorted[0].ref.delete();
   }

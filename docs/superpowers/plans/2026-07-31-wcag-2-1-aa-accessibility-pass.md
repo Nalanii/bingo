@@ -25,17 +25,17 @@
 
 Computed with the standard WCAG relative-luminance formula (verified by script, not by hand):
 
-| Pair | Current ratio | Required | Status |
-|---|---|---|---|
-| `--primary` bg / white text (light) | 3.14:1 | 4.5:1 (normal text) | **Fail** |
-| `--destructive` bg / white text (light) | 4.19:1 | 4.5:1 (normal text) | **Fail** |
-| `--border` / `--background` (light) | 1.19:1 | 3:1 (non-text UI) | **Fail** |
-| `--border` / `--card` (light) | 1.24:1 | 3:1 (non-text UI) | **Fail** |
-| `--border` / `--background` (dark) | 1.39:1 | 3:1 (non-text UI) | **Fail** |
-| `--border` / `--card` (dark) | 1.26:1 | 3:1 (non-text UI) | **Fail** |
-| `text-primary` (landing wordmark "B"/"G") / `--background` | 2.99:1 | 3:1 (large bold text) | **Fail** |
-| `text-success` (landing wordmark "N") / `--background` | 2.07:1 | 3:1 (large bold text) | **Fail** |
-| `text-accent` (landing wordmark "O") / `--background` | 1.38:1 | 3:1 (large bold text) | **Fail** |
+| Pair                                                       | Current ratio | Required              | Status   |
+| ---------------------------------------------------------- | ------------- | --------------------- | -------- |
+| `--primary` bg / white text (light)                        | 3.14:1        | 4.5:1 (normal text)   | **Fail** |
+| `--destructive` bg / white text (light)                    | 4.19:1        | 4.5:1 (normal text)   | **Fail** |
+| `--border` / `--background` (light)                        | 1.19:1        | 3:1 (non-text UI)     | **Fail** |
+| `--border` / `--card` (light)                              | 1.24:1        | 3:1 (non-text UI)     | **Fail** |
+| `--border` / `--background` (dark)                         | 1.39:1        | 3:1 (non-text UI)     | **Fail** |
+| `--border` / `--card` (dark)                               | 1.26:1        | 3:1 (non-text UI)     | **Fail** |
+| `text-primary` (landing wordmark "B"/"G") / `--background` | 2.99:1        | 3:1 (large bold text) | **Fail** |
+| `text-success` (landing wordmark "N") / `--background`     | 2.07:1        | 3:1 (large bold text) | **Fail** |
+| `text-accent` (landing wordmark "O") / `--background`      | 1.38:1        | 3:1 (large bold text) | **Fail** |
 
 Dark-mode text-on-background pairs (primary 6.78:1, success 10.20:1, accent 13.67:1) already pass comfortably and are **not** touched by this plan.
 
@@ -44,10 +44,12 @@ Dark-mode text-on-background pairs (primary 6.78:1, success 10.20:1, accent 13.6
 ## Task 1: Color-contrast utility + reference tests
 
 **Files:**
+
 - Create: `src/lib/color-contrast.ts`
 - Test: `src/lib/color-contrast.test.ts`
 
 **Interfaces:**
+
 - Produces: `contrastRatio(hexA: string, hexB: string): number` — WCAG relative-luminance contrast ratio between two `#rrggbb` colors, order-independent, returns a value `>= 1`. Used by Task 2 and Task 3's regression tests.
 
 This is the foundation every later contrast-fixing task's regression test builds on — get it right once, verified against published reference pairs, so no later task has to re-derive the math.
@@ -124,17 +126,11 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
 
 function channelLuminance(channel: number): number {
   const normalized = channel / 255;
-  return normalized <= 0.03928
-    ? normalized / 12.92
-    : Math.pow((normalized + 0.055) / 1.055, 2.4);
+  return normalized <= 0.03928 ? normalized / 12.92 : Math.pow((normalized + 0.055) / 1.055, 2.4);
 }
 
 function relativeLuminance({ r, g, b }: { r: number; g: number; b: number }): number {
-  return (
-    0.2126 * channelLuminance(r) +
-    0.7152 * channelLuminance(g) +
-    0.0722 * channelLuminance(b)
-  );
+  return 0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b);
 }
 ```
 
@@ -158,6 +154,7 @@ git commit -m "test: add WCAG contrast-ratio utility"
 ## Task 2: Fix text-on-fill and non-text-UI contrast (`--primary`, `--destructive`, `--control-border`)
 
 **Files:**
+
 - Modify: `src/app/globals.css:7-52` (add/change tokens)
 - Modify: `src/components/ui/input.tsx:11`
 - Modify: `src/components/ui/button.tsx:17`
@@ -166,6 +163,7 @@ git commit -m "test: add WCAG contrast-ratio utility"
 - Test: `src/app/design-tokens.contrast.test.ts` (create)
 
 **Interfaces:**
+
 - Consumes: `contrastRatio` from `src/lib/color-contrast.ts` (Task 1).
 - Produces: new CSS custom properties `--control-border` (light `#a57acf`, dark `#7662a7`) and its Tailwind mapping `--color-control-border` → utility classes `border-control-border` / `bg-control-border` / `text-control-border`. Later tasks that touch interactive-control borders should use this token, not `border-border`.
 
@@ -173,11 +171,11 @@ git commit -m "test: add WCAG contrast-ratio utility"
 
 All four new hex values below were computed by darkening the original color in HSL space (same hue, same saturation, reduced lightness) until `contrastRatio` cleared the target with margin — verified by running the actual formula, not estimated:
 
-| Token | Old (light) | New (light) | Ratio | Old (dark) | New (dark) | Ratio |
-|---|---|---|---|---|---|---|
-| `--primary` | `#ff4d8d` | `#e60053` | 4.68:1 vs white | *(unchanged)* | *(unchanged)* | already 6.78:1 |
-| `--destructive` | `#e5384f` | `#e2243d` | 4.61:1 vs white | *(unchanged)* | *(unchanged)* | already passes |
-| `--control-border` *(new token)* | — | `#a57acf` | 3.19:1 vs bg, 3.34:1 vs card | — | `#7662a7` | 3.52:1 vs bg, 3.21:1 vs card |
+| Token                            | Old (light) | New (light) | Ratio                        | Old (dark)    | New (dark)    | Ratio                        |
+| -------------------------------- | ----------- | ----------- | ---------------------------- | ------------- | ------------- | ---------------------------- |
+| `--primary`                      | `#ff4d8d`   | `#e60053`   | 4.68:1 vs white              | _(unchanged)_ | _(unchanged)_ | already 6.78:1               |
+| `--destructive`                  | `#e5384f`   | `#e2243d`   | 4.61:1 vs white              | _(unchanged)_ | _(unchanged)_ | already passes               |
+| `--control-border` _(new token)_ | —           | `#a57acf`   | 3.19:1 vs bg, 3.34:1 vs card | —             | `#7662a7`     | 3.52:1 vs bg, 3.21:1 vs card |
 
 - [ ] **Step 1: Write the failing regression test**
 
@@ -213,7 +211,9 @@ describe("design token contrast (light mode)", () => {
   });
 
   it("destructive bg vs destructive-foreground text meets 4.5:1", () => {
-    expect(contrastRatio(LIGHT.destructive, LIGHT.destructiveForeground)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(LIGHT.destructive, LIGHT.destructiveForeground)).toBeGreaterThanOrEqual(
+      4.5,
+    );
   });
 
   it("control-border meets 3:1 against both background and card", () => {
@@ -297,9 +297,9 @@ And the dark `@media` block (lines 31–52) — add `--control-border` only (dar
 And the `@theme inline` block (lines 54–80) — add one line after `--color-border`:
 
 ```css
-  --color-border: var(--border);
-  --color-control-border: var(--control-border);
-  --color-ring: var(--ring);
+--color-border: var(--border);
+--color-control-border: var(--control-border);
+--color-ring: var(--ring);
 ```
 
 - [ ] **Step 4: Swap the interactive-control borders to the new token**
@@ -307,11 +307,14 @@ And the `@theme inline` block (lines 54–80) — add one line after `--color-bo
 In `src/components/ui/input.tsx:11`, change `border-2 border-border` to `border-2 border-control-border`.
 
 In `src/components/ui/button.tsx:17`, change the `outline` variant from:
+
 ```typescript
 outline:
   "border-2 border-border bg-card text-card-foreground hover:border-secondary",
 ```
+
 to:
+
 ```typescript
 outline:
   "border-2 border-control-border bg-card text-card-foreground hover:border-secondary",
@@ -320,6 +323,7 @@ outline:
 In `src/components/ui/switch.tsx:35`, change `border-2 border-border` to `border-2 border-control-border`.
 
 In `src/components/completion-history-modal.tsx`:
+
 - Line 161 (close button): change `"border-border bg-card text-card-foreground flex h-6 w-6 ..."` to `"border-control-border bg-card text-card-foreground flex h-6 w-6 ..."`.
 - Line 191 (date input): change `"border-border bg-card text-card-foreground w-full ..."` to `"border-control-border bg-card text-card-foreground w-full ..."`.
 - Line 225 (save button): change `"border-border bg-card text-card-foreground rounded-[var(--radius-sm)] border px-3 py-1 ..."` to `"border-control-border bg-card text-card-foreground rounded-[var(--radius-sm)] border px-3 py-1 ..."`.
@@ -346,34 +350,36 @@ git commit -m "fix: darken primary/destructive tokens and add control-border tok
 ## Task 3: Fix landing-page wordmark contrast
 
 **Files:**
+
 - Modify: `src/app/globals.css` (add three new tokens)
 - Modify: `src/app/page.tsx:29-33`
 - Modify: `src/app/design-tokens.contrast.test.ts` (extend, from Task 2)
 
 **Interfaces:**
+
 - Consumes: `contrastRatio` (Task 1).
 - Produces: new tokens `--primary-on-surface`, `--success-on-surface`, `--accent-on-surface` (+ `--color-*` theme mappings → Tailwind utilities `text-primary-on-surface`, `text-success-on-surface`, `text-accent-on-surface`), for text sitting directly on `--background`/`--card` where the fill-oriented `--primary`/`--success`/`--accent` tokens read too light.
 
-**Background:** the landing-page "BINGO" wordmark (`src/app/page.tsx:29-33`) colors three of its five letters with `text-primary`, `text-success`, and `text-accent` directly on the cream `--background`. Those tokens are tuned for use as a *fill* with a matching `-foreground` text color (e.g. `bg-accent text-accent-foreground` = 11.27:1) — used directly as foreground text on the page background, `text-success` and especially `text-accent` (sunny yellow) are barely visible (2.07:1 and 1.38:1), and `text-primary` (2.99:1) is a hair under even the large-text 3:1 floor. `text-secondary` (the "I", 4.60:1) already passes and is untouched.
+**Background:** the landing-page "BINGO" wordmark (`src/app/page.tsx:29-33`) colors three of its five letters with `text-primary`, `text-success`, and `text-accent` directly on the cream `--background`. Those tokens are tuned for use as a _fill_ with a matching `-foreground` text color (e.g. `bg-accent text-accent-foreground` = 11.27:1) — used directly as foreground text on the page background, `text-success` and especially `text-accent` (sunny yellow) are barely visible (2.07:1 and 1.38:1), and `text-primary` (2.99:1) is a hair under even the large-text 3:1 floor. `text-secondary` (the "I", 4.60:1) already passes and is untouched.
 
 Computed (same hue-preserving-darken method as Task 2):
 
-| Token (new) | Light value | Ratio vs `--background` | Dark value | Ratio vs dark `--background` |
-|---|---|---|---|---|
-| `--primary-on-surface` | `#e10051` | 4.64:1 | `#ff6aa2` *(= existing dark `--primary`, already passes)* | 6.78:1 |
-| `--success-on-surface` | `#1e7e75` | 4.67:1 | `#4fd6c9` *(= existing dark `--success`)* | 10.20:1 |
-| `--accent-on-surface` | `#8e6d00` | 4.62:1 | `#ffdd6b` *(= existing dark `--accent`)* | 13.67:1 |
+| Token (new)            | Light value | Ratio vs `--background` | Dark value                                                | Ratio vs dark `--background` |
+| ---------------------- | ----------- | ----------------------- | --------------------------------------------------------- | ---------------------------- |
+| `--primary-on-surface` | `#e10051`   | 4.64:1                  | `#ff6aa2` _(= existing dark `--primary`, already passes)_ | 6.78:1                       |
+| `--success-on-surface` | `#1e7e75`   | 4.67:1                  | `#4fd6c9` _(= existing dark `--success`)_                 | 10.20:1                      |
+| `--accent-on-surface`  | `#8e6d00`   | 4.62:1                  | `#ffdd6b` _(= existing dark `--accent`)_                  | 13.67:1                      |
 
 - [ ] **Step 1: Extend the failing regression test**
 
 Add to `src/app/design-tokens.contrast.test.ts` (same file as Task 2), inside the light-mode `describe` block:
 
 ```typescript
-  it("wordmark on-surface text tokens meet 4.5:1 against background", () => {
-    expect(contrastRatio("#e10051", LIGHT.background)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#1e7e75", LIGHT.background)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#8e6d00", LIGHT.background)).toBeGreaterThanOrEqual(4.5);
-  });
+it("wordmark on-surface text tokens meet 4.5:1 against background", () => {
+  expect(contrastRatio("#e10051", LIGHT.background)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio("#1e7e75", LIGHT.background)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio("#8e6d00", LIGHT.background)).toBeGreaterThanOrEqual(4.5);
+});
 ```
 
 - [ ] **Step 2: Run the test to verify it currently passes on the raw hex (sanity check), then proceed**
@@ -386,13 +392,13 @@ Expected: PASS — this step is a sanity check that the literal values are corre
 In the `:root` block, after `--destructive-foreground`:
 
 ```css
-  --destructive-foreground: #ffffff;
+--destructive-foreground: #ffffff;
 
-  --primary-on-surface: #e10051; /* text-safe darker primary, for text directly on background/card */
-  --success-on-surface: #1e7e75; /* text-safe darker success */
-  --accent-on-surface: #8e6d00; /* text-safe darker accent */
+--primary-on-surface: #e10051; /* text-safe darker primary, for text directly on background/card */
+--success-on-surface: #1e7e75; /* text-safe darker success */
+--accent-on-surface: #8e6d00; /* text-safe darker accent */
 
-  --radius: 1rem;
+--radius: 1rem;
 ```
 
 In the dark `@media` block, after `--destructive-foreground`:
@@ -410,10 +416,10 @@ In the dark `@media` block, after `--destructive-foreground`:
 In the `@theme inline` block, after `--color-destructive-foreground`:
 
 ```css
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-primary-on-surface: var(--primary-on-surface);
-  --color-success-on-surface: var(--success-on-surface);
-  --color-accent-on-surface: var(--accent-on-surface);
+--color-destructive-foreground: var(--destructive-foreground);
+--color-primary-on-surface: var(--primary-on-surface);
+--color-success-on-surface: var(--success-on-surface);
+--color-accent-on-surface: var(--accent-on-surface);
 ```
 
 - [ ] **Step 4: Update the wordmark**
@@ -460,12 +466,14 @@ git commit -m "fix: add text-safe on-surface color tokens for landing wordmark c
 ## Task 4: Stop conveying bingo-square state by color alone
 
 **Files:**
+
 - Modify: `src/components/bingo-grid.tsx:344-359,442-458`
 
 **Interfaces:**
+
 - Consumes: `lucide-react`'s `Check` icon (already an installed dependency, currently unused anywhere in `src`).
 
-**Background:** completed/goal-reached squares are currently distinguished from in-progress/not-started squares by color and border alone (`border-success bg-success` vs `border-success/50 bg-success/50` vs `border-border bg-card`) — SC 1.4.1 (Use of Color). CHECK squares do have a textual backstop via `aria-pressed`/`aria-label`, but there's no *visual* non-color signal for sighted color-deficient users. Separately, the in-progress vs not-started counter states are nearly indistinguishable at a glance (their tint blend is only ~1.5:1 apart) — the numeric count is the real signal, but the visual treatment should still support it, not fight it.
+**Background:** completed/goal-reached squares are currently distinguished from in-progress/not-started squares by color and border alone (`border-success bg-success` vs `border-success/50 bg-success/50` vs `border-border bg-card`) — SC 1.4.1 (Use of Color). CHECK squares do have a textual backstop via `aria-pressed`/`aria-label`, but there's no _visual_ non-color signal for sighted color-deficient users. Separately, the in-progress vs not-started counter states are nearly indistinguishable at a glance (their tint blend is only ~1.5:1 apart) — the numeric count is the real signal, but the visual treatment should still support it, not fight it.
 
 - [ ] **Step 1: Add a checkmark icon for completed squares**
 
@@ -478,51 +486,51 @@ import { Check } from "lucide-react";
 Change the CHECK-square render (lines 442–458) from:
 
 ```tsx
-  return (
-    <div className={sharedClassName}>
-      <button
-        type="button"
-        className="flex w-full flex-1 flex-col items-center justify-center gap-0.5 disabled:cursor-wait disabled:opacity-70"
-        aria-pressed={completed}
-        aria-label={`${label} — ${completed ? "completed" : "not completed"}, tap to toggle`}
-        disabled={pending}
-        onClick={() => onToggle(square)}
-      >
-        {content}
-      </button>
-      {completed &&
-        latestCompletionDate &&
-        historyDateButton("Completed:", formatCompletionDate(latestCompletionDate))}
-    </div>
-  );
+return (
+  <div className={sharedClassName}>
+    <button
+      type="button"
+      className="flex w-full flex-1 flex-col items-center justify-center gap-0.5 disabled:cursor-wait disabled:opacity-70"
+      aria-pressed={completed}
+      aria-label={`${label} — ${completed ? "completed" : "not completed"}, tap to toggle`}
+      disabled={pending}
+      onClick={() => onToggle(square)}
+    >
+      {content}
+    </button>
+    {completed &&
+      latestCompletionDate &&
+      historyDateButton("Completed:", formatCompletionDate(latestCompletionDate))}
+  </div>
+);
 ```
 
 to:
 
 ```tsx
-  return (
-    <div className={sharedClassName}>
-      {completed && (
-        <Check
-          aria-hidden="true"
-          className="text-success-foreground absolute top-1 right-1 h-3.5 w-3.5 sm:h-4 sm:w-4"
-        />
-      )}
-      <button
-        type="button"
-        className="flex w-full flex-1 flex-col items-center justify-center gap-0.5 disabled:cursor-wait disabled:opacity-70"
-        aria-pressed={completed}
-        aria-label={`${label} — ${completed ? "completed" : "not completed"}, tap to toggle`}
-        disabled={pending}
-        onClick={() => onToggle(square)}
-      >
-        {content}
-      </button>
-      {completed &&
-        latestCompletionDate &&
-        historyDateButton("Completed:", formatCompletionDate(latestCompletionDate))}
-    </div>
-  );
+return (
+  <div className={sharedClassName}>
+    {completed && (
+      <Check
+        aria-hidden="true"
+        className="text-success-foreground absolute top-1 right-1 h-3.5 w-3.5 sm:h-4 sm:w-4"
+      />
+    )}
+    <button
+      type="button"
+      className="flex w-full flex-1 flex-col items-center justify-center gap-0.5 disabled:cursor-wait disabled:opacity-70"
+      aria-pressed={completed}
+      aria-label={`${label} — ${completed ? "completed" : "not completed"}, tap to toggle`}
+      disabled={pending}
+      onClick={() => onToggle(square)}
+    >
+      {content}
+    </button>
+    {completed &&
+      latestCompletionDate &&
+      historyDateButton("Completed:", formatCompletionDate(latestCompletionDate))}
+  </div>
+);
 ```
 
 (`sharedClassName` already includes `relative`, line 351, so the icon's `absolute` positioning is relative to the square, not the page.)
@@ -566,6 +574,7 @@ This gives a three-tier visual progression that's readable at a glance without r
 - [ ] **Step 3: Manual verification**
 
 Run `npm run dev`, open a card with both CHECK and COUNTER squares in various states (not started / in progress / complete), and confirm:
+
 - Completed CHECK squares show a checkmark icon in the top-right corner.
 - Goal-reached COUNTER squares show the same checkmark.
 - In-progress COUNTER squares are visibly outlined in teal (not just a faint tint), distinct from not-started squares.
@@ -585,13 +594,15 @@ git commit -m "fix: stop conveying bingo-square completion state by color alone"
 ## Task 5: Add missing focus-visible rings for keyboard users
 
 **Files:**
+
 - Modify: `src/components/ui/segmented-control.tsx:70-77`
 - Modify: `src/components/bingo-grid.tsx:388-400,407-427,442-453`
 - Modify: `src/components/completion-history-modal.tsx:158-165,189-203,223-230`
 
-**Background:** `Button`, `Input`, and `Switch` all share the same focus-visible treatment (`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`, verified 4.60:1 ring-vs-background contrast in both audits). `SegmentedControl`'s radio buttons and every interactive element inside `BingoGrid`/`CompletionHistoryModal` are missing it entirely — they fall back to the browser's native outline (not suppressed anywhere, so not *invisible*, just visually inconsistent with the rest of the app, and on some browser/OS themes a thin default outline against small colorful squares is hard to see).
+**Background:** `Button`, `Input`, and `Switch` all share the same focus-visible treatment (`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`, verified 4.60:1 ring-vs-background contrast in both audits). `SegmentedControl`'s radio buttons and every interactive element inside `BingoGrid`/`CompletionHistoryModal` are missing it entirely — they fall back to the browser's native outline (not suppressed anywhere, so not _invisible_, just visually inconsistent with the rest of the app, and on some browser/OS themes a thin default outline against small colorful squares is hard to see).
 
 The exact shared class string to add everywhere in this task:
+
 ```
 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background
 ```
@@ -660,6 +671,7 @@ git commit -m "fix: add visible focus rings to segmented control, bingo grid, an
 ## Task 6: Dialog focus-trap hook + test infrastructure
 
 **Files:**
+
 - Create: `src/lib/use-dialog-a11y.ts`
 - Create: `src/lib/use-dialog-a11y.test.tsx`
 - Create: `vitest.setup.ts`
@@ -668,6 +680,7 @@ git commit -m "fix: add visible focus rings to segmented control, bingo grid, an
 - Modify: `src/components/completion-history-modal.tsx:1,39-93,144-155`
 
 **Interfaces:**
+
 - Produces: `useDialogA11y(containerRef: RefObject<HTMLElement | null>, onClose: () => void): void` — a hook that, for the lifetime of the calling component: moves focus to the first focusable element inside `containerRef` on mount, traps Tab/Shift+Tab within it, calls `onClose()` on Escape, and restores focus to whatever was focused before mount when the component unmounts. Used by `CompletionHistoryModal` in this task and by `UncheckConfirmDialog` in Task 7.
 
 **Background:** neither of this app's two dialogs (`CompletionHistoryModal`, and the inline "un-check" `alertdialog` in `bingo-grid.tsx`) traps focus, moves focus in on open, or returns focus on close — a sighted keyboard user can Tab straight out of an open dialog into the page behind it. `CompletionHistoryModal` does at least close on Escape today (a manual `keydown` listener, lines 84–93); the `alertdialog` doesn't even have that. This task builds the shared fix once; Task 7 reuses it. This is also the first component-level test in the repo, so it adds the (currently entirely absent) jsdom + React Testing Library infrastructure.
@@ -796,10 +809,7 @@ const FOCUSABLE_SELECTOR =
  * before; while mounted, traps Tab/Shift+Tab within the container and calls
  * `onClose` on Escape; on unmount, restores focus to the remembered element.
  */
-export function useDialogA11y(
-  containerRef: RefObject<HTMLElement | null>,
-  onClose: () => void,
-) {
+export function useDialogA11y(containerRef: RefObject<HTMLElement | null>, onClose: () => void) {
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -852,33 +862,38 @@ Expected: PASS (5/5)
 In `src/components/completion-history-modal.tsx`:
 
 Add to the imports (line 1–9 area):
+
 ```typescript
 import { useEffect, useRef, useState } from "react";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 ```
+
 (`useRef` is new; the rest of the import line already exists.)
 
 Remove the manual Escape-key effect (lines 84–93):
-```typescript
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
 
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+```typescript
+useEffect(() => {
+  function handleKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      onClose();
+    }
+  }
+
+  document.addEventListener("keydown", handleKeyDown);
+  return () => document.removeEventListener("keydown", handleKeyDown);
+}, [onClose]);
 ```
 
 Add a ref and call the hook, right after the component's other `useState` declarations (after line 51):
+
 ```typescript
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogA11y(dialogRef, onClose);
+const dialogRef = useRef<HTMLDivElement>(null);
+useDialogA11y(dialogRef, onClose);
 ```
 
 Attach the ref and `tabIndex={-1}` to the dialog panel (lines 149–155):
+
 ```tsx
       <div
         ref={dialogRef}
@@ -910,10 +925,12 @@ git commit -m "feat: add dialog focus-trap hook with test infra, wire into compl
 ## Task 7: Extract and fix the un-check confirmation dialog
 
 **Files:**
+
 - Create: `src/components/uncheck-confirm-dialog.tsx`
 - Modify: `src/components/bingo-grid.tsx:1-14,274-312`
 
 **Interfaces:**
+
 - Consumes: `useDialogA11y` from `src/lib/use-dialog-a11y.ts` (Task 6).
 - Produces: `UncheckConfirmDialog({ label, onCancel, onConfirm }: { label: string; onCancel: () => void; onConfirm: () => void })` — a standalone component, importable and testable independent of `BingoGrid`.
 
@@ -958,20 +975,20 @@ export function UncheckConfirmDialog({ label, onCancel, onConfirm }: UncheckConf
         onClick={(event) => event.stopPropagation()}
       >
         <p className="text-sm">
-          Undo <span className="font-bold">{label}</span>? This permanently deletes its
-          completion history.
+          Undo <span className="font-bold">{label}</span>? This permanently deletes its completion
+          history.
         </p>
         <div className="flex justify-end gap-2">
           <button
             type="button"
-            className="border-control-border bg-card text-card-foreground rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             onClick={onCancel}
           >
             Cancel
           </button>
           <button
             type="button"
-            className="border-destructive bg-destructive text-destructive-foreground rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="border-destructive bg-destructive text-destructive-foreground focus-visible:ring-ring focus-visible:ring-offset-background rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             onClick={onConfirm}
           >
             Undo
@@ -986,6 +1003,7 @@ export function UncheckConfirmDialog({ label, onCancel, onConfirm }: UncheckConf
 - [ ] **Step 2: Replace the inline dialog in `bingo-grid.tsx`**
 
 Add the import near the top of `src/components/bingo-grid.tsx` (alongside the other component imports, e.g. after the `BingoCelebration` import at line 14):
+
 ```typescript
 import { UncheckConfirmDialog } from "@/components/uncheck-confirm-dialog";
 ```
@@ -993,61 +1011,65 @@ import { UncheckConfirmDialog } from "@/components/uncheck-confirm-dialog";
 Replace the entire block at lines 274–312:
 
 ```tsx
-      {squareToUncheck && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-          onClick={() => setSquareToUncheck(null)}
-        >
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-label={`Undo ${squareToUncheck.label}?`}
-            className="border-border bg-card text-card-foreground mx-4 flex w-full max-w-sm flex-col gap-3 rounded-[var(--radius-sm)] border-2 p-4"
-            onClick={(event) => event.stopPropagation()}
+{
+  squareToUncheck && (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+      onClick={() => setSquareToUncheck(null)}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={`Undo ${squareToUncheck.label}?`}
+        className="border-border bg-card text-card-foreground mx-4 flex w-full max-w-sm flex-col gap-3 rounded-[var(--radius-sm)] border-2 p-4"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <p className="text-sm">
+          Undo <span className="font-bold">{squareToUncheck.label}</span>? This permanently deletes
+          its completion history.
+        </p>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            className="border-border bg-card text-card-foreground rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium"
+            onClick={() => setSquareToUncheck(null)}
           >
-            <p className="text-sm">
-              Undo <span className="font-bold">{squareToUncheck.label}</span>? This permanently
-              deletes its completion history.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="border-border bg-card text-card-foreground rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium"
-                onClick={() => setSquareToUncheck(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="border-destructive bg-destructive text-destructive-foreground rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium"
-                onClick={() => {
-                  const square = squareToUncheck;
-                  setSquareToUncheck(null);
-                  performToggle(square);
-                }}
-              >
-                Undo
-              </button>
-            </div>
-          </div>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="border-destructive bg-destructive text-destructive-foreground rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium"
+            onClick={() => {
+              const square = squareToUncheck;
+              setSquareToUncheck(null);
+              performToggle(square);
+            }}
+          >
+            Undo
+          </button>
         </div>
-      )}
+      </div>
+    </div>
+  );
+}
 ```
 
 with:
 
 ```tsx
-      {squareToUncheck && (
-        <UncheckConfirmDialog
-          label={squareToUncheck.label}
-          onCancel={() => setSquareToUncheck(null)}
-          onConfirm={() => {
-            const square = squareToUncheck;
-            setSquareToUncheck(null);
-            performToggle(square);
-          }}
-        />
-      )}
+{
+  squareToUncheck && (
+    <UncheckConfirmDialog
+      label={squareToUncheck.label}
+      onCancel={() => setSquareToUncheck(null)}
+      onConfirm={() => {
+        const square = squareToUncheck;
+        setSquareToUncheck(null);
+        performToggle(square);
+      }}
+    />
+  );
+}
 ```
 
 - [ ] **Step 3: Manual verification**
@@ -1069,6 +1091,7 @@ git commit -m "refactor: extract un-check confirmation dialog with focus trap an
 ## Task 8: Make the truncated-label tooltip visible on keyboard focus
 
 **Files:**
+
 - Modify: `src/components/bingo-grid.tsx:372-386`
 
 **Background:** square labels are visually clamped (`line-clamp-3`/`line-clamp-4`) with the full text exposed via a tooltip that only appears on `group-hover` (line 381) — a keyboard-only sighted user tabbing to a square with a long, truncated label has no way to see the full text. (Screen-reader users are unaffected since the underlying text node isn't DOM-truncated.)
@@ -1078,13 +1101,15 @@ git commit -m "refactor: extract un-check confirmation dialog with focus trap an
 In `src/components/bingo-grid.tsx`, `renderLabel` (lines 372–386), change the tooltip span's className (line 381) from:
 
 ```tsx
-        className="border-border bg-card text-card-foreground pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-[9rem] -translate-x-1/2 scale-95 rounded-[var(--radius-sm)] border px-2 py-1 text-center text-[0.65rem] leading-snug font-medium opacity-0 shadow-lg transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 group-hover:delay-[700ms] sm:text-xs"
+className =
+  "border-border bg-card text-card-foreground pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-[9rem] -translate-x-1/2 scale-95 rounded-[var(--radius-sm)] border px-2 py-1 text-center text-[0.65rem] leading-snug font-medium opacity-0 shadow-lg transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 group-hover:delay-[700ms] sm:text-xs";
 ```
 
 to:
 
 ```tsx
-        className="border-border bg-card text-card-foreground pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-[9rem] -translate-x-1/2 scale-95 rounded-[var(--radius-sm)] border px-2 py-1 text-center text-[0.65rem] leading-snug font-medium opacity-0 shadow-lg transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 group-hover:delay-[700ms] group-focus-within:scale-100 group-focus-within:opacity-100 sm:text-xs"
+className =
+  "border-border bg-card text-card-foreground pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-[9rem] -translate-x-1/2 scale-95 rounded-[var(--radius-sm)] border px-2 py-1 text-center text-[0.65rem] leading-snug font-medium opacity-0 shadow-lg transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 group-hover:delay-[700ms] group-focus-within:scale-100 group-focus-within:opacity-100 sm:text-xs";
 ```
 
 (`group-focus-within` fires as soon as any descendant of the `group` — the square's button — has focus, so it shows immediately on keyboard focus rather than waiting for the hover delay, which only matters for a mouse.)
@@ -1108,16 +1133,18 @@ git commit -m "fix: show truncated square label tooltip on keyboard focus, not j
 ## Task 9: Row/column context for screen readers + name the completed line
 
 **Files:**
+
 - Create: `src/lib/cards/celebration-text.ts`
 - Create: `src/lib/cards/celebration-text.test.ts`
 - Modify: `src/components/bingo-grid.tsx:56-111,237-249,317-335,344,409-410,421-422,447-448`
 - Modify: `src/components/bingo-celebration.tsx`
 
 **Interfaces:**
+
 - Consumes: `BingoLine`/`BingoLineType` from `src/lib/cards/progress.ts` (existing, unchanged).
 - Produces: `describeLine(line: BingoLine): string` and `buildLineSrText(lines: BingoLine[], fallback: string): string` from the new `celebration-text.ts` (pure, unit-testable, no DOM needed). `BingoCelebration` gains an optional `lines?: BingoLine[]` prop.
 
-**Background:** the audit's single biggest structural finding — screen-reader users get no row/column/diagonal positional information anywhere in the grid, and the win celebration's announcement ("Bingo! You completed a line.", already a `role="status"` live region — a genuinely good existing pattern) doesn't say *which* line. Rather than retrofitting `role="grid"`/`row`/`gridcell` (which per the ARIA Authoring Practices obligates a full roving-tabindex arrow-key navigation model the interaction design here doesn't have — adding the container roles without it is a known anti-pattern that can make screen-reader behavior *worse*, not better), this task takes the lower-risk, well-supported route: augment each control's accessible name with its position, and make the existing win announcement name the specific line.
+**Background:** the audit's single biggest structural finding — screen-reader users get no row/column/diagonal positional information anywhere in the grid, and the win celebration's announcement ("Bingo! You completed a line.", already a `role="status"` live region — a genuinely good existing pattern) doesn't say _which_ line. Rather than retrofitting `role="grid"`/`row`/`gridcell` (which per the ARIA Authoring Practices obligates a full roving-tabindex arrow-key navigation model the interaction design here doesn't have — adding the container roles without it is a known anti-pattern that can make screen-reader behavior _worse_, not better), this task takes the lower-risk, well-supported route: augment each control's accessible name with its position, and make the existing win announcement name the specific line.
 
 - [ ] **Step 1: Write the failing test for the pure line-naming logic**
 
@@ -1216,10 +1243,13 @@ Expected: PASS (6/6)
 - [ ] **Step 5: Track and pass through the newly-completed lines**
 
 In `src/components/bingo-grid.tsx`, add a new state declaration after `previousBlackoutRef` (line 79):
+
 ```typescript
-  const [newLines, setNewLines] = useState<BingoLine[]>([]);
+const [newLines, setNewLines] = useState<BingoLine[]>([]);
 ```
+
 Add the import for the type, alongside the existing `getBingoLines` import (line 6):
+
 ```typescript
 import { getBingoLines, type BingoLine } from "@/lib/cards/progress";
 ```
@@ -1227,60 +1257,69 @@ import { getBingoLines, type BingoLine } from "@/lib/cards/progress";
 Replace the effect body (lines 81–111) — same logic, but capturing the actual newly-completed `BingoLine[]` instead of only a boolean:
 
 ```typescript
-  useEffect(() => {
-    const doneByPosition = new Map<number, boolean>();
-    for (const square of squares) {
-      doneByPosition.set(square.position, isSquareDone(square, completedSquareIds, counts));
-    }
+useEffect(() => {
+  const doneByPosition = new Map<number, boolean>();
+  for (const square of squares) {
+    doneByPosition.set(square.position, isSquareDone(square, completedSquareIds, counts));
+  }
 
-    const currentLines = getBingoLines(gridSize, doneByPosition);
-    const currentLineKeys = new Set(currentLines.map((line) => `${line.type}-${line.index}`));
-    const previousLineKeys = previousLineKeysRef.current;
-    previousLineKeysRef.current = currentLineKeys;
+  const currentLines = getBingoLines(gridSize, doneByPosition);
+  const currentLineKeys = new Set(currentLines.map((line) => `${line.type}-${line.index}`));
+  const previousLineKeys = previousLineKeysRef.current;
+  previousLineKeysRef.current = currentLineKeys;
 
-    const isBlackout = squares.length > 0 && squares.every((square) =>
-      isSquareDone(square, completedSquareIds, counts),
-    );
-    const previousBlackout = previousBlackoutRef.current;
-    previousBlackoutRef.current = isBlackout;
+  const isBlackout =
+    squares.length > 0 &&
+    squares.every((square) => isSquareDone(square, completedSquareIds, counts));
+  const previousBlackout = previousBlackoutRef.current;
+  previousBlackoutRef.current = isBlackout;
 
-    // Seed on mount without celebrating lines/blackout that were already complete on load.
-    if (previousLineKeys === null) return;
+  // Seed on mount without celebrating lines/blackout that were already complete on load.
+  if (previousLineKeys === null) return;
 
-    const isNewBlackout = previousBlackout !== null && !previousBlackout && isBlackout;
-    if (isNewBlackout) {
-      setBlackoutTrigger((prev) => prev + 1);
-      return;
-    }
+  const isNewBlackout = previousBlackout !== null && !previousBlackout && isBlackout;
+  if (isNewBlackout) {
+    setBlackoutTrigger((prev) => prev + 1);
+    return;
+  }
 
-    const linesJustCompleted = currentLines.filter(
-      (line) => !previousLineKeys.has(`${line.type}-${line.index}`),
-    );
-    if (linesJustCompleted.length > 0) {
-      setNewLines(linesJustCompleted);
-      setCelebrationTrigger((prev) => prev + 1);
-    }
-  }, [completedSquareIds, counts, squares, gridSize]);
+  const linesJustCompleted = currentLines.filter(
+    (line) => !previousLineKeys.has(`${line.type}-${line.index}`),
+  );
+  if (linesJustCompleted.length > 0) {
+    setNewLines(linesJustCompleted);
+    setCelebrationTrigger((prev) => prev + 1);
+  }
+}, [completedSquareIds, counts, squares, gridSize]);
 ```
 
 Update the render (line 229) from:
+
 ```tsx
-      {celebrationTrigger > 0 && <BingoCelebration key={celebrationTrigger} />}
+{
+  celebrationTrigger > 0 && <BingoCelebration key={celebrationTrigger} />;
+}
 ```
+
 to:
+
 ```tsx
-      {celebrationTrigger > 0 && <BingoCelebration key={celebrationTrigger} lines={newLines} />}
+{
+  celebrationTrigger > 0 && <BingoCelebration key={celebrationTrigger} lines={newLines} />;
+}
 ```
 
 - [ ] **Step 6: Wire the line names into `BingoCelebration`**
 
 In `src/components/bingo-celebration.tsx`, add the import:
+
 ```typescript
 import type { BingoLine } from "@/lib/cards/progress";
 import { buildLineSrText } from "@/lib/cards/celebration-text";
 ```
 
 Add `lines` to the props interface:
+
 ```typescript
 export interface BingoCelebrationProps {
   variant?: BingoCelebrationVariant;
@@ -1289,6 +1328,7 @@ export interface BingoCelebrationProps {
 ```
 
 Update the component signature and the announcement paragraph:
+
 ```typescript
 export function BingoCelebration({ variant = "line", lines }: BingoCelebrationProps) {
   const config = CELEBRATION_CONFIG[variant];
@@ -1332,41 +1372,46 @@ function BingoSquareCell({
 ```
 
 Pass it from the call site (inside the `.map` in the main render, around line 237–248):
+
 ```tsx
-          <BingoSquareCell
-            key={square?.id ?? position}
-            square={square}
-            gridSize={gridSize}
-            completed={square ? completedSquareIds.has(square.id) : false}
-            count={square ? (counts[square.id] ?? 0) : 0}
-            latestCompletionDate={square ? latestCompletionDates[square.id] : undefined}
-            pending={square ? pendingSquareIds.has(square.id) : false}
-            onToggle={handleToggle}
-            onProgressChange={handleProgressChange}
-            onViewHistory={setHistorySquare}
-          />
+<BingoSquareCell
+  key={square?.id ?? position}
+  square={square}
+  gridSize={gridSize}
+  completed={square ? completedSquareIds.has(square.id) : false}
+  count={square ? (counts[square.id] ?? 0) : 0}
+  latestCompletionDate={square ? latestCompletionDates[square.id] : undefined}
+  pending={square ? pendingSquareIds.has(square.id) : false}
+  onToggle={handleToggle}
+  onProgressChange={handleProgressChange}
+  onViewHistory={setHistorySquare}
+/>
 ```
 
 Compute row/column right after the existing destructure (line 344):
+
 ```typescript
-  const { isFreeSpace, kind, label, goal } = square;
-  const row = Math.floor(square.position / gridSize) + 1;
-  const col = (square.position % gridSize) + 1;
+const { isFreeSpace, kind, label, goal } = square;
+const row = Math.floor(square.position / gridSize) + 1;
+const col = (square.position % gridSize) + 1;
 ```
 
 Update the three existing `aria-label`s to include the position prefix:
 
 Decrement button (line 410):
+
 ```tsx
             aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Decrease progress on ${label}`}
 ```
 
 Increment button (line 422):
+
 ```tsx
             aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Increase progress on ${label}`}
 ```
 
 CHECK button (line 448):
+
 ```tsx
         aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — ${completed ? "completed" : "not completed"}, tap to toggle`}
 ```
@@ -1390,6 +1435,7 @@ git commit -m "feat: announce which bingo line completed and add row/column cont
 ## Task 10: Label the history date inputs; fix validation-error semantics
 
 **Files:**
+
 - Modify: `src/components/completion-history-modal.tsx:181-213`
 - Modify: `src/app/dashboard/cards/_builder/card-settings-step.tsx:66-68`
 - Modify: `src/app/dashboard/cards/_builder/square-entry-step.tsx:105-107`
@@ -1403,36 +1449,38 @@ git commit -m "feat: announce which bingo line completed and add row/column cont
 In `src/components/completion-history-modal.tsx`, inside the `entries.map` (starting line 183), the `<input type="date">` (lines 189–203) currently has no `aria-label`. Add one built from the entry's position, since individual completion entries don't have their own human name:
 
 ```tsx
-              {entries.map((entry, index) => {
-                const draftValue = draftValues[entry.id] ?? isoToDateInputValue(entry.completedAt);
-                const rowError = rowErrors[entry.id];
+{
+  entries.map((entry, index) => {
+    const draftValue = draftValues[entry.id] ?? isoToDateInputValue(entry.completedAt);
+    const rowError = rowErrors[entry.id];
 
-                return (
-                  <li key={entry.id} className="flex flex-col gap-1">
-                    <input
-                      type="date"
-                      aria-label={`Completion date, entry ${index + 1} of ${entries.length}`}
-                      className="border-control-border bg-card text-card-foreground w-full rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                      value={draftValue}
-                      onChange={(event) =>
-                        setDraftValues((prev) => ({ ...prev, [entry.id]: event.target.value }))
-                      }
-                      onKeyDown={(event) => {
-                        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-                          event.preventDefault();
-                          handleSaveAll();
-                        }
-                      }}
-                      disabled={saving}
-                    />
-                    {rowError && (
-                      <p role="alert" className="text-destructive text-xs">
-                        {rowError}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
+    return (
+      <li key={entry.id} className="flex flex-col gap-1">
+        <input
+          type="date"
+          aria-label={`Completion date, entry ${index + 1} of ${entries.length}`}
+          className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-full rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+          value={draftValue}
+          onChange={(event) =>
+            setDraftValues((prev) => ({ ...prev, [entry.id]: event.target.value }))
+          }
+          onKeyDown={(event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+              event.preventDefault();
+              handleSaveAll();
+            }
+          }}
+          disabled={saving}
+        />
+        {rowError && (
+          <p role="alert" className="text-destructive text-xs">
+            {rowError}
+          </p>
+        )}
+      </li>
+    );
+  });
+}
 ```
 
 (Only the added `index` parameter to `.map` and the new `aria-label` line are functional changes — the `className` shown already reflects Tasks 2 and 5's edits landing first in the sequence.)
@@ -1442,19 +1490,21 @@ In `src/components/completion-history-modal.tsx`, inside the `entries.map` (star
 In `src/app/dashboard/cards/_builder/card-settings-step.tsx`, lines 66–68, change:
 
 ```tsx
-          {nameError ? (
-            <p className="text-sm text-primary">{nameError}</p>
-          ) : null}
+{
+  nameError ? <p className="text-primary text-sm">{nameError}</p> : null;
+}
 ```
 
 to:
 
 ```tsx
-          {nameError ? (
-            <p role="alert" className="text-destructive text-sm">
-              {nameError}
-            </p>
-          ) : null}
+{
+  nameError ? (
+    <p role="alert" className="text-destructive text-sm">
+      {nameError}
+    </p>
+  ) : null;
+}
 ```
 
 - [ ] **Step 3: Fix the square-entry-step label-required error**
@@ -1462,19 +1512,21 @@ to:
 In `src/app/dashboard/cards/_builder/square-entry-step.tsx`, line 105–107, change:
 
 ```tsx
-            {errorIndex === index ? (
-              <p className="text-sm text-primary">Give this square a label</p>
-            ) : null}
+{
+  errorIndex === index ? <p className="text-primary text-sm">Give this square a label</p> : null;
+}
 ```
 
 to:
 
 ```tsx
-            {errorIndex === index ? (
-              <p role="alert" className="text-destructive text-sm">
-                Give this square a label
-              </p>
-            ) : null}
+{
+  errorIndex === index ? (
+    <p role="alert" className="text-destructive text-sm">
+      Give this square a label
+    </p>
+  ) : null;
+}
 ```
 
 - [ ] **Step 4: Fix the review-step save error**
@@ -1482,17 +1534,21 @@ to:
 In `src/app/dashboard/cards/_builder/review-step.tsx`, line 89, change:
 
 ```tsx
-        {error ? <p className="text-sm text-primary">{error}</p> : null}
+{
+  error ? <p className="text-primary text-sm">{error}</p> : null;
+}
 ```
 
 to:
 
 ```tsx
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
+{
+  error ? (
+    <p role="alert" className="text-destructive text-sm">
+      {error}
+    </p>
+  ) : null;
+}
 ```
 
 - [ ] **Step 5: Fix the delete-card-button error**
@@ -1500,17 +1556,21 @@ to:
 In `src/app/dashboard/cards/[id]/edit/delete-card-button.tsx`, line 44, change:
 
 ```tsx
-      {error ? <p className="text-sm text-primary">{error}</p> : null}
+{
+  error ? <p className="text-primary text-sm">{error}</p> : null;
+}
 ```
 
 to:
 
 ```tsx
-      {error ? (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      ) : null}
+{
+  error ? (
+    <p role="alert" className="text-destructive text-sm">
+      {error}
+    </p>
+  ) : null;
+}
 ```
 
 - [ ] **Step 6: Manual verification**
@@ -1532,6 +1592,7 @@ git commit -m "fix: label completion-history date inputs and announce validation
 ## Task 11: Fix heading hierarchy on the card-builder pages
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/new/page.tsx:14-21`
 - Modify: `src/app/dashboard/cards/[id]/edit/page.tsx:42-55`
 
@@ -1542,71 +1603,71 @@ git commit -m "fix: label completion-history date inputs and announce validation
 In `src/app/dashboard/cards/new/page.tsx`, change:
 
 ```tsx
-  return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <Link href="/dashboard" className="text-sm text-muted-foreground">
-        ← Back to your cards
-      </Link>
-      <CardBuilder mode="create" onSave={saveCard} />
-    </div>
-  );
+return (
+  <div className="mx-auto flex max-w-xl flex-col gap-6">
+    <Link href="/dashboard" className="text-muted-foreground text-sm">
+      ← Back to your cards
+    </Link>
+    <CardBuilder mode="create" onSave={saveCard} />
+  </div>
+);
 ```
 
 to:
 
 ```tsx
-  return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <h1 className="sr-only">Build a new card</h1>
-      <Link href="/dashboard" className="text-sm text-muted-foreground">
-        ← Back to your cards
-      </Link>
-      <CardBuilder mode="create" onSave={saveCard} />
-    </div>
-  );
+return (
+  <div className="mx-auto flex max-w-xl flex-col gap-6">
+    <h1 className="sr-only">Build a new card</h1>
+    <Link href="/dashboard" className="text-muted-foreground text-sm">
+      ← Back to your cards
+    </Link>
+    <CardBuilder mode="create" onSave={saveCard} />
+  </div>
+);
 ```
 
-(Visually hidden, not a visible duplicate, since the builder's own `CardTitle` already shows "Build a new card 🎲" on screen — the page just needs *some* `h1` in the document outline above it.)
+(Visually hidden, not a visible duplicate, since the builder's own `CardTitle` already shows "Build a new card 🎲" on screen — the page just needs _some_ `h1` in the document outline above it.)
 
 - [ ] **Step 2: Add a visually-hidden `h1` to the edit-card page**
 
 In `src/app/dashboard/cards/[id]/edit/page.tsx`, change:
 
 ```tsx
-  return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <Link href="/dashboard" className="text-sm text-muted-foreground">
-        ← Back to your cards
-      </Link>
-      <CardBuilder
-        mode="edit"
-        initialSettings={initialSettings}
-        initialSquares={initialSquares}
-        onSave={updateCard.bind(null, card.id)}
-      />
-      <DeleteCardButton onDelete={deleteCard.bind(null, card.id)} />
-    </div>
-  );
+return (
+  <div className="mx-auto flex max-w-xl flex-col gap-6">
+    <Link href="/dashboard" className="text-muted-foreground text-sm">
+      ← Back to your cards
+    </Link>
+    <CardBuilder
+      mode="edit"
+      initialSettings={initialSettings}
+      initialSquares={initialSquares}
+      onSave={updateCard.bind(null, card.id)}
+    />
+    <DeleteCardButton onDelete={deleteCard.bind(null, card.id)} />
+  </div>
+);
 ```
 
 to:
 
 ```tsx
-  return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <h1 className="sr-only">Edit {card.name}</h1>
-      <Link href="/dashboard" className="text-sm text-muted-foreground">
-        ← Back to your cards
-      </Link>
-      <CardBuilder
-        mode="edit"
-        initialSettings={initialSettings}
-        initialSquares={initialSquares}
-        onSave={updateCard.bind(null, card.id)}
-      />
-      <DeleteCardButton onDelete={deleteCard.bind(null, card.id)} />
-    </div>
-  );
+return (
+  <div className="mx-auto flex max-w-xl flex-col gap-6">
+    <h1 className="sr-only">Edit {card.name}</h1>
+    <Link href="/dashboard" className="text-muted-foreground text-sm">
+      ← Back to your cards
+    </Link>
+    <CardBuilder
+      mode="edit"
+      initialSettings={initialSettings}
+      initialSquares={initialSquares}
+      onSave={updateCard.bind(null, card.id)}
+    />
+    <DeleteCardButton onDelete={deleteCard.bind(null, card.id)} />
+  </div>
+);
 ```
 
 - [ ] **Step 3: Manual verification**
@@ -1628,6 +1689,7 @@ git commit -m "fix: add page-level h1 to card builder pages to fix heading hiera
 ## Task 12: Hide decorative emoji from screen readers
 
 **Files:**
+
 - Modify: `src/app/page.tsx:24-26`
 - Modify: `src/app/dashboard/page.tsx:39`
 - Modify: `src/components/mini-bingo-preview.tsx:16`
@@ -1642,17 +1704,17 @@ git commit -m "fix: add page-level h1 to card builder pages to fix heading hiera
 In `src/app/page.tsx`, lines 24–26, change:
 
 ```tsx
-          <span className="inline-flex items-center gap-2 rounded-full border-2 border-border bg-card px-4 py-1.5 text-sm font-bold">
-            🎉 goal &amp; event bingo, made fun
-          </span>
+<span className="border-border bg-card inline-flex items-center gap-2 rounded-full border-2 px-4 py-1.5 text-sm font-bold">
+  🎉 goal &amp; event bingo, made fun
+</span>
 ```
 
 to:
 
 ```tsx
-          <span className="inline-flex items-center gap-2 rounded-full border-2 border-border bg-card px-4 py-1.5 text-sm font-bold">
-            <span aria-hidden="true">🎉</span> goal &amp; event bingo, made fun
-          </span>
+<span className="border-border bg-card inline-flex items-center gap-2 rounded-full border-2 px-4 py-1.5 text-sm font-bold">
+  <span aria-hidden="true">🎉</span> goal &amp; event bingo, made fun
+</span>
 ```
 
 - [ ] **Step 2: Dashboard empty-state emoji**
@@ -1660,13 +1722,15 @@ to:
 In `src/app/dashboard/page.tsx`, line 39, change:
 
 ```tsx
-            <span className="text-5xl">🎲</span>
+<span className="text-5xl">🎲</span>
 ```
 
 to:
 
 ```tsx
-            <span aria-hidden="true" className="text-5xl">🎲</span>
+<span aria-hidden="true" className="text-5xl">
+  🎲
+</span>
 ```
 
 - [ ] **Step 3: Decorative mini bingo preview**
@@ -1685,54 +1749,51 @@ In `src/components/mini-bingo-preview.tsx`, line 16, the outer decorative previe
 In `src/app/dashboard/cards/_builder/card-settings-step.tsx`, line 49, change:
 
 ```tsx
-        <CardTitle>{locked ? "Edit card ✏️" : "Build a new card 🎲"}</CardTitle>
+<CardTitle>{locked ? "Edit card ✏️" : "Build a new card 🎲"}</CardTitle>
 ```
 
 to:
 
 ```tsx
-        <CardTitle>
-          {locked ? (
-            <>
-              Edit card <span aria-hidden="true">✏️</span>
-            </>
-          ) : (
-            <>
-              Build a new card <span aria-hidden="true">🎲</span>
-            </>
-          )}
-        </CardTitle>
+<CardTitle>
+  {locked ? (
+    <>
+      Edit card <span aria-hidden="true">✏️</span>
+    </>
+  ) : (
+    <>
+      Build a new card <span aria-hidden="true">🎲</span>
+    </>
+  )}
+</CardTitle>
 ```
 
 In `src/app/dashboard/cards/_builder/square-entry-step.tsx`, line 84, change:
 
 ```tsx
-        <CardTitle>Fill in your squares 📝</CardTitle>
+<CardTitle>Fill in your squares 📝</CardTitle>
 ```
 
 to:
 
 ```tsx
-        <CardTitle>
-          Fill in your squares <span aria-hidden="true">📝</span>
-        </CardTitle>
+<CardTitle>
+  Fill in your squares <span aria-hidden="true">📝</span>
+</CardTitle>
 ```
 
 In `src/app/dashboard/cards/_builder/review-step.tsx`, lines 66–68, change:
 
 ```tsx
-        <CardTitle>
-          {mode === "edit" ? "Review your changes 🎉" : "Review your card 🎉"}
-        </CardTitle>
+<CardTitle>{mode === "edit" ? "Review your changes 🎉" : "Review your card 🎉"}</CardTitle>
 ```
 
 to:
 
 ```tsx
-        <CardTitle>
-          {mode === "edit" ? "Review your changes" : "Review your card"}{" "}
-          <span aria-hidden="true">🎉</span>
-        </CardTitle>
+<CardTitle>
+  {mode === "edit" ? "Review your changes" : "Review your card"} <span aria-hidden="true">🎉</span>
+</CardTitle>
 ```
 
 - [ ] **Step 5: Manual verification**
@@ -1754,6 +1815,7 @@ git commit -m "fix: hide decorative emoji from screen readers"
 ## Task 13: Skip link, navigation landmark, and loading live region
 
 **Files:**
+
 - Modify: `src/app/layout.tsx`
 - Modify: `src/app/page.tsx:11`
 - Modify: `src/app/dashboard/layout.tsx`
@@ -1766,51 +1828,53 @@ git commit -m "fix: hide decorative emoji from screen readers"
 In `src/app/layout.tsx`, change:
 
 ```tsx
-    <html
-      lang="en"
-      className={`${display.variable} ${body.variable} h-full antialiased`}
-    >
-      <body className="flex min-h-full flex-col">{children}</body>
-    </html>
+<html lang="en" className={`${display.variable} ${body.variable} h-full antialiased`}>
+  <body className="flex min-h-full flex-col">{children}</body>
+</html>
 ```
 
 to:
 
 ```tsx
-    <html
-      lang="en"
-      className={`${display.variable} ${body.variable} h-full antialiased`}
+<html lang="en" className={`${display.variable} ${body.variable} h-full antialiased`}>
+  <body className="flex min-h-full flex-col">
+    <a
+      href="#main-content"
+      className="bg-primary text-primary-foreground sr-only rounded-[var(--radius-sm)] px-4 py-2 text-sm font-semibold focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
     >
-      <body className="flex min-h-full flex-col">
-        <a
-          href="#main-content"
-          className="bg-primary text-primary-foreground sr-only rounded-[var(--radius-sm)] px-4 py-2 text-sm font-semibold focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
-        >
-          Skip to main content
-        </a>
-        {children}
-      </body>
-    </html>
+      Skip to main content
+    </a>
+    {children}
+  </body>
+</html>
 ```
 
 - [ ] **Step 2: Give both `<main>` elements the matching id**
 
 In `src/app/page.tsx`, line 11, change:
+
 ```tsx
     <main className="relative flex flex-1 flex-col items-center overflow-hidden">
 ```
+
 to:
+
 ```tsx
     <main id="main-content" className="relative flex flex-1 flex-col items-center overflow-hidden">
 ```
 
 In `src/app/dashboard/layout.tsx`, line 30, change:
+
 ```tsx
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
+<main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
 ```
+
 to:
+
 ```tsx
-      <main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
+<main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+  {children}
+</main>
 ```
 
 - [ ] **Step 3: Wrap the dashboard header's navigational links in a `<nav>` landmark**
@@ -1818,46 +1882,40 @@ to:
 In `src/app/dashboard/layout.tsx`, change:
 
 ```tsx
-      <header className="sticky top-0 z-20 border-b-2 border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <Link
-            href="/dashboard"
-            className="shrink-0 font-display text-xl font-bold"
-          >
-            Bingoal
-          </Link>
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="hidden min-w-0 truncate text-sm text-muted-foreground sm:inline">
-              {user?.email}
-            </span>
-            <SignOutButton />
-          </div>
-        </div>
-      </header>
+<header className="border-border bg-background/80 sticky top-0 z-20 border-b-2 backdrop-blur">
+  <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-3">
+    <Link href="/dashboard" className="font-display shrink-0 text-xl font-bold">
+      Bingoal
+    </Link>
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="text-muted-foreground hidden min-w-0 truncate text-sm sm:inline">
+        {user?.email}
+      </span>
+      <SignOutButton />
+    </div>
+  </div>
+</header>
 ```
 
 to:
 
 ```tsx
-      <header className="sticky top-0 z-20 border-b-2 border-border bg-background/80 backdrop-blur">
-        <nav
-          aria-label="Main"
-          className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-3"
-        >
-          <Link
-            href="/dashboard"
-            className="shrink-0 font-display text-xl font-bold"
-          >
-            Bingoal
-          </Link>
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="hidden min-w-0 truncate text-sm text-muted-foreground sm:inline">
-              {user?.email}
-            </span>
-            <SignOutButton />
-          </div>
-        </nav>
-      </header>
+<header className="border-border bg-background/80 sticky top-0 z-20 border-b-2 backdrop-blur">
+  <nav
+    aria-label="Main"
+    className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-3"
+  >
+    <Link href="/dashboard" className="font-display shrink-0 text-xl font-bold">
+      Bingoal
+    </Link>
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="text-muted-foreground hidden min-w-0 truncate text-sm sm:inline">
+        {user?.email}
+      </span>
+      <SignOutButton />
+    </div>
+  </nav>
+</header>
 ```
 
 - [ ] **Step 4: Make the completion-history loading state a live region**
@@ -1865,17 +1923,21 @@ to:
 In `src/components/completion-history-modal.tsx`, line 169, change:
 
 ```tsx
-          {loading && <p className="text-sm">Loading…</p>}
+{
+  loading && <p className="text-sm">Loading…</p>;
+}
 ```
 
 to:
 
 ```tsx
-          {loading && (
-            <p role="status" className="text-sm">
-              Loading…
-            </p>
-          )}
+{
+  loading && (
+    <p role="status" className="text-sm">
+      Loading…
+    </p>
+  );
+}
 ```
 
 - [ ] **Step 5: Manual verification**
@@ -1897,10 +1959,11 @@ git commit -m "fix: add skip link, nav landmark, and loading live region"
 ## Self-Review Notes
 
 **Spec coverage against issue #17's five named areas:**
-- *Color contrast* — Tasks 1, 2, 3 (primary/destructive/control-border/wordmark tokens, all verified by automated test against the actual WCAG formula).
-- *Focus states* — Task 5 (missing focus-visible rings) and Tasks 6–7 (focus trap/initial-focus/focus-return for both dialogs).
-- *Keyboard navigation* — Tasks 6–8 (dialog Tab-trapping and Escape, keyboard-visible tooltip). `SegmentedControl`'s existing arrow-key roving-tabindex navigation was already correct and is untouched.
-- *Labels* — Tasks 4 (non-color state), 10 (date-input labels, error announcements), 11 (heading hierarchy), 12 (decorative emoji).
-- *Screen-reader behavior* — Tasks 4, 9 (row/column context + named line-completion announcement), 10, 12, 13 (skip link, nav landmark, loading live region).
+
+- _Color contrast_ — Tasks 1, 2, 3 (primary/destructive/control-border/wordmark tokens, all verified by automated test against the actual WCAG formula).
+- _Focus states_ — Task 5 (missing focus-visible rings) and Tasks 6–7 (focus trap/initial-focus/focus-return for both dialogs).
+- _Keyboard navigation_ — Tasks 6–8 (dialog Tab-trapping and Escape, keyboard-visible tooltip). `SegmentedControl`'s existing arrow-key roving-tabindex navigation was already correct and is untouched.
+- _Labels_ — Tasks 4 (non-color state), 10 (date-input labels, error announcements), 11 (heading hierarchy), 12 (decorative emoji).
+- _Screen-reader behavior_ — Tasks 4, 9 (row/column context + named line-completion announcement), 10, 12, 13 (skip link, nav landmark, loading live region).
 
 **Explicitly out of scope, and why:** a full `role="grid"`/`row`/`gridcell` re-architecture of `BingoGrid` was considered and rejected (Task 9's background section) — it would obligate a roving-tabindex arrow-key navigation model this app's interaction design doesn't have, and adding the container roles without it is a known anti-pattern that can make screen-reader behavior worse. Tightening `eslint-plugin-jsx-a11y` coverage (currently only 6 of the plugin's rules are enabled, all at `warn`) was also considered and left out — it's a CI/tooling improvement, not a fix to a specific WCAG failure, and enabling more rules risks surfacing warnings across unrelated code outside this issue's scope.

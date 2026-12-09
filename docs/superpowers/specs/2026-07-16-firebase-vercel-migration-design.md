@@ -73,12 +73,14 @@ Fly.io.
 ## Files affected
 
 **Remove:**
+
 - `src/lib/supabase/` (client.ts, server.ts, middleware.ts)
 - `prisma/` (schema.prisma, migrations)
 - `DATABASE_URL` / `DIRECT_URL` env vars
 - `@supabase/*`, `prisma`, `@prisma/client` dependencies
 
 **Add:**
+
 - `src/lib/firebase/client.ts` — Firebase JS SDK init (for the sign-in
   button)
 - `src/lib/firebase/admin.ts` — Firebase Admin SDK init (service account)
@@ -86,6 +88,7 @@ Fly.io.
   helpers replacing the Prisma calls
 
 **Rewrite:**
+
 - `src/lib/auth.ts` — `getUser()` reads and verifies the session cookie
 - `src/middleware.ts` — Node.js runtime, verifies session cookie via Admin
   SDK
@@ -95,6 +98,7 @@ Fly.io.
 - `src/components/sign-out-button.tsx`
 
 **Update:**
+
 - `AGENTS.md`, `docs/ARCHITECTURE.md`, `README.md`
 - `.env.example`
 - `package.json`

@@ -51,7 +51,7 @@ look at.
   `{ kind: "board" }` first, then one
   `{ kind: "footnote", number, squareId, label, completions, part, partCount }`
   per chunk of up to 9 completions. Footnote numbers and paging come from the
-  candidates *before* photos are resolved, so the numbering is stable and no
+  candidates _before_ photos are resolved, so the numbering is stable and no
   photo needs fetching to count pages.
 - **A photo that fails to load** and has no note becomes a "Photo unavailable"
   tile instead of being dropped. That keeps page and badge numbering identical

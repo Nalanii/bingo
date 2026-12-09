@@ -35,9 +35,7 @@ export async function updateCard(
   }
 
   const existingSquares = card.squares.filter((square) => !square.isFreeSpace);
-  const existingPositions = new Set(
-    existingSquares.map((square) => square.position),
-  );
+  const existingPositions = new Set(existingSquares.map((square) => square.position));
 
   if (squares.length !== existingSquares.length) {
     return { ok: false, error: "Square layout doesn't match this card." };
@@ -63,9 +61,7 @@ export async function updateCard(
     }
   }
 
-  const existingByPosition = new Map(
-    existingSquares.map((square) => [square.position, square]),
-  );
+  const existingByPosition = new Map(existingSquares.map((square) => [square.position, square]));
 
   const updatedSquares: Square[] = squares.map((square) => {
     // existingByPosition is guaranteed to have an entry here — every

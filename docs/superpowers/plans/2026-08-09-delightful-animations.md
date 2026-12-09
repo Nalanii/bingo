@@ -11,6 +11,7 @@
 **Reference:** `docs/superpowers/specs/2026-08-09-delightful-animations-design.md`
 
 **Two adjustments from the spec, made for accuracy while implementing (documented here per writing-plans self-review):**
+
 1. `PageTransition` is wired into `dashboard/layout.tsx`'s `<main>` only, not the root layout. Wrapping the root layout too would double-animate every dashboard navigation (the sticky header would replay too) since `dashboard/layout.tsx` output is itself part of root layout's `children`. The signed-out landing page (`/`) has no sub-navigation, so it doesn't need a route-transition wrapper.
 2. `square-entry-step.tsx` has no discrete "square saved" action — all square rows exist upfront, seeded from the grid size chosen in step 1. Task 8 below gives the rows a staggered entrance animation when the step first mounts instead, which delivers the same "positive confirmation feedback" the spec described, matching what the component actually does.
 
@@ -21,6 +22,7 @@
 ### Task 1: Shared animation primitives in `globals.css`
 
 **Files:**
+
 - Modify: `src/app/globals.css:159-160` (insert before the closing `.font-display` rule)
 
 - [ ] **Step 1: Add the new keyframes, `.skeleton` utility, and reduced-motion guard**
@@ -140,6 +142,7 @@ Assisted by Claude."
 ### Task 2: `useExitAnimation` hook
 
 **Files:**
+
 - Create: `src/lib/use-exit-animation.ts`
 - Test: `src/lib/use-exit-animation.test.ts`
 
@@ -268,6 +271,7 @@ Assisted by Claude."
 ### Task 3: Wire exit animation into `ConfirmDialog`
 
 **Files:**
+
 - Modify: `src/components/confirm-dialog.tsx`
 - Test: `src/components/confirm-dialog.test.tsx`
 
@@ -466,6 +470,7 @@ Assisted by Claude."
 ### Task 4: Wire exit animation into `CompletionHistoryModal`
 
 **Files:**
+
 - Modify: `src/components/completion-history-modal.tsx`
 
 `ConfirmDialog` (Task 3) already animates its own open/close, so the nested
@@ -490,28 +495,28 @@ import { cn } from "@/lib/utils";
 Add the hook and rewrite `attemptClose` (currently around line 62-124):
 
 ```typescript
-  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
-  const { state, requestClose } = useExitAnimation();
+const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+const { state, requestClose } = useExitAnimation();
 
-  const dialogRef = useRef<HTMLDivElement>(null);
+const dialogRef = useRef<HTMLDivElement>(null);
 ```
 
 ```typescript
-  /** Closes the modal directly if nothing is dirty, otherwise asks for confirmation first. */
-  function attemptClose() {
-    if (dirtyEntries.length > 0) {
-      setShowDiscardConfirm(true);
-      return;
-    }
-    requestClose(onClose);
+/** Closes the modal directly if nothing is dirty, otherwise asks for confirmation first. */
+function attemptClose() {
+  if (dirtyEntries.length > 0) {
+    setShowDiscardConfirm(true);
+    return;
   }
+  requestClose(onClose);
+}
 ```
 
 In `handleSaveAll`, replace the success-path `onClose()` call:
 
 ```typescript
-      onEntriesChange?.(refreshed.entries);
-      requestClose(onClose);
+onEntriesChange?.(refreshed.entries);
+requestClose(onClose);
 ```
 
 In the discard `ConfirmDialog` at the bottom, replace `onConfirm={onClose}`:
@@ -575,6 +580,7 @@ Assisted by Claude."
 ### Task 5: `PageTransition` component, wired into the dashboard layout
 
 **Files:**
+
 - Create: `src/components/page-transition.tsx`
 - Test: `src/components/page-transition.test.tsx`
 - Modify: `src/app/dashboard/layout.tsx`
@@ -671,9 +677,9 @@ import { PageTransition } from "@/components/page-transition";
 Replace the `<main>` line:
 
 ```tsx
-      <main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-5">
-        <PageTransition>{children}</PageTransition>
-      </main>
+<main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-5">
+  <PageTransition>{children}</PageTransition>
+</main>
 ```
 
 - [ ] **Step 6: Manually verify in the browser**
@@ -696,6 +702,7 @@ Assisted by Claude."
 ### Task 6: Card builder step transitions
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/_builder/card-builder.tsx`
 
 - [ ] **Step 1: Wrap each step's returned JSX in an animated, step-keyed div**
@@ -709,71 +716,68 @@ comment above this block about each step fully unmounting the others.
 Step 3 branch:
 
 ```tsx
-  if (step === 3) {
-    return (
-      <div key={step} className="[animation:slide-up-fade_200ms_ease-out]">
-        <ReviewStep
-          mode={mode}
-          settings={settings}
-          squares={positionedSquares}
-          onBack={() => setStep(2)}
-          onSave={onSave}
-        />
-      </div>
-    );
-  }
+if (step === 3) {
+  return (
+    <div key={step} className="[animation:slide-up-fade_200ms_ease-out]">
+      <ReviewStep
+        mode={mode}
+        settings={settings}
+        squares={positionedSquares}
+        onBack={() => setStep(2)}
+        onSave={onSave}
+      />
+    </div>
+  );
+}
 ```
 
 Step 2 branch:
 
 ```tsx
-  if (step === 2) {
-    return (
-      <div key={step} className="[animation:slide-up-fade_200ms_ease-out]">
-        <SquareEntryStep
-          settings={settings}
-          defaultValues={squares}
-          onComplete={(nextSquares) => {
-            setSquares(nextSquares);
-            if (mode === "edit" && !initialSquares) {
-              throw new Error(
-                "CardBuilder: mode is 'edit' but initialSquares was not provided",
-              );
-            }
-            const layoutUnchanged =
-              mode === "edit" && settings.layout === initialSettings?.layout;
-            setPositionedSquares(
-              layoutUnchanged && initialSquares
-                ? attachExistingPositions(nextSquares, initialSquares)
-                : assignPositions(nextSquares, settings),
-            );
-            setStep(3);
-          }}
-          onBack={(nextSquares) => {
-            setSquares(nextSquares);
-            setStep(1);
-          }}
-        />
-      </div>
-    );
-  }
+if (step === 2) {
+  return (
+    <div key={step} className="[animation:slide-up-fade_200ms_ease-out]">
+      <SquareEntryStep
+        settings={settings}
+        defaultValues={squares}
+        onComplete={(nextSquares) => {
+          setSquares(nextSquares);
+          if (mode === "edit" && !initialSquares) {
+            throw new Error("CardBuilder: mode is 'edit' but initialSquares was not provided");
+          }
+          const layoutUnchanged = mode === "edit" && settings.layout === initialSettings?.layout;
+          setPositionedSquares(
+            layoutUnchanged && initialSquares
+              ? attachExistingPositions(nextSquares, initialSquares)
+              : assignPositions(nextSquares, settings),
+          );
+          setStep(3);
+        }}
+        onBack={(nextSquares) => {
+          setSquares(nextSquares);
+          setStep(1);
+        }}
+      />
+    </div>
+  );
+}
 ```
 
 Default (step 1) branch:
 
 ```tsx
-  return (
-    <div key={step} className="[animation:slide-up-fade_200ms_ease-out]">
-      <CardSettingsStep
-        mode={mode}
-        defaultValues={settings}
-        onComplete={(nextSettings) => {
-          setSettings(nextSettings);
-          setStep(2);
-        }}
-      />
-    </div>
-  );
+return (
+  <div key={step} className="[animation:slide-up-fade_200ms_ease-out]">
+    <CardSettingsStep
+      mode={mode}
+      defaultValues={settings}
+      onComplete={(nextSettings) => {
+        setSettings(nextSettings);
+        setStep(2);
+      }}
+    />
+  </div>
+);
 ```
 
 - [ ] **Step 2: Run the existing builder tests**
@@ -802,6 +806,7 @@ Assisted by Claude."
 ### Task 7: Staggered entrance for square rows in `SquareEntryStep`
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/_builder/square-entry-step.tsx`
 
 - [ ] **Step 1: Add the staggered entrance animation**
@@ -844,6 +849,7 @@ Assisted by Claude."
 ### Task 8: Input focus transition
 
 **Files:**
+
 - Modify: `src/components/ui/input.tsx`
 
 - [ ] **Step 1: Add a transition for the focus ring**
@@ -878,6 +884,7 @@ Assisted by Claude."
 ### Task 9: Skeleton shimmer for loading states
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/_builder/builder-skeleton.tsx`
 - Modify: `src/app/dashboard/loading.tsx`
 - Modify: `src/app/dashboard/cards/[id]/play/loading.tsx`
@@ -1045,6 +1052,7 @@ Assisted by Claude."
 ### Task 10: Fade-in for empty states
 
 **Files:**
+
 - Modify: `src/app/dashboard/page.tsx`
 - Modify: `src/components/completion-history-modal.tsx`
 
@@ -1061,9 +1069,11 @@ In `src/app/dashboard/page.tsx`, update the empty-state `Card`:
 In `src/components/completion-history-modal.tsx`, update:
 
 ```tsx
-          {!loading && !loadError && entries && entries.length === 0 && (
-            <p className="text-sm [animation:fade-in_300ms_ease-out]">No completions yet.</p>
-          )}
+{
+  !loading && !loadError && entries && entries.length === 0 && (
+    <p className="[animation:fade-in_300ms_ease-out] text-sm">No completions yet.</p>
+  );
+}
 ```
 
 - [ ] **Step 3: Manually verify in the browser**
@@ -1092,22 +1102,26 @@ Assisted by Claude."
 ```bash
 npm run lint
 ```
+
 Expected: no errors.
 
 ```bash
 npm run typecheck
 ```
+
 Expected: no errors.
 
 ```bash
 npm test
 ```
+
 Expected: all tests pass, including the new `use-exit-animation.test.ts`,
 `confirm-dialog.test.tsx`, and `page-transition.test.tsx`.
 
 ```bash
 npm run test:e2e
 ```
+
 Expected: all existing e2e specs pass — the animations here are visual only
 and don't change any element's role, label, or interaction outcome, so no
 existing e2e assertion should break. If a spec fails because it asserts on
@@ -1119,6 +1133,7 @@ of asserting synchronously.
 ```bash
 npm run build
 ```
+
 Expected: production build succeeds.
 
 - [ ] **Step 2: Report results**

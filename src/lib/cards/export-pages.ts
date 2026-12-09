@@ -42,7 +42,9 @@ export type ExportPage =
 /** The board's position-ordered slots, with `undefined` for empty positions. */
 export function boardSlots(card: Pick<Card, "gridSize" | "squares">): (Square | undefined)[] {
   const squaresByPosition = new Map(card.squares.map((square) => [square.position, square]));
-  return Array.from({ length: card.gridSize * card.gridSize }, (_, position) => squaresByPosition.get(position));
+  return Array.from({ length: card.gridSize * card.gridSize }, (_, position) =>
+    squaresByPosition.get(position),
+  );
 }
 
 /**
@@ -91,7 +93,10 @@ export function footnoteGridColumns(count: number): 1 | 2 | 3 {
 }
 
 /** Short fingerprint of everything that affects the rendered export, for cache-busting. */
-export function computeExportVersion(card: Pick<Card, "name" | "gridSize" | "squares">, completions: Completion[]): string {
+export function computeExportVersion(
+  card: Pick<Card, "name" | "gridSize" | "squares">,
+  completions: Completion[],
+): string {
   const sorted = [...completions].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const payload = JSON.stringify({
     renderVersion: EXPORT_RENDER_VERSION,
@@ -114,8 +119,14 @@ export function computeExportVersion(card: Pick<Card, "name" | "gridSize" | "squ
  * `v` matches the server's own version, and that had no degraded photos, may be
  * cached (for a day); anything else must not be stored under that URL.
  */
-export function exportCacheControl(clientVersion: string | null, serverVersion: string, photoFailed: boolean): string {
-  return clientVersion === serverVersion && !photoFailed ? "private, max-age=86400" : "private, no-store";
+export function exportCacheControl(
+  clientVersion: string | null,
+  serverVersion: string,
+  photoFailed: boolean,
+): string {
+  return clientVersion === serverVersion && !photoFailed
+    ? "private, max-age=86400"
+    : "private, no-store";
 }
 
 /** Plans the pages for a card's export, plus a version string identifying its content. */
@@ -128,7 +139,9 @@ export function planExport(
   for (const completion of completions) {
     (completionsBySquareId[completion.squareId] ??= []).push(completion);
   }
-  const candidates = includeNotes ? getFootnoteBlockCandidates(boardSlots(card), completionsBySquareId) : [];
+  const candidates = includeNotes
+    ? getFootnoteBlockCandidates(boardSlots(card), completionsBySquareId)
+    : [];
   return { pages: buildExportPages(candidates), version: computeExportVersion(card, completions) };
 }
 

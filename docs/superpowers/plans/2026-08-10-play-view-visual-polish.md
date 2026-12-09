@@ -15,6 +15,7 @@
 ### Task 1: `mixColors` helper + incomplete-square tint contrast regression test
 
 **Files:**
+
 - Modify: `src/lib/color-contrast.ts`
 - Modify: `src/lib/color-contrast.test.ts`
 - Modify: `src/app/design-tokens.contrast.test.ts`
@@ -144,6 +145,7 @@ Since `mixColors` was already implemented in Step 3, this is a regression guard 
 
 Run: `npx vitest run src/app/design-tokens.contrast.test.ts`
 Expected: PASS (all existing tests + 6 new tests). The blended values have been hand-verified ahead of time:
+
 - Light: primary/10 → `#fde0e0` (contrast ~13.1:1), secondary/10 → `#f2e8f2` (~13.7:1), accent/15 → `#fff3d5` (~14.8:1)
 - Dark: primary/10 → `#2e1c32` (~13.9:1), secondary/10 → `#241d3b` (~14.1:1), accent/15 → `#3a3130` (~11.1:1)
 
@@ -163,6 +165,7 @@ Assisted by Claude."
 ### Task 2: `computeClientProgress` helper + progress bar in `BingoGrid`
 
 **Files:**
+
 - Create: `src/lib/cards/client-progress.ts`
 - Test: `src/lib/cards/client-progress.test.ts`
 - Modify: `src/components/bingo-grid.tsx`
@@ -318,11 +321,11 @@ import { computeClientProgress, isSquareDone } from "@/lib/cards/client-progress
 Immediately after the existing `isBlackout` `useMemo` block (around line 98-101), add:
 
 ```typescript
-  const { completedCount, totalCount } = useMemo(
-    () => computeClientProgress(squares, completedSquareIds, counts),
-    [squares, completedSquareIds, counts],
-  );
-  const progressPercent = totalCount === 0 ? 0 : Math.round((completedCount / totalCount) * 100);
+const { completedCount, totalCount } = useMemo(
+  () => computeClientProgress(squares, completedSquareIds, counts),
+  [squares, completedSquareIds, counts],
+);
+const progressPercent = totalCount === 0 ? 0 : Math.round((completedCount / totalCount) * 100);
 ```
 
 - [ ] **Step 7: Render the progress bar as the first element in the returned JSX**
@@ -376,6 +379,7 @@ Assisted by Claude."
 ### Task 3: Cycling accent tints for incomplete squares
 
 **Files:**
+
 - Modify: `src/components/bingo-grid.tsx`
 
 Replaces the flat `border-control-border bg-card` incomplete-square treatment with a 3-way cycle keyed by `square.position`, using the tint colors already contrast-verified in Task 1.
@@ -405,19 +409,19 @@ const INCOMPLETE_TINT_CLASSES = [
 In `BingoSquareCell`, replace the `sharedClassName` definition (around line 398-407):
 
 ```typescript
-  const sharedClassName = cn(
-    "group relative flex aspect-square flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] border-2 p-1 text-center transition-colors duration-200 sm:gap-1 sm:p-2",
-    isFreeSpace
-      ? "border-accent bg-accent text-accent-foreground"
-      : completed || goalReached
-        ? "border-success bg-success text-success-foreground"
-        : isPartial
-          ? "border-success bg-success/20 text-card-foreground"
-          : cn(
-              INCOMPLETE_TINT_CLASSES[square.position % INCOMPLETE_TINT_CLASSES.length],
-              "text-card-foreground",
-            ),
-  );
+const sharedClassName = cn(
+  "group relative flex aspect-square flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] border-2 p-1 text-center transition-colors duration-200 sm:gap-1 sm:p-2",
+  isFreeSpace
+    ? "border-accent bg-accent text-accent-foreground"
+    : completed || goalReached
+      ? "border-success bg-success text-success-foreground"
+      : isPartial
+        ? "border-success bg-success/20 text-card-foreground"
+        : cn(
+            INCOMPLETE_TINT_CLASSES[square.position % INCOMPLETE_TINT_CLASSES.length],
+            "text-card-foreground",
+          ),
+);
 ```
 
 (the only changes are: `transition-colors duration-200` added to the base classes, and the final branch swapping the flat `border-control-border bg-card` for the cycled tint)
@@ -448,6 +452,7 @@ Assisted by Claude."
 ### Task 4: Hover/press interaction polish on CHECK and COUNTER controls
 
 **Files:**
+
 - Modify: `src/components/bingo-grid.tsx`
 
 Adds a subtle lift on hover and a squish on press to the CHECK square's tappable button and the COUNTER +/− buttons.
@@ -472,31 +477,31 @@ In `BingoSquareCell`, update the CHECK-interactive button's `className` (around 
 Update both COUNTER buttons' `className` (around lines 456-465 and 469-478) — the decrement button:
 
 ```tsx
-          <button
-            type="button"
-            className="text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-disabled:cursor-wait aria-disabled:opacity-70 disabled:cursor-not-allowed disabled:opacity-40 sm:text-base"
-            aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Decrease progress on ${label}`}
-            aria-disabled={pending}
-            disabled={count <= 0}
-            onClick={() => onProgressChange(square, "decrement")}
-          >
-            −
-          </button>
+<button
+  type="button"
+  className="focus-visible:ring-ring focus-visible:ring-offset-background text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-70 sm:text-base"
+  aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Decrease progress on ${label}`}
+  aria-disabled={pending}
+  disabled={count <= 0}
+  onClick={() => onProgressChange(square, "decrement")}
+>
+  −
+</button>
 ```
 
 and the increment button:
 
 ```tsx
-          <button
-            type="button"
-            className="text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-disabled:cursor-wait aria-disabled:opacity-70 disabled:cursor-not-allowed disabled:opacity-40 sm:text-base"
-            aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Increase progress on ${label}`}
-            aria-disabled={pending}
-            disabled={count >= goal}
-            onClick={() => onProgressChange(square, "increment")}
-          >
-            +
-          </button>
+<button
+  type="button"
+  className="focus-visible:ring-ring focus-visible:ring-offset-background text-sm leading-none transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-70 sm:text-base"
+  aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: Increase progress on ${label}`}
+  aria-disabled={pending}
+  disabled={count >= goal}
+  onClick={() => onProgressChange(square, "increment")}
+>
+  +
+</button>
 ```
 
 (only the `className` changed on both — added `transition-transform duration-150 hover:-translate-y-0.5 active:scale-95`)
@@ -527,6 +532,7 @@ Assisted by Claude."
 ### Task 5: Completion bounce animation
 
 **Files:**
+
 - Modify: `src/app/globals.css`
 - Modify: `src/components/bingo-grid.tsx`
 
@@ -559,16 +565,16 @@ All of `BingoSquareCell`'s hooks currently run before its early `if (!square) re
 In `src/components/bingo-grid.tsx`, add this immediately after the existing `const label = square?.label;` line (around line 355), before the `labelElement`/`isLabelTruncated` state declarations:
 
 ```typescript
-  const isDone = completed || (square?.kind === "COUNTER" && count >= square.goal);
-  const previousDoneRef = useRef(isDone);
-  const [justCompleted, setJustCompleted] = useState(false);
+const isDone = completed || (square?.kind === "COUNTER" && count >= square.goal);
+const previousDoneRef = useRef(isDone);
+const [justCompleted, setJustCompleted] = useState(false);
 
-  useEffect(() => {
-    if (isDone && !previousDoneRef.current) {
-      setJustCompleted(true);
-    }
-    previousDoneRef.current = isDone;
-  }, [isDone]);
+useEffect(() => {
+  if (isDone && !previousDoneRef.current) {
+    setJustCompleted(true);
+  }
+  previousDoneRef.current = isDone;
+}, [isDone]);
 ```
 
 Add `useRef` to the existing `react` import at the top of the file:
@@ -641,21 +647,25 @@ Assisted by Claude."
 ```bash
 npm run lint
 ```
+
 Expected: no errors.
 
 ```bash
 npm run typecheck
 ```
+
 Expected: no errors.
 
 ```bash
 npm test
 ```
+
 Expected: all tests pass, including the new `color-contrast.test.ts` additions, `design-tokens.contrast.test.ts` additions, and `client-progress.test.ts`.
 
 ```bash
 npm run build
 ```
+
 Expected: production build succeeds.
 
 - [ ] **Step 2: Manually re-verify the full acceptance criteria from issue #53**

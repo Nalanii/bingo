@@ -10,7 +10,9 @@ describe("estimateTitleLines", () => {
   });
 
   it("wraps a long title onto a second line", () => {
-    expect(estimateTitleLines("The Big Summer Adventure Bingo Card for 2026", FONT_SIZE, WIDTH, -1)).toBe(2);
+    expect(
+      estimateTitleLines("The Big Summer Adventure Bingo Card for 2026", FONT_SIZE, WIDTH, -1),
+    ).toBe(2);
   });
 
   it("splits a single word wider than the line across lines", () => {

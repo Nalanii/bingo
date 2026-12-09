@@ -13,11 +13,7 @@ import { cn } from "@/lib/utils";
  * Cycled per-card so the grid reads as a lively set of cards rather than a
  * uniform stack — purely decorative, no meaning tied to a specific color.
  */
-const ACCENT_CLASSES = [
-  "before:bg-primary",
-  "before:bg-accent",
-  "before:bg-success",
-] as const;
+const ACCENT_CLASSES = ["before:bg-primary", "before:bg-accent", "before:bg-success"] as const;
 
 /**
  * The meta line's ⭐ / 🙈 icons are focusable (`tabIndex={0}`) so keyboard
@@ -53,17 +49,17 @@ export default async function DashboardPage() {
       </div>
 
       {cards.length === 0 ? (
-        <Card className="border-dashed [animation:fade-in_300ms_ease-out]">
+        <Card className="[animation:fade-in_300ms_ease-out] border-dashed">
           <CardContent className="flex flex-col items-center gap-4 py-16 text-center">
             <span
               aria-hidden="true"
-              className="text-5xl [animation:wobble_2.4s_ease-in-out_infinite]"
+              className="[animation:wobble_2.4s_ease-in-out_infinite] text-5xl"
             >
               🎲
             </span>
             <div>
               <CardTitle>No cards yet</CardTitle>
-              <p className="mt-1 text-muted-foreground">
+              <p className="text-muted-foreground mt-1">
                 Make your first bingo card and start chasing that line.
               </p>
             </div>
@@ -96,18 +92,18 @@ export default async function DashboardPage() {
                       <CardTitle className="min-w-0 truncate">{card.name}</CardTitle>
                       <div className="flex shrink-0 items-center gap-1.5">
                         {progress.hasBingo && (
-                          <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-accent-foreground">
+                          <span className="bg-accent text-accent-foreground rounded-full px-2 py-0.5 text-xs font-bold">
                             BINGO!
                           </span>
                         )}
                         {progress.isBlackout && (
-                          <span className="rounded-full border-2 border-primary bg-gradient-to-r from-accent via-primary to-accent bg-[length:200%_100%] px-2 py-0.5 text-xs font-bold text-primary-foreground">
+                          <span className="border-primary from-accent via-primary to-accent text-primary-foreground rounded-full border-2 bg-gradient-to-r bg-[length:200%_100%] px-2 py-0.5 text-xs font-bold">
                             BLACKOUT!
                           </span>
                         )}
                       </div>
                     </div>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-muted-foreground text-sm">
                       {card.gridSize}×{card.gridSize} · {card.squares.length} squares
                       {/* The `·` separators sit outside each Tooltip so the
                           trigger is only the emoji and the bubble centers on it. */}
@@ -147,20 +143,20 @@ export default async function DashboardPage() {
                       )}
                     </p>
                     <div className="flex flex-col gap-1">
-                      <div className="h-2 overflow-hidden rounded-full bg-muted">
+                      <div className="bg-muted h-2 overflow-hidden rounded-full">
                         <div
-                          className="h-full rounded-full bg-success transition-[width]"
+                          className="bg-success h-full rounded-full transition-[width]"
                           style={{ width: `${percent}%` }}
                         />
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-muted-foreground text-xs">
                           {Math.round(progress.completedCount)}/{progress.totalCount} done
                         </p>
                         <Link
                           href={`/dashboard/cards/${card.id}/edit`}
                           aria-label={`Edit ${card.name}`}
-                          className="-my-2 inline-flex min-h-11 items-center px-2 py-2 text-xs text-muted-foreground hover:underline"
+                          className="text-muted-foreground -my-2 inline-flex min-h-11 items-center px-2 py-2 text-xs hover:underline"
                         >
                           Edit
                         </Link>

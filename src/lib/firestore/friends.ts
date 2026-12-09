@@ -69,7 +69,10 @@ export async function getUidForFriendCode(code: string): Promise<string | null> 
   return typeof uid === "string" ? uid : null;
 }
 
-async function toPublicProfile(uid: string, data: DocumentData | undefined): Promise<PublicProfile> {
+async function toPublicProfile(
+  uid: string,
+  data: DocumentData | undefined,
+): Promise<PublicProfile> {
   return {
     uid,
     displayName: typeof data?.displayName === "string" ? data.displayName : null,

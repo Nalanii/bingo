@@ -25,6 +25,7 @@
 ### Task 1: `SquareDraft` type
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/new/types.ts`
 
 - [ ] **Step 1: Add the type**
@@ -65,6 +66,7 @@ git commit -m "feat: add SquareDraft type for square entry"
 ### Task 2: `SquareEntryStep` component
 
 **Files:**
+
 - Create: `src/app/dashboard/cards/new/square-entry-step.tsx`
 
 This task depends on Task 1's `SquareDraft` type. It will not be wired into the wizard until Task 4 — that's expected, this component is self-contained and can be typechecked on its own once Task 1 lands.
@@ -76,12 +78,7 @@ This task depends on Task 1's `SquareDraft` type. It will not be wired into the 
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { CardSettings, SquareDraft } from "./types";
@@ -90,21 +87,14 @@ const LABEL_MAX_LENGTH = 128;
 const DEFAULT_GOAL = 2;
 
 function squareCount(settings: CardSettings): number {
-  return (
-    settings.gridSize * settings.gridSize - (settings.hasFreeSpace ? 1 : 0)
-  );
+  return settings.gridSize * settings.gridSize - (settings.hasFreeSpace ? 1 : 0);
 }
 
-function seedSquares(
-  settings: CardSettings,
-  defaultValues: SquareDraft[],
-): SquareDraft[] {
+function seedSquares(settings: CardSettings, defaultValues: SquareDraft[]): SquareDraft[] {
   const count = squareCount(settings);
   return Array.from({ length: count }, (_, index) => {
     const existing = defaultValues[index];
-    return existing
-      ? { ...existing }
-      : { label: "", kind: "CHECK" as const, goal: 1 };
+    return existing ? { ...existing } : { label: "", kind: "CHECK" as const, goal: 1 };
   });
 }
 
@@ -126,9 +116,7 @@ export function SquareEntryStep({
   const labelRefs = React.useRef<Array<HTMLInputElement | null>>([]);
 
   const updateSquare = (index: number, patch: Partial<SquareDraft>) => {
-    setSquares((prev) =>
-      prev.map((square, i) => (i === index ? { ...square, ...patch } : square)),
-    );
+    setSquares((prev) => prev.map((square, i) => (i === index ? { ...square, ...patch } : square)));
     if (errorIndex === index) setErrorIndex(null);
   };
 
@@ -147,9 +135,7 @@ export function SquareEntryStep({
       labelRefs.current[firstEmpty]?.focus();
       return;
     }
-    onComplete(
-      squares.map((square) => ({ ...square, label: square.label.trim() })),
-    );
+    onComplete(squares.map((square) => ({ ...square, label: square.label.trim() })));
   };
 
   return (
@@ -161,7 +147,7 @@ export function SquareEntryStep({
         {squares.map((square, index) => (
           <div
             key={index}
-            className="flex flex-col gap-2 border-b border-border pb-4 last:border-b-0 last:pb-0"
+            className="border-border flex flex-col gap-2 border-b pb-4 last:border-b-0 last:pb-0"
           >
             <span className="text-sm font-semibold">Square {index + 1}</span>
             <Input
@@ -172,12 +158,10 @@ export function SquareEntryStep({
               maxLength={LABEL_MAX_LENGTH}
               placeholder="Do something bingo-worthy"
               aria-label={`Square ${index + 1} label`}
-              onChange={(event) =>
-                updateSquare(index, { label: event.target.value })
-              }
+              onChange={(event) => updateSquare(index, { label: event.target.value })}
             />
             {errorIndex === index ? (
-              <p className="text-sm text-primary">Give this square a label</p>
+              <p className="text-primary text-sm">Give this square a label</p>
             ) : null}
             <div className="flex items-center gap-4">
               <SegmentedControl
@@ -208,11 +192,7 @@ export function SquareEntryStep({
         ))}
 
         <div className="flex justify-between">
-          <Button
-            variant="outline"
-            onClick={() => onBack(squares)}
-            className="self-start"
-          >
+          <Button variant="outline" onClick={() => onBack(squares)} className="self-start">
             ← Back
           </Button>
           <Button onClick={handleNext} className="self-end">
@@ -242,6 +222,7 @@ git commit -m "feat: add square entry form for the card builder"
 ### Task 3: `ReviewStepStub` component
 
 **Files:**
+
 - Create: `src/app/dashboard/cards/new/review-step-stub.tsx`
 
 - [ ] **Step 1: Write the stub step**
@@ -250,12 +231,7 @@ git commit -m "feat: add square entry form for the card builder"
 "use client";
 
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CardSettings, SquareDraft } from "./types";
 
 export function ReviewStepStub({
@@ -274,24 +250,19 @@ export function ReviewStepStub({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p className="text-muted-foreground">
-          Card &ldquo;{settings.name}&rdquo; · {settings.gridSize}×
-          {settings.gridSize} · free space{" "}
-          {settings.hasFreeSpace ? "on" : "off"} ·{" "}
-          {settings.layout === "RANDOM" ? "random" : "set"} order
+          Card &ldquo;{settings.name}&rdquo; · {settings.gridSize}×{settings.gridSize} · free space{" "}
+          {settings.hasFreeSpace ? "on" : "off"} · {settings.layout === "RANDOM" ? "random" : "set"}{" "}
+          order
         </p>
-        <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
+        <ul className="text-muted-foreground flex flex-col gap-1 text-sm">
           {squares.map((square, index) => (
             <li key={index}>
               {index + 1}. {square.label} ·{" "}
-              {square.kind === "COUNTER"
-                ? `counter to ${square.goal}`
-                : "check"}
+              {square.kind === "COUNTER" ? `counter to ${square.goal}` : "check"}
             </li>
           ))}
         </ul>
-        <p className="text-sm text-muted-foreground">
-          Saving is tracked in issue #4.
-        </p>
+        <p className="text-muted-foreground text-sm">Saving is tracked in issue #4.</p>
         <Button variant="outline" onClick={onBack} className="self-start">
           ← Back
         </Button>
@@ -318,6 +289,7 @@ git commit -m "feat: add review step stub to the card builder"
 ### Task 4: Wire up `CardBuilder` and delete the old stub
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/new/card-builder.tsx`
 - Delete: `src/app/dashboard/cards/new/square-entry-step-stub.tsx`
 
@@ -357,13 +329,7 @@ export function CardBuilder() {
   // `squares`) when navigating — keep it that way, or a step's
   // defaultValues-seeded local state will go stale.
   if (step === 3) {
-    return (
-      <ReviewStepStub
-        settings={settings}
-        squares={squares}
-        onBack={() => setStep(2)}
-      />
-    );
+    return <ReviewStepStub settings={settings} squares={squares} onBack={() => setStep(2)} />;
   }
 
   if (step === 2) {
@@ -424,6 +390,7 @@ Expected: build succeeds with no type or lint errors.
 - [ ] **Step 2: Manual browser walkthrough**
 
 Start the dev server (`npm run dev`) and, signed in, navigate to `/dashboard/cards/new`. Confirm:
+
 - Fill in the step-1 form (any name, keep defaults: 5×5, free space on, Random) and click "Next".
 - Step 2 shows 24 square rows (25 minus the free-space square). Each row has an empty label input and defaults to "Check" with no goal input visible.
 - Clicking "Next" with any label still empty shows "Give this square a label" under the first empty row and focuses it; does not advance.

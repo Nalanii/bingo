@@ -14,7 +14,7 @@ export default async function NewCardPage() {
   return (
     <div className="page-column flex flex-col gap-6">
       <h1 className="sr-only">Build a new card</h1>
-      <Link href="/dashboard" className="text-sm text-muted-foreground">
+      <Link href="/dashboard" className="text-muted-foreground text-sm">
         ← Back to your cards
       </Link>
       <CardBuilder mode="create" onSave={saveCard} />

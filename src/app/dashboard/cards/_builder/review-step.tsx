@@ -2,12 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BingoGridPreview } from "@/components/bingo-grid-preview";
 import { freeSpacePosition } from "@/lib/cards/grid";
 import type { PositionedSquareDraft } from "./positions";
@@ -28,10 +23,7 @@ export function ReviewStep({
   settings: CardSettings;
   squares: PositionedSquareDraft[];
   onBack: () => void;
-  onSave: (
-    settings: CardSettings,
-    squares: PositionedSquareDraft[],
-  ) => Promise<SaveCardResult>;
+  onSave: (settings: CardSettings, squares: PositionedSquareDraft[]) => Promise<SaveCardResult>;
 }) {
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
@@ -49,9 +41,7 @@ export function ReviewStep({
 
   // Sorted by position so RANDOM cards show their shuffled grid order, not
   // entry order.
-  const orderedSquares = [...allSquares].sort(
-    (a, b) => a.position - b.position,
-  );
+  const orderedSquares = [...allSquares].sort((a, b) => a.position - b.position);
 
   const handleSave = () => {
     setError(null);
@@ -73,11 +63,9 @@ export function ReviewStep({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p className="text-muted-foreground">
-          Card &ldquo;{settings.name}&rdquo; · {settings.gridSize}×
-          {settings.gridSize} · Free space{" "}
-          {settings.hasFreeSpace ? "on" : "off"} ·{" "}
-          {settings.layout === "RANDOM" ? "Random" : "Set"} order ·{" "}
-          {settings.visibleToFriends ? "Visible to friends" : "Hidden from friends"}
+          Card &ldquo;{settings.name}&rdquo; · {settings.gridSize}×{settings.gridSize} · Free space{" "}
+          {settings.hasFreeSpace ? "on" : "off"} · {settings.layout === "RANDOM" ? "Random" : "Set"}{" "}
+          order · {settings.visibleToFriends ? "Visible to friends" : "Hidden from friends"}
         </p>
         <BingoGridPreview gridSize={settings.gridSize} squares={orderedSquares} />
         {error ? (
@@ -86,20 +74,11 @@ export function ReviewStep({
           </p>
         ) : null}
         <div className="flex justify-between">
-          <Button
-            variant="outline"
-            onClick={onBack}
-            disabled={isPending}
-            className="self-start"
-          >
+          <Button variant="outline" onClick={onBack} disabled={isPending} className="self-start">
             ← Back
           </Button>
           <Button onClick={handleSave} loading={isPending} className="self-end">
-            {isPending
-              ? "Saving…"
-              : mode === "edit"
-                ? "Save changes"
-                : "Save card"}
+            {isPending ? "Saving…" : mode === "edit" ? "Save changes" : "Save card"}
           </Button>
         </div>
       </CardContent>

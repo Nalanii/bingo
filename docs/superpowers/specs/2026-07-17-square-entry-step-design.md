@@ -24,7 +24,7 @@ import type { SquareKind } from "@/lib/firestore/cards";
 export type SquareDraft = {
   label: string;
   kind: SquareKind; // "CHECK" | "COUNTER"
-  goal: number;      // 1 for CHECK, >=2 for COUNTER
+  goal: number; // 1 for CHECK, >=2 for COUNTER
 };
 ```
 
@@ -36,7 +36,7 @@ free-space slot placed at center) is issue #4's job.
 ## Wizard state (`src/app/dashboard/cards/new/`)
 
 - `card-builder.tsx` — `step` becomes `1 | 2 | 3`. Adds `squares:
-  SquareDraft[]` state, default `[]`. Renders `CardSettingsStep` (1),
+SquareDraft[]` state, default `[]`. Renders `CardSettingsStep` (1),
   `SquareEntryStep` (2), or `ReviewStepStub` (3). Same unmount-per-step
   invariant as before (each step fully unmounts the other so it always
   remounts fresh from the latest lifted state on back-navigation) — comment
@@ -50,9 +50,9 @@ free-space slot placed at center) is issue #4's job.
     forward again without changing grid size preserves everything typed;
     shrinking the grid truncates, growing it pads with fresh defaults),
     filling new/missing entries with `{ label: "", kind: "CHECK", goal: 1
-    }`.
+}`.
   - UI: `CardHeader` title "Fill in your squares 📝", then a `flex
-    flex-col gap-4` scrollable list of rows, one per square in position
+flex-col gap-4` scrollable list of rows, one per square in position
     order. Each row:
     - Numbered label ("Square 1", "Square 2", ...).
     - `Input` for the label text, required, `maxLength={128}` (matches
@@ -69,7 +69,7 @@ free-space slot placed at center) is issue #4's job.
 - `review-step-stub.tsx` (new). Step 3 placeholder, same spirit as the
   step-2 stub it replaces: echoes `CardSettings` as text, plus a compact
   list of entered squares (`label · kind · goal` for COUNTER, `label ·
-  check` for CHECK), and a "Back" button (returns to step 2, squares
+check` for CHECK), and a "Back" button (returns to step 2, squares
   preserved). Includes a note: "Saving is tracked in issue #4." Expected to
   be deleted/replaced wholesale when issue #4 lands.
 

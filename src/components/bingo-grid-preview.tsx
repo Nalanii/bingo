@@ -61,7 +61,9 @@ function BingoPreviewCell({ square }: { square: PreviewSquare | undefined }) {
         <span className="text-lg sm:text-xl" aria-hidden="true">
           ⭐
         </span>
-        <span className="text-[0.6rem] font-bold tracking-wide uppercase sm:text-xs">Free space</span>
+        <span className="text-[0.6rem] font-bold tracking-wide uppercase sm:text-xs">
+          Free space
+        </span>
       </div>
     );
   }

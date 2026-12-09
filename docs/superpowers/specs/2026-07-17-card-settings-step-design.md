@@ -31,7 +31,7 @@ Tailwind v4 semantic tokens from `globals.css`, no raw hex):
   selection, matching native radio-group behavior). Used for both grid size
   and layout order.
 - **`Switch`** — boolean toggle for free space, native `<button
-  role="switch">` pattern, `aria-checked` reflects state.
+role="switch">` pattern, `aria-checked` reflects state.
 
 All three are presentational/controlled (value + onChange props), no
 internal form logic, so they're reusable in later steps (square entry, edit
@@ -52,9 +52,7 @@ flow in issue #6).
     layout: "RANDOM" | "SET";
   };
 
-  type WizardState =
-    | { step: 1 }
-    | { step: 2; settings: CardSettings };
+  type WizardState = { step: 1 } | { step: 2; settings: CardSettings };
   ```
 
   Plain `useState`, no external state library — a two-step wizard doesn't

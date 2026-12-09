@@ -24,17 +24,18 @@
 
 ## Review Focus
 
-1. **iOS Safari "Save all".** `navigator.share` must run without an `await` on the network between the tap and the call, or Safari rejects it (it treats the call as no longer user-initiated). Blobs must already be cached when tapped. Test: *"Save all shares already-fetched files without refetching"* (Task 3).
-2. **The card changes after the page loads** (a new completion, a renamed square). The version hash must change, so stale cached PNGs are never shown on the next visit. Test: *"computeExportVersion changes when a completion note changes"* (Task 1).
+1. **iOS Safari "Save all".** `navigator.share` must run without an `await` on the network between the tap and the call, or Safari rejects it (it treats the call as no longer user-initiated). Blobs must already be cached when tapped. Test: _"Save all shares already-fetched files without refetching"_ (Task 3).
+2. **The card changes after the page loads** (a new completion, a renamed square). The version hash must change, so stale cached PNGs are never shown on the next visit. Test: _"computeExportVersion changes when a completion note changes"_ (Task 1).
 3. **An out-of-range or garbage `page` param** (`?page=99`, `?page=-1`, `?page=abc`) returns 404, not a crash or a blank image. Test: `parsePageParam` cases (Task 1).
-4. **A footnote with exactly 9 / 10 / 18 / 19 entries** paginates into 1 / 2 / 2 / 3 parts with the correct part/partCount. Test: *"splits a footnote into parts of 9"* (Task 1).
-5. **The user cancels the share sheet** (AbortError). Nothing should happen: no fallback download storm, no error UI. Test: *"Save all swallows AbortError from share"* (Task 3).
+4. **A footnote with exactly 9 / 10 / 18 / 19 entries** paginates into 1 / 2 / 2 / 3 parts with the correct part/partCount. Test: _"splits a footnote into parts of 9"_ (Task 1).
+5. **The user cancels the share sheet** (AbortError). Nothing should happen: no fallback download storm, no error UI. Test: _"Save all swallows AbortError from share"_ (Task 3).
 
 ---
 
 ### Task 1: Pure export paging logic + server efficiency helpers
 
 **Files:**
+
 - Create: `src/lib/cards/export-pages.ts`
 - Create: `src/lib/cards/export-pages.test.ts`
 - Create: `src/lib/cards/export-filename.ts` (client-safe, no node imports)
@@ -45,6 +46,7 @@
 - Modify: `src/lib/firebase/storage.ts`: in `getCompletionPhotoDataUri`, add `.rotate()` (respect EXIF orientation) and output `.jpeg({ quality: 82 })` as `data:image/jpeg;base64,…` instead of PNG. Update its doc comment.
 
 **Interfaces:**
+
 - Produces (in `export-pages.ts`):
   - `export const EXPORT_CANVAS = 1080;`
   - `export const EXPORT_FOOTNOTE_PAGE_SIZE = 9;`
@@ -69,8 +71,9 @@
   - `"computeExportVersion is stable regardless of completion order"` and `"computeExportVersion changes when a completion note changes"`, plus a case for when the card name changes.
   - `parsePageParam`: `(null, 3)`→0, `("2", 3)`→2, `("3", 3)`→null, `("-1", 3)`→null, `("abc", 3)`→null, `("1.5", 3)`→null.
   - `exportPageLabel`: `"Board"`, `"Note 2: Run a 5k"`, `"Note 2: Run a 5k (cont.)"`.
-  
+
   In `export-filename.test.ts`: `exportFileName("Weekend Fun!", 0)` → `"weekend-fun-1.png"`, `exportFileName("  ", 2)` → `"bingo-card-3.png"`, `exportFileName("2026 Goals / Q1", 1)` → `"2026-goals-q1-2.png"`.
+
 - [ ] **Step 2: Run** `npx vitest run src/lib/cards`. Expected: the new tests FAIL (module not found).
 - [ ] **Step 3: Implement** `export-pages.ts` and `export-filename.ts` per the Interfaces, then trim `export-footnotes.ts` and its test. Make the `loadCardFonts` and `getCompletionPhotoDataUri` changes.
 - [ ] **Step 4: Run** `npx vitest run src/lib/cards`. Expected: all PASS. (`npm run typecheck` will fail in route.tsx until Task 2. That's expected; do not patch route.tsx here.)
@@ -81,9 +84,11 @@
 ### Task 2: Paged image route
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/[id]/export-image/image/route.tsx`
 
 **Interfaces:**
+
 - Consumes: `planExport`, `parsePageParam`, `footnoteNumberBySquareId`, `footnoteGridColumns`, `EXPORT_CANVAS`, `boardSlots`, `ExportPage` (Task 1); `truncateNote` (export-footnotes); `getCompletionPhotoDataUri(path, size)` (now JPEG); `loadCardFonts` (memoized).
 - Produces: `GET /dashboard/cards/:id/export-image/image?page=N[&notes=0][&v=hash]` → a 1080×1080 PNG, or 404 for a bad page.
 
@@ -104,11 +109,13 @@
 ### Task 3: Export page + multi-image viewer with downloads
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/[id]/export-image/page.tsx`
 - Modify: `src/components/export-image-viewer.tsx`
 - Modify: `src/components/export-image-viewer.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `planExport`, `exportPageLabel` (Task 1, server side in page.tsx); `exportFileName` (Task 1, client side); `getCompletions` (`@/lib/firestore/completions`).
 - Produces: `ExportImageViewer` props `{ src: string; alt: string; cardName: string; pageLabels: string[]; version: string }`, where `pageLabels` covers the notes-included page list (`pageLabels[0]` is `"Board"`).
 

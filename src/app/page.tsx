@@ -30,21 +30,19 @@ export default async function Home({
               </p>
             </>
           ) : null}
-          <span className="inline-flex items-center gap-2 rounded-full border-2 border-border bg-accent px-4 py-1.5 text-sm font-bold text-accent-foreground">
+          <span className="border-border bg-accent text-accent-foreground inline-flex items-center gap-2 rounded-full border-2 px-4 py-1.5 text-sm font-bold">
             <span aria-hidden="true">🎉</span> Goal &amp; event bingo, made easy
           </span>
-          <h1 className="font-display text-5xl font-bold leading-[1.05] tracking-tight sm:text-6xl md:text-7xl">
-            Turn anything into a{" "}
-            <span className="text-primary-on-surface">B</span>
+          <h1 className="font-display text-5xl leading-[1.05] font-bold tracking-tight sm:text-6xl md:text-7xl">
+            Turn anything into a <span className="text-primary-on-surface">B</span>
             <span className="text-secondary">I</span>
             <span className="text-success-on-surface">N</span>
             <span className="text-primary-on-surface">G</span>
             <span className="text-accent-on-surface">O</span>.
           </h1>
-          <p className="max-w-md text-lg text-muted-foreground">
-            Build a 3×3 or 5×5 card for anything you&apos;re chasing — a
-            reading list, a bucket list, a year of adventures. Check squares
-            off, count reps up, celebrate every line.
+          <p className="text-muted-foreground max-w-md text-lg">
+            Build a 3×3 or 5×5 card for anything you&apos;re chasing — a reading list, a bucket
+            list, a year of adventures. Check squares off, count reps up, celebrate every line.
           </p>
 
           {user ? (
@@ -55,9 +53,9 @@ export default async function Home({
             // Matches the lead paragraph's width so the sign-in buttons line up with it.
             <SignInOptions className="max-w-md" />
           )}
-          <p className="text-xs text-muted-foreground lg:whitespace-nowrap">
-            New to Bingoal? Same buttons — we&apos;ll set you up. Free, with
-            as many cards as you like.
+          <p className="text-muted-foreground text-xs lg:whitespace-nowrap">
+            New to Bingoal? Same buttons — we&apos;ll set you up. Free, with as many cards as you
+            like.
           </p>
         </div>
 

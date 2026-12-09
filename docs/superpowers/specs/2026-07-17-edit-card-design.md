@@ -29,9 +29,9 @@ Next.js routing) so both the create route and the new edit route can
 import it without reaching across sibling route folders.
 
 - `src/app/dashboard/cards/new/page.tsx` — renders `<CardBuilder
-  mode="create" />`. `new/actions.ts` keeps `saveCard`, unchanged.
+mode="create" />`. `new/actions.ts` keeps `saveCard`, unchanged.
 - `src/app/dashboard/cards/[id]/edit/page.tsx` — new. Renders `<CardBuilder
-  mode="edit" .../>`. `[id]/edit/actions.ts` — new, holds `updateCard`.
+mode="edit" .../>`. `[id]/edit/actions.ts` — new, holds `updateCard`.
 
 ## Firestore layer (`src/lib/firestore/cards.ts`)
 
@@ -75,11 +75,11 @@ Server component:
    `card.ownerId !== user.uid`. Using `notFound()` for both cases avoids
    revealing whether a card id belongs to someone else.
 3. Derive `initialSettings: CardSettings` and `initialSquares:
-   PositionedSquareDraft[]` (non-free-space squares only, sorted by
+PositionedSquareDraft[]` (non-free-space squares only, sorted by
    `position` ascending — this becomes the stable entry order for editing)
    from the loaded card.
 4. Render `<CardBuilder mode="edit" cardId={card.id} initialSettings={...}
-   initialSquares={...} />`.
+initialSquares={...} />`.
 
 ## `CardBuilder` changes (`_builder/card-builder.tsx`)
 
@@ -143,7 +143,7 @@ export async function updateCard(
   cardId: string,
   settings: CardSettings,
   squares: PositionedSquareDraft[],
-): Promise<SaveCardResult>
+): Promise<SaveCardResult>;
 ```
 
 1. `getUser()` — error if signed out (same message as `saveCard`).
@@ -154,7 +154,7 @@ export async function updateCard(
    for every square, non-empty label, `CHECK` ⇒ `goal === 1`, `COUNTER` ⇒
    integer `goal >= 2`.
 4. Defense-in-depth position check (the UI locks grid size/free space, but
-   the action re-derives from the *existing* card rather than trusting the
+   the action re-derives from the _existing_ card rather than trusting the
    client): submitted square count must equal the existing card's
    non-free-space square count, and the submitted position set must
    exactly equal the existing non-free-space squares' position set. Reject

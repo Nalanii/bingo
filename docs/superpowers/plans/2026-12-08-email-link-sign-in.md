@@ -43,6 +43,7 @@ already does after its popup.
 ## Task 1: Shared session helper and email-link utilities
 
 **Files:**
+
 - Create `src/lib/firebase/session-client.ts`
 - Create `src/lib/email-link.ts` and `src/lib/email-link.test.ts`
 - Modify `src/components/google-sign-in-button.tsx`
@@ -80,6 +81,7 @@ already does after its popup.
 ## Task 2: Email link request form
 
 **Files:**
+
 - Create `src/components/email-link-sign-in-form.tsx`
 - Create `src/components/email-link-sign-in-form.test.tsx`
 
@@ -95,9 +97,9 @@ A client component `EmailLinkSignInForm`:
   error ("That doesn't look like an email address.") linked via
   `aria-describedby` and `aria-invalid`, and don't call Firebase.
 - Otherwise call `sendSignInLinkToEmail(auth, email, { url:
-  buildEmailLinkContinueUrl(window.location.origin, new
-  URLSearchParams(window.location.search).get("next")), handleCodeInApp:
-  true })`, then `window.localStorage.setItem(EMAIL_FOR_SIGN_IN_KEY, email)`.
+buildEmailLinkContinueUrl(window.location.origin, new
+URLSearchParams(window.location.search).get("next")), handleCodeInApp:
+true })`, then `window.localStorage.setItem(EMAIL_FOR_SIGN_IN_KEY, email)`.
 - Success state replaces the form with a friendly message in a
   `role="status"` region: "Check your inbox! We sent a sign-in link to
   <strong>{email}</strong>. Open it on this device to hop right in." plus a
@@ -115,6 +117,7 @@ A client component `EmailLinkSignInForm`:
 ## Task 3: Sign-in surfaces (landing hero, `/sign-in` page, header)
 
 **Files:**
+
 - Create `src/components/sign-in-options.tsx`
 - Create `src/app/sign-in/page.tsx`
 - Modify `src/app/page.tsx`, `src/components/site-header.tsx`
@@ -138,7 +141,7 @@ A client component `EmailLinkSignInForm`:
 4. `src/components/site-header.tsx`: replace the signed-out
    `GoogleSignInButton size="sm" label="Sign in"` with a `Link` to
    `/sign-in` styled via `buttonVariants({ variant: "outline", size: "sm"
-   })`, text "Sign in".
+})`, text "Sign in".
 5. e2e: keep existing assertions in `e2e/landing.spec.ts` passing and add
    one asserting the landing page shows the "Email" textbox and the
    "Email me a sign-in link" button. New `e2e/sign-in.spec.ts`: header
@@ -148,6 +151,7 @@ A client component `EmailLinkSignInForm`:
 ## Task 4: Finish page (`/sign-in/finish`)
 
 **Files:**
+
 - Create `src/app/sign-in/finish/page.tsx`
 - Create `src/components/email-link-finish.tsx`
 - Create `src/components/email-link-finish.test.tsx`

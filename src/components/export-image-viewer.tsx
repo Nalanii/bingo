@@ -59,7 +59,9 @@ export function ExportImageViewer({
   // never touches the toggle.
   const [includeNotes, setIncludeNotes] = useState(true);
   const labels = includeNotes ? pageLabels : pageLabels.slice(0, 1);
-  const urls = labels.map((_, i) => `${src}?page=${i}&v=${version}${includeNotes ? "" : "&notes=0"}`);
+  const urls = labels.map(
+    (_, i) => `${src}?page=${i}&v=${version}${includeNotes ? "" : "&notes=0"}`,
+  );
 
   // Blob cache keyed by URL, plus in-flight requests so a page is fetched once.
   const blobs = useRef(new Map<string, Blob>());
@@ -181,7 +183,12 @@ export function ExportImageViewer({
         <label htmlFor="export-include-notes" className="text-sm font-semibold">
           Include notes &amp; photos
         </label>
-        <Switch id="export-include-notes" checked={includeNotes} onChange={setIncludeNotes} aria-label="Include notes & photos" />
+        <Switch
+          id="export-include-notes"
+          checked={includeNotes}
+          onChange={setIncludeNotes}
+          aria-label="Include notes & photos"
+        />
       </div>
 
       {urls.length > 1 && (
@@ -309,14 +316,28 @@ function ExportImageCard({
           )}
         />
       </div>
-      <Button variant="outline" size="sm" className="w-full" aria-label={`Download ${label}`} onClick={handleDownload}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="w-full"
+        aria-label={`Download ${label}`}
+        onClick={handleDownload}
+      >
         <Download className="h-4 w-4" aria-hidden="true" />
         Download
       </Button>
       {failed && !loaded && (
-        <div role="alert" className="text-destructive flex items-center justify-between gap-2 text-sm">
+        <div
+          role="alert"
+          className="text-destructive flex items-center justify-between gap-2 text-sm"
+        >
           <span>Couldn&apos;t load — retry</span>
-          <Button variant="outline" size="sm" aria-label={`Retry ${label}`} onClick={() => onRetry(baseSrc)}>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`Retry ${label}`}
+            onClick={() => onRetry(baseSrc)}
+          >
             Retry
           </Button>
         </div>

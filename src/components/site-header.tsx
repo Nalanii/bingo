@@ -28,14 +28,14 @@ export async function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-20 border-b-2 border-border bg-background/80 backdrop-blur">
+    <header className="border-border bg-background/80 sticky top-0 z-20 border-b-2 backdrop-blur">
       <nav
         aria-label="Main"
         className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-3"
       >
         <Link
           href={user ? "/dashboard" : "/"}
-          className="flex shrink-0 items-center gap-2 font-display text-xl font-bold"
+          className="font-display flex shrink-0 items-center gap-2 text-xl font-bold"
         >
           <BingoGlyph size={28} />
           <span>
@@ -53,7 +53,7 @@ export async function SiteHeader() {
               <NavLink
                 href="/dashboard"
                 activePrefixes={["/dashboard/cards"]}
-                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="hover:bg-muted focus-visible:ring-ring inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
               >
                 <Grid3x3 aria-hidden="true" className="size-4" />
                 {/* Icon-only on phones so the profile link fits beside it. */}
@@ -62,7 +62,7 @@ export async function SiteHeader() {
               <NavLink
                 href="/dashboard/friends"
                 activePrefixes={["/dashboard/friends"]}
-                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="hover:bg-muted focus-visible:ring-ring inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
               >
                 <Users aria-hidden="true" className="size-4" />
                 {/* Icon-only on phones so the profile link fits beside it. */}
@@ -71,7 +71,7 @@ export async function SiteHeader() {
               <NavLink
                 href="/dashboard/profile"
                 activePrefixes={["/dashboard/profile"]}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-1.5 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:pr-3"
+                className="hover:bg-muted focus-visible:ring-ring inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-1.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none sm:pr-3"
               >
                 <FriendAvatar
                   displayName={profile?.displayName ?? null}
@@ -88,10 +88,7 @@ export async function SiteHeader() {
               <SignOutButton />
             </>
           ) : (
-            <Link
-              href="/sign-in"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
+            <Link href="/sign-in" className={buttonVariants({ variant: "outline", size: "sm" })}>
               Sign in
             </Link>
           )}

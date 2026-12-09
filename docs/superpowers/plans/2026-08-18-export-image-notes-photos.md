@@ -24,6 +24,7 @@
 ### Task 1: `export-footnotes.ts` — pure footnote logic + tests
 
 **Files:**
+
 - Create: `src/lib/cards/export-footnotes.ts`
 - Create: `src/lib/cards/export-footnotes.test.ts`
 
@@ -117,8 +118,16 @@ describe("truncateNote", () => {
 describe("buildFootnoteEntries", () => {
   it("numbers entries sequentially in candidate order", () => {
     const entries = buildFootnoteEntries([
-      { square: makeSquare({ id: "a" }), completion: makeCompletion({ note: "First" }), photoUrl: undefined },
-      { square: makeSquare({ id: "b" }), completion: makeCompletion({ note: "Second" }), photoUrl: undefined },
+      {
+        square: makeSquare({ id: "a" }),
+        completion: makeCompletion({ note: "First" }),
+        photoUrl: undefined,
+      },
+      {
+        square: makeSquare({ id: "b" }),
+        completion: makeCompletion({ note: "Second" }),
+        photoUrl: undefined,
+      },
     ]);
 
     expect(entries.map((e) => e.number)).toEqual([1, 2]);
@@ -127,7 +136,11 @@ describe("buildFootnoteEntries", () => {
 
   it("keeps a note-only entry with no photoUrl", () => {
     const entries = buildFootnoteEntries([
-      { square: makeSquare(), completion: makeCompletion({ note: "Note only" }), photoUrl: undefined },
+      {
+        square: makeSquare(),
+        completion: makeCompletion({ note: "Note only" }),
+        photoUrl: undefined,
+      },
     ]);
 
     expect(entries).toHaveLength(1);
@@ -361,6 +374,7 @@ Assisted by Claude."
 ### Task 2: Wire footnote data flow and board corner badge into `route.tsx`
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/[id]/export-image/image/route.tsx`
 
 - [ ] **Step 1: Update imports**
@@ -406,62 +420,62 @@ import {
 Find (currently around line 258):
 
 ```tsx
-  const completions = await getCompletions(id);
-  const countsBySquareId = countCompletionsBySquare(completions);
-  const latestCompletionDates = completions.reduce<Record<string, string>>((latest, completion) => {
-    const existing = latest[completion.squareId];
-    if (!existing || completion.completedAt > new Date(existing)) {
-      latest[completion.squareId] = completion.completedAt.toISOString();
-    }
-    return latest;
-  }, {});
+const completions = await getCompletions(id);
+const countsBySquareId = countCompletionsBySquare(completions);
+const latestCompletionDates = completions.reduce<Record<string, string>>((latest, completion) => {
+  const existing = latest[completion.squareId];
+  if (!existing || completion.completedAt > new Date(existing)) {
+    latest[completion.squareId] = completion.completedAt.toISOString();
+  }
+  return latest;
+}, {});
 
-  const squaresByPosition = new Map(card.squares.map((square) => [square.position, square]));
-  const slotCount = card.gridSize * card.gridSize;
-  const slots = Array.from({ length: slotCount }, (_, position) => squaresByPosition.get(position));
+const squaresByPosition = new Map(card.squares.map((square) => [square.position, square]));
+const slotCount = card.gridSize * card.gridSize;
+const slots = Array.from({ length: slotCount }, (_, position) => squaresByPosition.get(position));
 ```
 
 Replace with:
 
 ```tsx
-  const completions = await getCompletions(id);
-  const countsBySquareId = countCompletionsBySquare(completions);
-  const latestCompletionsBySquareId = completions.reduce<Record<string, Completion>>(
-    (latest, completion) => {
-      const existing = latest[completion.squareId];
-      if (!existing || completion.completedAt > existing.completedAt) {
-        latest[completion.squareId] = completion;
-      }
-      return latest;
-    },
-    {},
-  );
+const completions = await getCompletions(id);
+const countsBySquareId = countCompletionsBySquare(completions);
+const latestCompletionsBySquareId = completions.reduce<Record<string, Completion>>(
+  (latest, completion) => {
+    const existing = latest[completion.squareId];
+    if (!existing || completion.completedAt > existing.completedAt) {
+      latest[completion.squareId] = completion;
+    }
+    return latest;
+  },
+  {},
+);
 
-  const squaresByPosition = new Map(card.squares.map((square) => [square.position, square]));
-  const slotCount = card.gridSize * card.gridSize;
-  const slots = Array.from({ length: slotCount }, (_, position) => squaresByPosition.get(position));
+const squaresByPosition = new Map(card.squares.map((square) => [square.position, square]));
+const slotCount = card.gridSize * card.gridSize;
+const slots = Array.from({ length: slotCount }, (_, position) => squaresByPosition.get(position));
 
-  // Each square whose latest completion has a note and/or a photo gets a
-  // numbered footnote — see
-  // docs/superpowers/specs/2026-08-18-export-image-notes-photos-design.md.
-  const footnoteCandidates = getFootnoteCandidateSquares(slots, latestCompletionsBySquareId);
-  const resolvedFootnoteCandidates = await Promise.all(
-    footnoteCandidates.map(async (candidate) => {
-      if (!candidate.completion.photoPath) {
-        return { ...candidate, photoUrl: undefined };
-      }
-      try {
-        const photoUrl = await getCompletionPhotoSignedUrl(candidate.completion.photoPath);
-        return { ...candidate, photoUrl };
-      } catch (error) {
-        console.error("export-image: failed to sign completion photo URL", error);
-        return { ...candidate, photoUrl: undefined };
-      }
-    }),
-  );
-  const footnoteEntries = buildFootnoteEntries(resolvedFootnoteCandidates);
-  const footnoteNumbers = footnoteNumberBySquareId(footnoteEntries);
-  const footnoteSectionHeight = computeFootnoteSectionHeight(footnoteEntries);
+// Each square whose latest completion has a note and/or a photo gets a
+// numbered footnote — see
+// docs/superpowers/specs/2026-08-18-export-image-notes-photos-design.md.
+const footnoteCandidates = getFootnoteCandidateSquares(slots, latestCompletionsBySquareId);
+const resolvedFootnoteCandidates = await Promise.all(
+  footnoteCandidates.map(async (candidate) => {
+    if (!candidate.completion.photoPath) {
+      return { ...candidate, photoUrl: undefined };
+    }
+    try {
+      const photoUrl = await getCompletionPhotoSignedUrl(candidate.completion.photoPath);
+      return { ...candidate, photoUrl };
+    } catch (error) {
+      console.error("export-image: failed to sign completion photo URL", error);
+      return { ...candidate, photoUrl: undefined };
+    }
+  }),
+);
+const footnoteEntries = buildFootnoteEntries(resolvedFootnoteCandidates);
+const footnoteNumbers = footnoteNumberBySquareId(footnoteEntries);
+const footnoteSectionHeight = computeFootnoteSectionHeight(footnoteEntries);
 ```
 
 - [ ] **Step 3: Add `FootnoteBadge` and extend `ExportSquare`'s props**
@@ -546,7 +560,7 @@ Find the end of `ExportSquare` (the `footerHeight > 0 &&` block's closing, then 
 }
 ```
 
-Replace with (this is the *first* occurrence of that exact block, right after the `footerHeight > 0 &&` conditional — the one that closes `ExportSquare`, not the outer `GET` handler):
+Replace with (this is the _first_ occurrence of that exact block, right after the `footerHeight > 0 &&` conditional — the one that closes `ExportSquare`, not the outer `GET` handler):
 
 ```tsx
         </div>
@@ -613,6 +627,7 @@ Assisted by Claude."
 ### Task 3: "Notes" footnote section + dynamic canvas height
 
 **Files:**
+
 - Modify: `src/app/dashboard/cards/[id]/export-image/image/route.tsx`
 
 - [ ] **Step 1: Add the `ExportFootnotes` component**
@@ -795,6 +810,7 @@ Assisted by Claude."
 ### Task 4: Fix `ExportImageViewer`'s fixed-square assumption
 
 **Files:**
+
 - Modify: `src/components/export-image-viewer.tsx`
 
 The export image is no longer always 1080×1080 — a card with footnotes is taller. `ExportImageViewer` currently reserves a fixed `aspect-square` box and stretches the loaded `<img>` to fill it (`h-full w-full`), which would visibly squash a taller image. This task keeps the square placeholder (still correct for the common no-footnote case) but lets the loaded image take its own natural height instead of being stretched.

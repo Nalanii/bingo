@@ -32,7 +32,11 @@ export interface ClientProgress {
  * 7/10 contributes 0.7). Mirrors `squareCredit` in `src/lib/cards/progress.ts`
  * but reads client-side toggle state directly, for the same reason `isSquareDone` above does.
  */
-function squareCredit(square: Square, completedSquareIds: Set<string>, counts: Record<string, number>): number {
+function squareCredit(
+  square: Square,
+  completedSquareIds: Set<string>,
+  counts: Record<string, number>,
+): number {
   if (square.kind === "COUNTER") return Math.min((counts[square.id] ?? 0) / square.goal, 1);
   return completedSquareIds.has(square.id) ? 1 : 0;
 }

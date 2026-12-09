@@ -106,10 +106,7 @@ export async function getCard(cardId: string): Promise<Card | null> {
 }
 
 /** Updates a card's editable fields (name, layout, squares, friend visibility) and bumps updatedAt. */
-export async function updateCard(
-  cardId: string,
-  input: UpdateCardInput,
-): Promise<void> {
+export async function updateCard(cardId: string, input: UpdateCardInput): Promise<void> {
   await db.collection("cards").doc(cardId).update({
     name: input.name,
     layout: input.layout,
