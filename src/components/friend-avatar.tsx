@@ -1,14 +1,15 @@
 import { cn } from "@/lib/utils";
 
-/** A friend's display name, or a playful stand-in when their Google account has none. */
+/** A user's profile display name (from Google or set by them), or a playful stand-in when there is none. */
 export function friendName(profile: { displayName: string | null }): string {
   return profile.displayName?.trim() || "Mystery player";
 }
 
 /**
- * A friend's round avatar: their Google photo, or their initial on a colored
- * bubble when there's no photo. Decorative — callers always show the name
- * next to it — so it carries no alt text.
+ * A user's round avatar: their profile picture (their Google photo or one they
+ * uploaded, which arrives as a signed Storage URL), or their initial on a
+ * colored bubble when there's no picture. Decorative — callers always show or
+ * label the name next to it — so it carries no alt text.
  */
 export function FriendAvatar({
   displayName,
@@ -23,7 +24,7 @@ export function FriendAvatar({
 
   if (avatarUrl) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- remote Google profile photo; not worth configuring next/image remote patterns for a tiny avatar.
+      // eslint-disable-next-line @next/next/no-img-element -- remote profile photo (Google or signed Storage URL); not worth configuring next/image remote patterns for a tiny avatar.
       <img src={avatarUrl} alt="" referrerPolicy="no-referrer" className={shared} />
     );
   }

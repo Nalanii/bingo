@@ -1,0 +1,305 @@
+"use client";
+
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Camera, ImagePlus, Trash2 } from "lucide-react";
+import { ALLOWED_PHOTO_TYPES, ALLOWED_PHOTO_TYPES_LABEL } from "@/lib/completion-photos";
+import { photoTypeError, preparePhotoForUpload } from "@/lib/prepare-photo";
+import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/profile";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FriendAvatar, friendName } from "@/components/friend-avatar";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { removeProfilePhoto, updateDisplayName, uploadProfilePhoto } from "./actions";
+
+const GENERIC_ERROR = "Something went wrong. Try again.";
+const PHOTO_ACCEPT = Object.keys(ALLOWED_PHOTO_TYPES).join(",");
+
+type Status = { kind: "success" | "error"; message: string } | null;
+type PhotoBusy = "preparing" | "uploading" | "removing" | null;
+
+/** Success text goes in a polite live region; errors interrupt as alerts. */
+function StatusMessage({ status }: { status: Status }) {
+  return (
+    <>
+      <p role="status" className="text-success-on-surface text-sm font-semibold empty:hidden">
+        {status?.kind === "success" ? status.message : ""}
+      </p>
+      {status?.kind === "error" ? (
+        <p role="alert" className="text-destructive text-sm">
+          {status.message}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Edits the signed-in user's display name and profile picture — what friends
+ * see next to their cards. Each change saves through a Server Action, then
+ * refreshes the route so the header avatar picks it up.
+ */
+export function ProfileForm({
+  initialDisplayName,
+  initialAvatarUrl,
+}: {
+  initialDisplayName: string | null;
+  initialAvatarUrl: string | null;
+}) {
+  const router = useRouter();
+  const nameId = useId();
+  const nameHelpId = useId();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [savedName, setSavedName] = useState(initialDisplayName);
+  const [nameValue, setNameValue] = useState(initialDisplayName ?? "");
+  const [savingName, setSavingName] = useState(false);
+  const [nameStatus, setNameStatus] = useState<Status>(null);
+
+  const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl);
+  const [photoBusy, setPhotoBusy] = useState<PhotoBusy>(null);
+  const [photoStatus, setPhotoStatus] = useState<Status>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+
+  const nameUnchanged = nameValue.trim() === (savedName ?? "");
+
+  async function saveName(raw: string) {
+    setSavingName(true);
+    setNameStatus(null);
+    try {
+      const result = await updateDisplayName(raw);
+      if (!result.ok) {
+        setNameStatus({ kind: "error", message: result.error });
+        return;
+      }
+      setSavedName(result.displayName);
+      setNameValue(result.displayName ?? "");
+      setNameStatus({
+        kind: "success",
+        message: result.displayName
+          ? `Saved! Friends now see you as ${result.displayName}.`
+          : "Name cleared — you're a Mystery player now.",
+      });
+      router.refresh();
+    } catch (error) {
+      console.error("saveName: failed to save display name", error);
+      setNameStatus({ kind: "error", message: GENERIC_ERROR });
+    } finally {
+      setSavingName(false);
+    }
+  }
+
+  function handleNameSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (savingName || nameUnchanged) return;
+    void saveName(nameValue);
+  }
+
+  async function handlePhotoFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    const typeError = photoTypeError(file);
+    if (typeError) {
+      setPhotoStatus({ kind: "error", message: typeError });
+      return;
+    }
+
+    setPhotoStatus(null);
+    setPhotoBusy("preparing");
+    try {
+      const prepared = await preparePhotoForUpload(file);
+      if (!prepared.ok) {
+        setPhotoStatus({ kind: "error", message: prepared.error });
+        return;
+      }
+
+      setPhotoBusy("uploading");
+      const formData = new FormData();
+      formData.append("photo", prepared.file);
+      const result = await uploadProfilePhoto(formData);
+      if (!result.ok) {
+        setPhotoStatus({ kind: "error", message: result.error });
+        return;
+      }
+
+      setAvatarUrl(result.avatarUrl);
+      setPhotoStatus({ kind: "success", message: "Looking good! Your new photo is saved." });
+      router.refresh();
+    } catch (error) {
+      console.error("handlePhotoFileChange: failed to upload profile photo", error);
+      setPhotoStatus({ kind: "error", message: GENERIC_ERROR });
+    } finally {
+      setPhotoBusy(null);
+    }
+  }
+
+  async function handleRemovePhoto() {
+    setConfirmRemove(false);
+    setPhotoStatus(null);
+    setPhotoBusy("removing");
+    try {
+      const result = await removeProfilePhoto();
+      if (!result.ok) {
+        setPhotoStatus({ kind: "error", message: result.error });
+        return;
+      }
+      setAvatarUrl(null);
+      setPhotoStatus({ kind: "success", message: "Photo removed — your initial is back on duty." });
+      router.refresh();
+    } catch (error) {
+      console.error("handleRemovePhoto: failed to remove profile photo", error);
+      setPhotoStatus({ kind: "error", message: GENERIC_ERROR });
+    } finally {
+      setPhotoBusy(null);
+    }
+  }
+
+  const uploading = photoBusy === "preparing" || photoBusy === "uploading";
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            Your picture <span aria-hidden="true">📸</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col items-center gap-4 sm:flex-row">
+            <FriendAvatar
+              displayName={savedName}
+              avatarUrl={avatarUrl}
+              className="size-24 text-3xl"
+            />
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full sm:w-auto"
+                loading={uploading}
+                disabled={photoBusy !== null}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploading ? null : avatarUrl ? (
+                  <ImagePlus aria-hidden="true" className="size-4" />
+                ) : (
+                  <Camera aria-hidden="true" className="size-4" />
+                )}
+                {photoBusy === "preparing"
+                  ? "Shrinking photo…"
+                  : photoBusy === "uploading"
+                    ? "Uploading…"
+                    : avatarUrl
+                      ? "Change photo"
+                      : "Upload photo"}
+              </Button>
+              {avatarUrl ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="text-destructive w-full sm:w-auto"
+                  loading={photoBusy === "removing"}
+                  disabled={photoBusy !== null}
+                  onClick={() => setConfirmRemove(true)}
+                >
+                  {photoBusy === "removing" ? null : (
+                    <Trash2 aria-hidden="true" className="size-4" />
+                  )}
+                  {photoBusy === "removing" ? "Removing…" : "Remove photo"}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <p className="text-muted-foreground text-sm">
+            {ALLOWED_PHOTO_TYPES_LABEL}. Big photos get shrunk to fit.
+          </p>
+          <StatusMessage status={photoStatus} />
+          <input
+            ref={fileInputRef}
+            type="file"
+            tabIndex={-1}
+            aria-hidden="true"
+            accept={PHOTO_ACCEPT}
+            className="hidden"
+            onChange={handlePhotoFileChange}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            Your name <span aria-hidden="true">🏷️</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleNameSubmit} className="flex flex-col gap-3" noValidate>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <label htmlFor={nameId} className="text-sm font-semibold">
+                  Display name
+                </label>
+                <span className="text-muted-foreground text-xs tabular-nums" aria-hidden="true">
+                  {nameValue.length}/{MAX_DISPLAY_NAME_LENGTH}
+                </span>
+              </div>
+              <Input
+                id={nameId}
+                value={nameValue}
+                maxLength={MAX_DISPLAY_NAME_LENGTH}
+                autoComplete="nickname"
+                placeholder={friendName({ displayName: null })}
+                aria-describedby={nameHelpId}
+                disabled={savingName}
+                onChange={(event) => {
+                  setNameValue(event.target.value);
+                  if (nameStatus) setNameStatus(null);
+                }}
+              />
+              <p id={nameHelpId} className="text-muted-foreground text-sm">
+                Up to {MAX_DISPLAY_NAME_LENGTH} characters. Leave it blank and friends see you as
+                &ldquo;Mystery player&rdquo;.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                type="submit"
+                className="w-full sm:w-auto"
+                loading={savingName}
+                disabled={nameUnchanged}
+              >
+                {savingName ? "Saving…" : "Save name"}
+              </Button>
+              {savedName !== null ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full sm:w-auto"
+                  disabled={savingName}
+                  onClick={() => void saveName("")}
+                >
+                  Clear name
+                </Button>
+              ) : null}
+            </div>
+            <StatusMessage status={nameStatus} />
+          </form>
+        </CardContent>
+      </Card>
+
+      {confirmRemove ? (
+        <ConfirmDialog
+          ariaLabel="Remove your photo?"
+          message="Remove your photo? Friends will see your initial instead."
+          confirmLabel="Remove"
+          cancelLabel="Keep it"
+          onCancel={() => setConfirmRemove(false)}
+          onConfirm={() => void handleRemovePhoto()}
+        />
+      ) : null}
+    </div>
+  );
+}

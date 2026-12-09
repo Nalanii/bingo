@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Users } from "lucide-react";
 import { getUser } from "@/lib/auth";
+import { getOwnProfile, type OwnProfile } from "@/lib/firestore/profiles";
+import { FriendAvatar, friendName } from "@/components/friend-avatar";
 import { SignOutButton } from "@/components/sign-out-button";
 import { buttonVariants } from "@/components/ui/button";
 import { BingoGlyph } from "@/lib/cards/bingo-mark";
@@ -8,12 +10,21 @@ import { BingoGlyph } from "@/lib/cards/bingo-mark";
 /**
  * Shared header rendered on every page (landing, dashboard, card play view)
  * via the root layout. Adapts to auth state: signed-out visitors get the
- * wordmark plus a sign-in affordance, signed-in users get their email and a
- * sign-out control (the pre-existing dashboard header behavior), plus a
- * link to their friends.
+ * wordmark plus a sign-in affordance, signed-in users get a link to their
+ * friends, a link to their profile (avatar plus name), and a sign-out control.
  */
 export async function SiteHeader() {
   const user = await getUser();
+  let profile: OwnProfile | null = null;
+  if (user) {
+    try {
+      profile = await getOwnProfile(user.uid);
+    } catch (error) {
+      // The header is on every page; a failed profile read falls back to the
+      // initial avatar rather than taking the whole page down.
+      console.error("SiteHeader: failed to load profile", error);
+    }
+  }
 
   return (
     <header className="sticky top-0 z-20 border-b-2 border-border bg-background/80 backdrop-blur">
@@ -35,19 +46,31 @@ export async function SiteHeader() {
             al
           </span>
         </Link>
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-3">
           {user ? (
             <>
               <Link
                 href="/dashboard/friends"
-                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <Users aria-hidden="true" className="size-4" />
-                Friends
+                {/* Icon-only on phones so the profile link fits beside it. */}
+                <span className="sr-only sm:not-sr-only">Friends</span>
               </Link>
-              <span className="hidden min-w-0 truncate text-sm text-muted-foreground sm:inline">
-                {user.email}
-              </span>
+              <Link
+                href="/dashboard/profile"
+                aria-label="Your profile"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-1.5 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:pr-3"
+              >
+                <FriendAvatar
+                  displayName={profile?.displayName ?? null}
+                  avatarUrl={profile?.avatarUrl ?? null}
+                  className="size-8 text-sm"
+                />
+                <span className="hidden max-w-40 min-w-0 truncate sm:inline">
+                  {friendName({ displayName: profile?.displayName ?? null })}
+                </span>
+              </Link>
               <SignOutButton />
             </>
           ) : (
