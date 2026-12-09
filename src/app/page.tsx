@@ -49,7 +49,7 @@ export default async function Home({
 
           {user ? (
             <Link href="/dashboard" className={buttonVariants({ size: "lg" })}>
-              Go to your cards →
+              Go to My Cards →
             </Link>
           ) : (
             // Matches the lead paragraph's width so the sign-in buttons line up with it.
