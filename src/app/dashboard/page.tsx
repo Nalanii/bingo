@@ -102,25 +102,37 @@ export default async function DashboardPage() {
                     </div>
                     <p className="text-sm text-muted-foreground">
                       {card.gridSize}×{card.gridSize} · {card.squares.length} squares
+                      {/* The `·` separators sit outside each Tooltip so the
+                          trigger is only the emoji and the bubble centers on it. */}
                       {card.hasFreeSpace && (
-                        <Tooltip label="Has a free space">
-                          <span
-                            className="ml-1.5 inline-flex items-center gap-0.5"
-                            aria-label="Has a free space"
-                          >
-                            <span aria-hidden="true">· ⭐</span>
-                          </span>
-                        </Tooltip>
+                        <>
+                          <span aria-hidden="true" className="ml-1.5">
+                            ·
+                          </span>{" "}
+                          <Tooltip label="Has a free space">
+                            <span
+                              className="inline-flex items-center"
+                              aria-label="Has a free space"
+                            >
+                              <span aria-hidden="true">⭐</span>
+                            </span>
+                          </Tooltip>
+                        </>
                       )}
                       {!card.visibleToFriends && (
-                        <Tooltip label="Hidden from friends">
-                          <span
-                            className="ml-1.5 inline-flex items-center gap-0.5"
-                            aria-label="Hidden from friends"
-                          >
-                            <span aria-hidden="true">· 🙈</span>
-                          </span>
-                        </Tooltip>
+                        <>
+                          <span aria-hidden="true" className="ml-1.5">
+                            ·
+                          </span>{" "}
+                          <Tooltip label="Hidden from friends">
+                            <span
+                              className="inline-flex items-center"
+                              aria-label="Hidden from friends"
+                            >
+                              <span aria-hidden="true">🙈</span>
+                            </span>
+                          </Tooltip>
+                        </>
                       )}
                     </p>
                     <div className="flex flex-col gap-1">
