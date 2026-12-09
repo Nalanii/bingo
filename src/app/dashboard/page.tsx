@@ -19,6 +19,13 @@ const ACCENT_CLASSES = [
   "before:bg-success",
 ] as const;
 
+/**
+ * The meta line's ⭐ / 🙈 icons are focusable (`tabIndex={0}`) so keyboard
+ * users can reveal their tooltips; this ring matches the app's other controls.
+ */
+const META_ICON_CLASS =
+  "inline-flex items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
 export default async function DashboardPage() {
   const user = await getUser();
   // getUser() is guaranteed by middleware, but the proxy's revocation check is
@@ -111,7 +118,9 @@ export default async function DashboardPage() {
                           </span>{" "}
                           <Tooltip label="Has a free space">
                             <span
-                              className="inline-flex items-center"
+                              role="img"
+                              tabIndex={0}
+                              className={META_ICON_CLASS}
                               aria-label="Has a free space"
                             >
                               <span aria-hidden="true">⭐</span>
@@ -126,7 +135,9 @@ export default async function DashboardPage() {
                           </span>{" "}
                           <Tooltip label="Hidden from friends">
                             <span
-                              className="inline-flex items-center"
+                              role="img"
+                              tabIndex={0}
+                              className={META_ICON_CLASS}
                               aria-label="Hidden from friends"
                             >
                               <span aria-hidden="true">🙈</span>
