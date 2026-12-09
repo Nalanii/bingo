@@ -295,15 +295,10 @@ export function ProfileForm({
         <CardContent>
           <form onSubmit={handleNameSubmit} className="flex flex-col gap-3" noValidate>
             <div className="flex flex-col gap-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <label htmlFor={nameId} className="text-sm font-semibold">
-                  Display name
-                </label>
-                <span className="text-muted-foreground text-xs tabular-nums" aria-hidden="true">
-                  {nameValue.length}/{MAX_DISPLAY_NAME_LENGTH}
-                </span>
-                <NameLengthAnnouncer length={nameValue.length} />
-              </div>
+              {/* The card title already reads "Your name"; this label only names the input for screen readers. */}
+              <label htmlFor={nameId} className="sr-only">
+                Display name
+              </label>
               <Input
                 ref={nameInputRef}
                 id={nameId}
@@ -320,10 +315,19 @@ export function ProfileForm({
                   if (nameStatus) setNameStatus(null);
                 }}
               />
-              <p id={nameHelpId} className="text-muted-foreground text-sm">
-                Up to {MAX_DISPLAY_NAME_LENGTH} characters. Leave it blank and friends see you as
-                &ldquo;Mystery player&rdquo;.
-              </p>
+              <div className="flex items-baseline justify-between gap-3">
+                <p id={nameHelpId} className="text-muted-foreground text-sm">
+                  Up to {MAX_DISPLAY_NAME_LENGTH} characters. Leave it blank and friends see you as
+                  &ldquo;Mystery player&rdquo;.
+                </p>
+                <span
+                  className="text-muted-foreground shrink-0 text-xs tabular-nums"
+                  aria-hidden="true"
+                >
+                  {nameValue.length}/{MAX_DISPLAY_NAME_LENGTH}
+                </span>
+                <NameLengthAnnouncer length={nameValue.length} />
+              </div>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button

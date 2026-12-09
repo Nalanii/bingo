@@ -17,7 +17,7 @@ export default async function FriendsPage() {
   const [code, friends] = await Promise.all([ensureFriendCode(user.uid), listFriends(user.uid)]);
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
+    <div className="page-column flex flex-col gap-6">
       <div className="flex items-center gap-2">
         <Link
           href="/dashboard"

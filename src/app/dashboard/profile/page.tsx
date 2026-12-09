@@ -37,7 +37,7 @@ export default async function ProfilePage() {
   const serverNow = Date.now();
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
+    <div className="page-column flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-1">
           <Link
@@ -50,8 +50,11 @@ export default async function ProfilePage() {
           <h1 className="font-display text-3xl font-bold">Your profile</h1>
         </div>
         <p className="text-muted-foreground">
-          This is how your friends see you — pick a name and a face worth cheering for.{" "}
-          <span aria-hidden="true">✨</span>
+          This is how your friends see you — pick a name and a face worth cheering{" "}
+          {/* Keeps the ✨ on the same line as the last word at any width. */}
+          <span className="whitespace-nowrap">
+            for. <span aria-hidden="true">✨</span>
+          </span>
         </p>
         {email ? (
           <p className="text-muted-foreground text-sm break-words">

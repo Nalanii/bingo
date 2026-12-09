@@ -288,3 +288,12 @@ body {
 .font-display {
   font-family: var(--font-display), var(--font-body), sans-serif;
 }
+
+/* Shared width for the app's single-column pages (profile, friends, card
+   builder, play, error pages, …), defined once so they can't drift apart.
+   Pages and their loading skeletons both use it, so nothing jumps when
+   loading finishes. Bingo boards keep their own, narrower max width. */
+@utility page-column {
+  margin-inline: auto;
+  max-width: var(--container-2xl); /* 42rem / 672px */
+}

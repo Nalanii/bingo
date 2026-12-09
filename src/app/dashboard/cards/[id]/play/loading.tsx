@@ -8,7 +8,7 @@ const SKELETON_GRID_SIZE = 5;
  */
 export default function CardGridLoading() {
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-3">
+    <div className="page-column flex flex-col gap-3">
       <p role="status" className="sr-only">
         Loading your card…
       </p>

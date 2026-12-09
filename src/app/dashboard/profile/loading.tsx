@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
  */
 export default function ProfileLoading() {
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
+    <div className="page-column flex flex-col gap-6">
       <p role="status" className="sr-only">
         Loading your profile…
       </p>

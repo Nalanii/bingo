@@ -27,7 +27,7 @@ export default async function FriendCardPage({
   const name = profile ? friendName(profile) : friendName({ displayName: null });
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-3">
+    <div className="page-column flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <Link
           href={`/dashboard/friends/${uid}`}

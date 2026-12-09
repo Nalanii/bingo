@@ -12,7 +12,7 @@ export default async function NewCardPage() {
   if (!user) redirect("/");
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
+    <div className="page-column flex flex-col gap-6">
       <h1 className="sr-only">Build a new card</h1>
       <Link href="/dashboard" className="text-sm text-muted-foreground">
         ← Back to your cards
