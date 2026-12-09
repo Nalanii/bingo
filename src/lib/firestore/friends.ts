@@ -115,6 +115,12 @@ export async function removeFriendship(uid: string, otherUid: string): Promise<v
   await batch.commit();
 }
 
+/** Lists the uids of a user's friends — no profile reads, unlike `listFriends`. */
+export async function listFriendUids(uid: string): Promise<string[]> {
+  const snapshot = await profileRef(uid).collection("friends").get();
+  return snapshot.docs.map((doc) => doc.id);
+}
+
 /** Lists a user's friends with their public profiles, alphabetized by name. */
 export async function listFriends(uid: string): Promise<Friend[]> {
   const snapshot = await profileRef(uid).collection("friends").get();

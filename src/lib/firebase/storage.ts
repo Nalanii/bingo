@@ -102,6 +102,19 @@ export async function deleteCompletionPhoto(path: string): Promise<void> {
   await deleteObject(path);
 }
 
+/**
+ * Deletes every object in a card's `completion-photos/{cardId}/` folder, for
+ * card (and account) deletion. Sweeping the folder rather than the paths
+ * completions reference also catches files a failed rollback left behind.
+ * Failures are thrown so the caller stops and can retry.
+ */
+export async function deleteAllCompletionPhotos(cardId: string): Promise<void> {
+  if (!cardId || cardId.includes("/")) {
+    throw new Error("deleteAllCompletionPhotos: invalid card id");
+  }
+  await bucket.deleteFiles({ prefix: `completion-photos/${cardId}/` });
+}
+
 /** Generates a time-limited signed URL for reading a completion photo. */
 export async function getCompletionPhotoSignedUrl(path: string): Promise<string> {
   return signObjectUrl(path, Date.now() + SIGNED_URL_TTL_MS);
@@ -140,6 +153,18 @@ export async function deleteProfilePhoto(path: string): Promise<void> {
  */
 export async function getProfilePhotoSignedUrl(path: string): Promise<string> {
   return signObjectUrl(path, profilePhotoUrlExpiry(Date.now()));
+}
+
+/**
+ * Deletes every object in a user's `profile-photos/{uid}/` folder, for account
+ * deletion. Unlike `deleteProfilePhotosExcept` there is no grace window, and
+ * failures are thrown so the caller stops and can retry.
+ */
+export async function deleteAllProfilePhotos(uid: string): Promise<void> {
+  if (!uid || uid.includes("/")) {
+    throw new Error("deleteAllProfilePhotos: invalid uid");
+  }
+  await bucket.deleteFiles({ prefix: `profile-photos/${uid}/` });
 }
 
 /**

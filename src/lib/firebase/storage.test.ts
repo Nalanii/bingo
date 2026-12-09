@@ -8,6 +8,7 @@ const { bucket, file, sharpPipeline } = vi.hoisted(() => {
   const bucket = {
     file: vi.fn(() => file),
     getFiles: vi.fn(),
+    deleteFiles: vi.fn(),
   };
   const sharpPipeline = {
     rotate: vi.fn(),
@@ -25,6 +26,8 @@ vi.mock("@/lib/firebase/admin", () => ({ adminApp: {} }));
 import sharp from "sharp";
 import {
   completionPhotoPath,
+  deleteAllCompletionPhotos,
+  deleteAllProfilePhotos,
   deleteProfilePhotosExcept,
   getCompletionPhotoSignedUrl,
   getProfilePhotoSignedUrl,
@@ -167,6 +170,48 @@ describe("signed URLs", () => {
       action: "read",
       expires: NOW.getTime() + 7 * DAY_MS,
     });
+  });
+});
+
+describe("deleteAllProfilePhotos", () => {
+  it("deletes every object under the user's folder", async () => {
+    bucket.deleteFiles.mockResolvedValue(undefined);
+
+    await deleteAllProfilePhotos("u1");
+
+    expect(bucket.deleteFiles).toHaveBeenCalledWith({ prefix: "profile-photos/u1/" });
+  });
+
+  it("rejects when Storage fails, so account deletion can be retried", async () => {
+    bucket.deleteFiles.mockRejectedValue(new Error("storage down"));
+    await expect(deleteAllProfilePhotos("u1")).rejects.toThrow("storage down");
+  });
+
+  it("refuses an empty or nested uid without deleting anything", async () => {
+    await expect(deleteAllProfilePhotos("")).rejects.toThrow();
+    await expect(deleteAllProfilePhotos("u1/../u2")).rejects.toThrow();
+    expect(bucket.deleteFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteAllCompletionPhotos", () => {
+  it("deletes every object under the card's folder", async () => {
+    bucket.deleteFiles.mockResolvedValue(undefined);
+
+    await deleteAllCompletionPhotos("card1");
+
+    expect(bucket.deleteFiles).toHaveBeenCalledWith({ prefix: "completion-photos/card1/" });
+  });
+
+  it("rejects when Storage fails, so the card deletion stops and can be retried", async () => {
+    bucket.deleteFiles.mockRejectedValue(new Error("storage down"));
+    await expect(deleteAllCompletionPhotos("card1")).rejects.toThrow("storage down");
+  });
+
+  it("refuses an empty or nested card id without deleting anything", async () => {
+    await expect(deleteAllCompletionPhotos("")).rejects.toThrow();
+    await expect(deleteAllCompletionPhotos("card1/../card2")).rejects.toThrow();
+    expect(bucket.deleteFiles).not.toHaveBeenCalled();
   });
 });
 

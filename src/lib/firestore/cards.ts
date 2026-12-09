@@ -1,6 +1,6 @@
 import { db } from "@/lib/firebase/admin";
 import { getCompletions } from "@/lib/firestore/completions";
-import { deleteCompletionPhoto } from "@/lib/firebase/storage";
+import { deleteAllCompletionPhotos } from "@/lib/firebase/storage";
 
 export type SquareKind = "CHECK" | "COUNTER";
 export type CardLayout = "RANDOM" | "SET";
@@ -119,27 +119,33 @@ export async function updateCard(
   });
 }
 
+/** Firestore rejects a write batch with more than this many operations. */
+export const FIRESTORE_BATCH_LIMIT = 500;
+
 /**
  * Deletes a card doc along with its completions subcollection, since Firestore
- * doesn't cascade-delete subcollections on its own. Any completion photos in
- * Storage are deleted first so they don't leak once the docs referencing them
- * are gone.
+ * doesn't cascade-delete subcollections on its own. The card's whole
+ * completion-photo folder in Storage is deleted first — including any file no
+ * completion references any more — so nothing leaks once the docs are gone.
+ * Completion docs are then deleted in batches of at most
+ * `FIRESTORE_BATCH_LIMIT`, and the card doc goes last, only once every batch
+ * has committed, so a rerun after a partial failure simply finishes the job.
  */
 export async function deleteCard(cardId: string): Promise<void> {
   const completions = await getCompletions(cardId);
 
-  await Promise.all(
-    completions
-      .filter((completion) => completion.photoPath !== undefined)
-      .map((completion) => deleteCompletionPhoto(completion.photoPath as string)),
-  );
+  await deleteAllCompletionPhotos(cardId);
 
-  const batch = db.batch();
   const cardRef = db.collection("cards").doc(cardId);
-  completions.forEach((completion) => batch.delete(cardRef.collection("completions").doc(completion.id)));
-  batch.delete(cardRef);
+  for (let start = 0; start < completions.length; start += FIRESTORE_BATCH_LIMIT) {
+    const batch = db.batch();
+    completions
+      .slice(start, start + FIRESTORE_BATCH_LIMIT)
+      .forEach((completion) => batch.delete(cardRef.collection("completions").doc(completion.id)));
+    await batch.commit();
+  }
 
-  await batch.commit();
+  await cardRef.delete();
 }
 
 /** Lists a user's cards, newest-updated first, with each card's square count. */
