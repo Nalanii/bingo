@@ -59,7 +59,6 @@ export async function SiteHeader() {
               </Link>
               <Link
                 href="/dashboard/profile"
-                aria-label="Your profile"
                 className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-1.5 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:pr-3"
               >
                 <FriendAvatar
@@ -67,8 +66,11 @@ export async function SiteHeader() {
                   avatarUrl={profile?.avatarUrl ?? null}
                   className="size-8 text-sm"
                 />
+                {/* The accessible name always contains the visible text (WCAG 2.5.3). */}
+                <span className="sr-only sm:hidden">Your profile</span>
                 <span className="hidden max-w-40 min-w-0 truncate sm:inline">
                   {friendName({ displayName: profile?.displayName ?? null })}
+                  <span className="sr-only">, your profile</span>
                 </span>
               </Link>
               <SignOutButton />

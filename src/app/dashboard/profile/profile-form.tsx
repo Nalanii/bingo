@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, ImagePlus, Trash2 } from "lucide-react";
 import { ALLOWED_PHOTO_TYPES, ALLOWED_PHOTO_TYPES_LABEL } from "@/lib/completion-photos";
@@ -51,6 +51,10 @@ export function ProfileForm({
   const nameId = useId();
   const nameHelpId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadButtonRef = useRef<HTMLButtonElement>(null);
+  // Set when a removal succeeds: the focused "Remove photo" button is about to
+  // unmount, so focus moves to the upload button once it's enabled again.
+  const focusUploadRef = useRef(false);
 
   const [savedName, setSavedName] = useState(initialDisplayName);
   const [nameValue, setNameValue] = useState(initialDisplayName ?? "");
@@ -61,6 +65,14 @@ export function ProfileForm({
   const [photoBusy, setPhotoBusy] = useState<PhotoBusy>(null);
   const [photoStatus, setPhotoStatus] = useState<Status>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+
+  useEffect(() => {
+    if (photoBusy !== null || !focusUploadRef.current) return;
+    focusUploadRef.current = false;
+    uploadButtonRef.current?.focus();
+    // avatarUrl is a dependency too: a fast removal can land in the same
+    // render as the busy state it started, leaving photoBusy unchanged.
+  }, [photoBusy, avatarUrl]);
 
   const nameUnchanged = nameValue.trim() === (savedName ?? "");
 
@@ -147,6 +159,7 @@ export function ProfileForm({
         return;
       }
       setAvatarUrl(null);
+      focusUploadRef.current = true;
       setPhotoStatus({ kind: "success", message: "Photo removed — your initial is back on duty." });
       router.refresh();
     } catch (error) {
@@ -176,6 +189,7 @@ export function ProfileForm({
             />
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
               <Button
+                ref={uploadButtonRef}
                 type="button"
                 variant="secondary"
                 className="w-full sm:w-auto"

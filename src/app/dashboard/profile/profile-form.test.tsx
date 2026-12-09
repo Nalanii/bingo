@@ -98,7 +98,8 @@ describe("ProfileForm", () => {
     await waitFor(() => expect(container.querySelector("img")).toBeNull());
     expect(screen.getByText("A")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove photo" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Upload photo" })).toBeInTheDocument();
+    // The focused "Remove photo" button is gone, so focus lands on the upload button.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Upload photo" })).toHaveFocus());
     expect(refresh).toHaveBeenCalled();
   });
 
