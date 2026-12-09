@@ -4,7 +4,12 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { friendInvitePath, normalizeFriendCode } from "@/lib/friends/code";
+import {
+  friendInvitePath,
+  maskedFriendCodeCaret,
+  maskFriendCodeInput,
+  normalizeFriendCode,
+} from "@/lib/friends/code";
 
 /**
  * Takes a friend's code and sends the user to the same confirm page an
@@ -39,13 +44,24 @@ export function AddFriendForm() {
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}
-          maxLength={16}
           placeholder="ABCD-2345"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "friend-code-error" : undefined}
           className="font-mono tracking-widest uppercase"
           onChange={(event) => {
-            setValue(event.target.value);
+            // Mask typed and pasted input to the displayed `ABCD-2345` form.
+            // Writing the masked value straight to the input (React leaves it
+            // alone once it matches state) lets the caret stay where the user
+            // was editing instead of jumping to the end.
+            const input = event.target;
+            const raw = input.value;
+            const masked = maskFriendCodeInput(raw);
+            const caret = maskedFriendCodeCaret(raw, input.selectionStart ?? raw.length);
+            if (masked !== raw) {
+              input.value = masked;
+              input.setSelectionRange(caret, caret);
+            }
+            setValue(masked);
             if (error) setError(null);
           }}
         />

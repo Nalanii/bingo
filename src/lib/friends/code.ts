@@ -32,6 +32,45 @@ export function normalizeFriendCode(input: string): string | null {
   return VALID_CODE.test(code) ? code : null;
 }
 
+/** Where the display dash goes: after the first half of the code. */
+const MASK_DASH_AFTER = FRIEND_CODE_LENGTH / 2;
+
+/** Uppercase letters and digits only, capped at the code length. */
+function maskCodeChars(input: string): string {
+  return input
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, FRIEND_CODE_LENGTH);
+}
+
+/**
+ * Masks what's typed or pasted into a friend-code field so it reads like the
+ * displayed form, e.g. `abcd 2345` → `ABCD-2345`. Spaces, dashes, and other
+ * punctuation are dropped and the length is capped; the dash only appears once
+ * there's a fifth character, so backspacing past it doesn't get stuck.
+ *
+ * Ambiguous characters (0/O, 1/I/L) are kept rather than removed, so a
+ * mistyped code still reaches `normalizeFriendCode`'s validation instead of
+ * quietly turning into a different code.
+ */
+export function maskFriendCodeInput(input: string): string {
+  const chars = maskCodeChars(input);
+  return chars.length > MASK_DASH_AFTER
+    ? `${chars.slice(0, MASK_DASH_AFTER)}-${chars.slice(MASK_DASH_AFTER)}`
+    : chars;
+}
+
+/**
+ * Maps a caret position in the raw (pre-mask) input to the matching position
+ * in `maskFriendCodeInput(input)`, so editing mid-code doesn't throw the caret
+ * to the end. It counts the code characters before the caret and steps over
+ * the dash once past the first half.
+ */
+export function maskedFriendCodeCaret(input: string, caret: number): number {
+  const before = maskCodeChars(input.slice(0, caret)).length;
+  return before > MASK_DASH_AFTER ? before + 1 : before;
+}
+
 /** Splits a code into two halves for display, e.g. `ABCD-EFGH`. */
 export function formatFriendCode(code: string): string {
   const half = Math.ceil(code.length / 2);
