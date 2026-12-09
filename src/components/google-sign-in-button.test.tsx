@@ -3,12 +3,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const signInWithPopup = vi.fn();
+const signOut = vi.fn();
 const establishServerSession = vi.fn();
 const push = vi.fn();
 const refresh = vi.fn();
 
 vi.mock("firebase/auth", () => ({
   signInWithPopup: (...args: unknown[]) => signInWithPopup(...args),
+  signOut: (...args: unknown[]) => signOut(...args),
 }));
 vi.mock("@/lib/firebase/client", () => ({
   auth: { name: "mock-auth" },
@@ -21,13 +23,24 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 
 import { GoogleSignInButton } from "./google-sign-in-button";
 
-const USER = { uid: "u1" };
+const USER = { uid: "u1", email: "player@gmail.com", delete: vi.fn() };
 
 describe("GoogleSignInButton", () => {
   beforeEach(() => {
-    for (const fn of [signInWithPopup, establishServerSession, push, refresh]) fn.mockReset();
+    for (const fn of [
+      signInWithPopup,
+      signOut,
+      establishServerSession,
+      push,
+      refresh,
+      USER.delete,
+    ]) {
+      fn.mockReset();
+    }
     signInWithPopup.mockResolvedValue({ user: USER });
-    establishServerSession.mockResolvedValue(undefined);
+    signOut.mockResolvedValue(undefined);
+    USER.delete.mockResolvedValue(undefined);
+    establishServerSession.mockResolvedValue({ status: "signedIn" });
     window.history.replaceState(null, "", "/sign-in");
   });
 
@@ -47,9 +60,86 @@ describe("GoogleSignInButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard/friends"));
+    expect(establishServerSession).toHaveBeenCalledTimes(1);
     expect(establishServerSession).toHaveBeenCalledWith(USER);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).toBeNull();
+    // An existing account signs straight in: no new-account prompt.
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  describe("when the Google account has no Bingoal account yet", () => {
+    beforeEach(() => {
+      window.history.replaceState(
+        null,
+        "",
+        `/sign-in?next=${encodeURIComponent("/dashboard/friends")}`,
+      );
+      establishServerSession.mockImplementation(
+        async (_user: unknown, options?: { createAccount?: boolean }) =>
+          options?.createAccount
+            ? { status: "signedIn" }
+            : { status: "needsAccount", email: "player@gmail.com" },
+      );
+    });
+
+    it("shows a focused prompt naming the email, and creates nothing yet", async () => {
+      const onConfirmingChange = vi.fn();
+      render(<GoogleSignInButton onConfirmingChange={onConfirmingChange} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+      const prompt = await screen.findByRole("alertdialog", { name: /New here\?/ });
+      expect(prompt).toHaveAccessibleDescription(
+        /There's no Bingoal account for player@gmail\.com yet\./,
+      );
+      expect(prompt).toHaveFocus();
+      expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+      expect(establishServerSession).toHaveBeenCalledTimes(1);
+      expect(establishServerSession).toHaveBeenCalledWith(USER);
+      expect(onConfirmingChange).toHaveBeenLastCalledWith(true);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("creates the account on confirm, then navigates to next", async () => {
+      render(<GoogleSignInButton />);
+      fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+      fireEvent.click(await screen.findByRole("button", { name: "Create my account" }));
+
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard/friends"));
+      expect(establishServerSession).toHaveBeenLastCalledWith(USER, { createAccount: true });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(USER.delete).not.toHaveBeenCalled();
+      expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it("on cancel deletes the new Auth user, signs out, and returns to sign-in keeping next", async () => {
+      const onConfirmingChange = vi.fn();
+      render(<GoogleSignInButton onConfirmingChange={onConfirmingChange} />);
+      fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Cancel, use a different account" }),
+      );
+
+      await waitFor(() =>
+        expect(push).toHaveBeenCalledWith(
+          `/sign-in?next=${encodeURIComponent("/dashboard/friends")}`,
+        ),
+      );
+      expect(USER.delete).toHaveBeenCalledTimes(1);
+      expect(signOut).toHaveBeenCalledWith({ name: "mock-auth" });
+      expect(USER.delete.mock.invocationCallOrder[0]).toBeLessThan(
+        signOut.mock.invocationCallOrder[0],
+      );
+      // Only the first, no-create request ever reached the server.
+      expect(establishServerSession).toHaveBeenCalledTimes(1);
+      expect(refresh).not.toHaveBeenCalled();
+      expect(onConfirmingChange).toHaveBeenLastCalledWith(false);
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(screen.getByRole("button", { name: "Continue with Google" })).toHaveFocus();
+    });
   });
 
   it("falls back to the default destination for an unsafe next", async () => {

@@ -16,3 +16,14 @@ export function safeRedirectPath(next: string | null | undefined): string {
   }
   return next;
 }
+
+/**
+ * The sign-in page, keeping a non-default post-sign-in destination as `next`
+ * so the visitor still lands where they were headed once they're in.
+ */
+export function signInPathFor(next: string | null | undefined): string {
+  const safeNext = safeRedirectPath(next);
+  return safeNext === DEFAULT_AFTER_SIGN_IN
+    ? "/sign-in"
+    : `/sign-in?next=${encodeURIComponent(safeNext)}`;
+}

@@ -41,8 +41,20 @@ Browser ──► Next.js (App Router, on Vercel)
 2. On success, either path hands the user to `establishServerSession`
    (`src/lib/firebase/session-client.ts`), which gets the Firebase ID token and
    POSTs it to `/api/auth/session`.
-3. That route handler verifies the ID token with the Admin SDK, mints an
-   HTTP-only session cookie, and **upserts** a `profiles/{uid}` Firestore doc
+3. That route handler verifies the ID token with the Admin SDK. The
+   `profiles/{uid}` doc is the Bingoal account, and signing in and creating an
+   account use the same buttons, so the route first checks it exists. If it
+   doesn't and the body lacks `createAccount: true`, the route writes nothing,
+   sets no cookie and answers `{ needsAccount: true, email }`. Both sign-in
+   paths then show `ConfirmNewAccount`, which names the email and asks before
+   anything is made: **Create my account** POSTs again with
+   `createAccount: true`; **Cancel** deletes the Firebase Auth user the
+   sign-in just created (`user.delete()`, allowed because the sign-in is
+   fresh; a failure is logged and the user is still signed out), signs the
+   client SDK out, and returns to `/sign-in` keeping `next`. Checking the
+   profile doc rather than Firebase's `isNewUser` also catches someone who
+   reached the prompt before, left, and came back. Otherwise the route mints an
+   HTTP-only session cookie and **upserts** a `profiles/{uid}` Firestore doc
    (in a transaction, so it can't race a profile edit). Email always
    refreshes; the provider's name and picture refresh only until the user has
    edited that field on their profile (`nameEdited` / `avatarEdited`), after

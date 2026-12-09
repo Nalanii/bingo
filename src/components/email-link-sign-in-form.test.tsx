@@ -57,6 +57,7 @@ describe("EmailLinkSignInForm", () => {
     const status = screen.getByRole("status");
     await waitFor(() => expect(status).toHaveTextContent("Check your inbox!"));
     expect(status.querySelector("strong")).toHaveTextContent("player@example.com");
+    expect(status).toHaveTextContent("We'll only create your account once you confirm.");
 
     expect(sendSignInLinkToEmail).toHaveBeenCalledWith({ name: "mock-auth" }, "player@example.com", {
       url: `${window.location.origin}/sign-in/finish?next=${encodeURIComponent("/dashboard/friends")}`,

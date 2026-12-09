@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const isSignInWithEmailLink = vi.fn();
 const signInWithEmailLink = vi.fn();
+const signOut = vi.fn();
 const establishServerSession = vi.fn();
 const replace = vi.fn();
 const refresh = vi.fn();
@@ -12,6 +13,7 @@ const refresh = vi.fn();
 vi.mock("firebase/auth", () => ({
   isSignInWithEmailLink: (...args: unknown[]) => isSignInWithEmailLink(...args),
   signInWithEmailLink: (...args: unknown[]) => signInWithEmailLink(...args),
+  signOut: (...args: unknown[]) => signOut(...args),
 }));
 vi.mock("@/lib/firebase/client", () => ({ auth: { name: "mock-auth" } }));
 vi.mock("@/lib/firebase/session-client", () => ({
@@ -22,22 +24,26 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh }) }));
 import { EMAIL_FOR_SIGN_IN_KEY } from "@/lib/email-link";
 import { EmailLinkFinish } from "./email-link-finish";
 
-const USER = { uid: "u1" };
+const USER = { uid: "u1", email: "player@example.com", delete: vi.fn() };
 
 describe("EmailLinkFinish", () => {
   beforeEach(() => {
     for (const fn of [
       isSignInWithEmailLink,
       signInWithEmailLink,
+      signOut,
       establishServerSession,
       replace,
       refresh,
+      USER.delete,
     ]) {
       fn.mockReset();
     }
     isSignInWithEmailLink.mockReturnValue(true);
     signInWithEmailLink.mockResolvedValue({ user: USER });
-    establishServerSession.mockResolvedValue(undefined);
+    establishServerSession.mockResolvedValue({ status: "signedIn" });
+    signOut.mockResolvedValue(undefined);
+    USER.delete.mockResolvedValue(undefined);
     // Node's experimental localStorage shadows jsdom's; use an in-memory stand-in.
     const store = new Map<string, string>();
     vi.stubGlobal("localStorage", {
@@ -85,9 +91,91 @@ describe("EmailLinkFinish", () => {
       "player@example.com",
       window.location.href,
     );
+    expect(establishServerSession).toHaveBeenCalledTimes(1);
     expect(establishServerSession).toHaveBeenCalledWith(USER);
     expect(window.localStorage.getItem(EMAIL_FOR_SIGN_IN_KEY)).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(1);
+    // An existing account signs straight in: no new-account prompt.
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  describe("when the email has no Bingoal account yet", () => {
+    beforeEach(() => {
+      window.localStorage.setItem(EMAIL_FOR_SIGN_IN_KEY, "player@example.com");
+      window.history.replaceState(
+        null,
+        "",
+        `/sign-in/finish?next=${encodeURIComponent("/dashboard/friends")}&oobCode=c`,
+      );
+      establishServerSession.mockImplementation(
+        async (_user: unknown, options?: { createAccount?: boolean }) =>
+          options?.createAccount
+            ? { status: "signedIn" }
+            : { status: "needsAccount", email: "player@example.com" },
+      );
+    });
+
+    it("shows a focused prompt naming the email instead of redirecting", async () => {
+      render(<EmailLinkFinish />);
+
+      const prompt = await screen.findByRole("alertdialog", { name: /New here\?/ });
+      expect(prompt).toHaveAccessibleDescription(
+        /There's no Bingoal account for player@example\.com yet\./,
+      );
+      expect(prompt).toHaveFocus();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      expect(establishServerSession).toHaveBeenCalledTimes(1);
+      expect(establishServerSession).toHaveBeenCalledWith(USER);
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it("creates the account on confirm, then clears storage and redirects to next", async () => {
+      render(<EmailLinkFinish />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Create my account" }));
+
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/dashboard/friends"));
+      expect(establishServerSession).toHaveBeenLastCalledWith(USER, { createAccount: true });
+      expect(signInWithEmailLink).toHaveBeenCalledTimes(1);
+      expect(window.localStorage.getItem(EMAIL_FOR_SIGN_IN_KEY)).toBeNull();
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(USER.delete).not.toHaveBeenCalled();
+    });
+
+    it("on cancel deletes the new Auth user, signs out, and returns to sign-in keeping next", async () => {
+      render(<EmailLinkFinish />);
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Cancel, use a different account" }),
+      );
+
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledWith(
+          `/sign-in?next=${encodeURIComponent("/dashboard/friends")}`,
+        ),
+      );
+      expect(USER.delete).toHaveBeenCalledTimes(1);
+      expect(signOut).toHaveBeenCalledWith({ name: "mock-auth" });
+      // Only the first, no-create request ever reached the server.
+      expect(establishServerSession).toHaveBeenCalledTimes(1);
+      expect(window.localStorage.getItem(EMAIL_FOR_SIGN_IN_KEY)).toBeNull();
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("also asks after the email is typed on a different device", async () => {
+      window.localStorage.clear();
+      render(<EmailLinkFinish />);
+
+      fireEvent.change(await screen.findByLabelText("Email"), {
+        target: { value: "player@example.com" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Finish signing in" }));
+
+      expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(
+        /player@example\.com/,
+      );
+      expect(replace).not.toHaveBeenCalled();
+    });
   });
 
   it("falls back to the default destination for an unsafe next param", async () => {

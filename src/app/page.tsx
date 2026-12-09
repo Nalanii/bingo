@@ -56,8 +56,8 @@ export default async function Home({
             <SignInOptions className="max-w-md" />
           )}
           <p className="text-xs text-muted-foreground lg:whitespace-nowrap">
-            Free to play — sign in with Google or just your email, make as
-            many cards as you like.
+            New to Bingoal? Same buttons — we&apos;ll set you up. Free, with
+            as many cards as you like.
           </p>
         </div>
 

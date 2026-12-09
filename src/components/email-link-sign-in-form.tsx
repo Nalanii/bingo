@@ -86,7 +86,8 @@ export function EmailLinkSignInForm() {
         {status.kind === "sent" ? (
           <p>
             Check your inbox! We sent a sign-in link to <strong>{status.email}</strong>. Open it on
-            this device to hop right in.
+            this device to hop right in. New here? We&apos;ll only create your account once you
+            confirm.
           </p>
         ) : null}
       </div>

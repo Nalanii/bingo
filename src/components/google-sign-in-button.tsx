@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { signInWithPopup } from "firebase/auth";
+import { signInWithPopup, type User } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebase/client";
 import { establishServerSession } from "@/lib/firebase/session-client";
-import { safeRedirectPath } from "@/lib/redirect";
+import { safeRedirectPath, signInPathFor } from "@/lib/redirect";
 import { Button } from "@/components/ui/button";
+import { ConfirmNewAccount } from "@/components/confirm-new-account";
 
 const COLLISION_MESSAGE =
   "You've signed in with an email link before — use the email option to get back in.";
@@ -14,31 +15,66 @@ const GENERIC_MESSAGE = "Google sign-in didn't work. Please try again.";
 /** The user dismissed the popup, so there is nothing to report. */
 const SILENT_CODES = new Set(["auth/popup-closed-by-user", "auth/cancelled-popup-request"]);
 
-/** Google-only sign-in via Firebase Auth, then mints a server session cookie. */
+/**
+ * Where to go after sign-in. Read at call time (not via useSearchParams) so the
+ * button works in any layout without needing a Suspense boundary around it.
+ */
+function nextFromLocation(): string {
+  return safeRedirectPath(new URLSearchParams(window.location.search).get("next"));
+}
+
+/**
+ * Google sign-in via Firebase Auth, then mints a server session cookie. When
+ * the Google account has no Bingoal account yet, shows `ConfirmNewAccount` in
+ * place of the button (and reports it through `onConfirmingChange`) so the user
+ * confirms before anything is created.
+ */
 export function GoogleSignInButton({
   size = "lg",
   label = "Continue with Google",
   className,
+  onConfirmingChange,
 }: {
   size?: "sm" | "md" | "lg";
   label?: string;
   className?: string;
+  /** Called with `true` while the new-account prompt is showing, `false` once it's gone. */
+  onConfirmingChange?: (confirming: boolean) => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [newAccount, setNewAccount] = useState<{ user: User; email: string | null } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const refocusButton = useRef(false);
   const router = useRouter();
+
+  // After cancelling the prompt the button is back; hand focus to it.
+  useEffect(() => {
+    if (!newAccount && refocusButton.current) {
+      refocusButton.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [newAccount]);
+
+  function goToNext() {
+    router.push(nextFromLocation());
+    router.refresh();
+  }
 
   async function signIn() {
     setLoading(true);
     setMessage(null);
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      await establishServerSession(result.user);
+      const session = await establishServerSession(result.user);
+      if (session.status === "needsAccount") {
+        setNewAccount({ user: result.user, email: session.email });
+        setLoading(false);
+        onConfirmingChange?.(true);
+        return;
+      }
 
-      // Read at click time (not via useSearchParams) so this button works in
-      // any layout without needing a Suspense boundary around it.
-      router.push(safeRedirectPath(new URLSearchParams(window.location.search).get("next")));
-      router.refresh();
+      goToNext();
     } catch (error) {
       const code = (error as { code?: string } | null)?.code;
       if (code && SILENT_CODES.has(code)) {
@@ -53,9 +89,26 @@ export function GoogleSignInButton({
     }
   }
 
+  if (newAccount) {
+    return (
+      <ConfirmNewAccount
+        user={newAccount.user}
+        email={newAccount.email}
+        onCreated={goToNext}
+        onCancelled={() => {
+          refocusButton.current = true;
+          setNewAccount(null);
+          onConfirmingChange?.(false);
+          router.push(signInPathFor(nextFromLocation()));
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <Button
+        ref={buttonRef}
         variant="outline"
         size={size}
         onClick={signIn}

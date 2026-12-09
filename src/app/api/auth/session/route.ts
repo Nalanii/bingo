@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { adminAuth } from "@/lib/firebase/admin";
-import { upsertProfile } from "@/lib/firestore/profiles";
+import { profileExists, upsertProfile } from "@/lib/firestore/profiles";
 
 const SESSION_COOKIE_NAME = "session";
 const SESSION_EXPIRES_IN_MS = 14 * 24 * 60 * 60 * 1000; // 2 weeks
@@ -9,11 +9,19 @@ const SESSION_EXPIRES_IN_MS = 14 * 24 * 60 * 60 * 1000; // 2 weeks
 /**
  * Exchanges a Firebase ID token for an HTTP-only session cookie, and upserts
  * the user's profile doc. Called by the client right after any sign-in (Google or email link).
+ *
+ * The profile doc is the Bingoal account. If there isn't one yet and the body
+ * doesn't say `createAccount: true`, nothing is written and no cookie is set:
+ * the route answers `{ needsAccount: true, email }` so the client can ask the
+ * user to confirm before a new account is made.
  */
 export async function POST(request: Request) {
   let idToken: string | undefined;
+  let createAccount = false;
   try {
-    ({ idToken } = (await request.json()) as { idToken?: string });
+    const body = (await request.json()) as { idToken?: unknown; createAccount?: unknown };
+    idToken = typeof body.idToken === "string" ? body.idToken : undefined;
+    createAccount = body.createAccount === true;
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
@@ -32,6 +40,10 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("session route: failed to verify/exchange idToken", error);
     return NextResponse.json({ error: "Invalid or expired idToken" }, { status: 401 });
+  }
+
+  if (!createAccount && !(await profileExists(decoded.uid))) {
+    return NextResponse.json({ needsAccount: true, email: decoded.email ?? null });
   }
 
   await upsertProfile({

@@ -13,8 +13,10 @@ import {
   normalizeEmail,
   readNextFromFinishUrl,
 } from "@/lib/email-link";
+import { signInPathFor } from "@/lib/redirect";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmailField } from "@/components/email-field";
+import { ConfirmNewAccount } from "@/components/confirm-new-account";
 
 const INVALID_LINK_MESSAGE = "This sign-in link is invalid or has already been used.";
 const EXPIRED_LINK_MESSAGE = "This sign-in link has expired or was already used.";
@@ -26,13 +28,14 @@ type State =
   // `confirm` marks a retry after a mismatch, so the prompt no longer assumes a device switch.
   | { kind: "needEmail"; error?: string; confirm?: boolean }
   | { kind: "signingIn" }
+  // Firebase accepted the link but there's no Bingoal account yet: ask before making one.
+  | { kind: "confirmNewAccount"; user: User; email: string | null }
   | { kind: "invalid"; message: string; newLinkHref: string }
   | { kind: "failed"; newLinkHref: string };
 
 /** Sends the visitor back to sign-in, keeping a non-default destination from the link. */
 function newLinkHrefFor(href: string): string {
-  const next = readNextFromFinishUrl(href);
-  return next === "/dashboard" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(next)}`;
+  return signInPathFor(readNextFromFinishUrl(href));
 }
 
 function readStoredEmail(): string | null {
@@ -51,7 +54,11 @@ function clearStoredEmail() {
   }
 }
 
-/** Completes an emailed-link sign-in: Firebase sign-in, then the server session, then redirect. */
+/**
+ * Completes an emailed-link sign-in: Firebase sign-in, then the server session,
+ * then redirect. If the email has no Bingoal account yet, asks the user to
+ * confirm (`ConfirmNewAccount`) before one is created.
+ */
 export function EmailLinkFinish() {
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: "checking" });
@@ -71,7 +78,11 @@ export function EmailLinkFinish() {
         const result = await signInWithEmailLink(auth, address, window.location.href);
         userRef.current = result.user;
       }
-      await establishServerSession(userRef.current);
+      const session = await establishServerSession(userRef.current);
+      if (session.status === "needsAccount") {
+        setState({ kind: "confirmNewAccount", user: userRef.current, email: session.email });
+        return;
+      }
     } catch (error) {
       const code = (error as { code?: string } | null)?.code;
       if (code === "auth/invalid-action-code" || code === "auth/expired-action-code") {
@@ -92,9 +103,19 @@ export function EmailLinkFinish() {
       setState({ kind: "failed", newLinkHref: newLinkHrefFor(window.location.href) });
       return;
     }
+    finish();
+  }
+
+  function finish() {
     clearStoredEmail();
     router.replace(readNextFromFinishUrl(window.location.href));
     router.refresh();
+  }
+
+  function cancelNewAccount() {
+    // The link is used up and its Auth user removed, so start over from sign-in.
+    clearStoredEmail();
+    router.replace(newLinkHrefFor(window.location.href));
   }
 
   function start() {
@@ -170,6 +191,15 @@ export function EmailLinkFinish() {
       </div>
 
       {state.kind === "invalid" ? newLinkButton(state.newLinkHref) : null}
+
+      {state.kind === "confirmNewAccount" ? (
+        <ConfirmNewAccount
+          user={state.user}
+          email={state.email}
+          onCreated={finish}
+          onCancelled={cancelNewAccount}
+        />
+      ) : null}
 
       {state.kind === "failed" ? (
         <>

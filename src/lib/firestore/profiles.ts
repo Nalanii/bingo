@@ -43,6 +43,14 @@ export function signInProfileUpdate(
 }
 
 /**
+ * Whether `profiles/{uid}` exists, i.e. whether this Firebase Auth user has a
+ * Bingoal account yet. Sign-in asks before creating one when it doesn't.
+ */
+export async function profileExists(uid: string): Promise<boolean> {
+  return (await profileRef(uid).get()).exists;
+}
+
+/**
  * Creates or updates the `profiles/{uid}` doc from decoded auth claims. The
  * read and write share a transaction, so a sign-in racing a profile edit
  * can't overwrite the edit based on a stale read of the edited flags.

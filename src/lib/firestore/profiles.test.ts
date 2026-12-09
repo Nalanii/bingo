@@ -13,7 +13,13 @@ vi.mock("@/lib/firebase/admin", () => ({ db }));
 vi.mock("@/lib/firebase/storage", () => ({ getProfilePhotoSignedUrl: vi.fn() }));
 
 import { getProfilePhotoSignedUrl } from "@/lib/firebase/storage";
-import { getOwnProfile, resolveAvatarUrl, signInProfileUpdate, upsertProfile } from "./profiles";
+import {
+  getOwnProfile,
+  profileExists,
+  resolveAvatarUrl,
+  signInProfileUpdate,
+  upsertProfile,
+} from "./profiles";
 
 const mockSign = vi.mocked(getProfilePhotoSignedUrl);
 
@@ -71,6 +77,16 @@ describe("signInProfileUpdate", () => {
   it("still refreshes email and updatedAt when both fields were edited", () => {
     const update = signInProfileUpdate({ nameEdited: true, avatarEdited: true }, claims, now);
     expect(update).toEqual({ email: "a@example.com", updatedAt: now });
+  });
+});
+
+describe("profileExists", () => {
+  it.each([true, false])("reports whether the profile doc exists (%s)", async (exists) => {
+    docRef.get.mockResolvedValue({ exists });
+
+    await expect(profileExists("u1")).resolves.toBe(exists);
+    expect(db.collection).toHaveBeenCalledWith("profiles");
+    expect(db.runTransaction).not.toHaveBeenCalled();
   });
 });
 

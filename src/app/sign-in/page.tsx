@@ -25,8 +25,12 @@ export default async function SignInPage({
     >
       <Card className="flex w-full max-w-md flex-col items-center gap-6 p-6 text-center sm:p-8">
         <div className="flex flex-col gap-2">
-          <h1 className="font-display text-3xl font-bold tracking-tight">Sign in to Bingoal</h1>
-          <p className="text-muted-foreground">Your cards are waiting.</p>
+          <h1 className="font-display text-3xl font-bold tracking-tight">
+            Sign in or create an account
+          </h1>
+          <p className="text-muted-foreground">
+            Your cards are waiting. New to Bingoal? Same buttons — we&apos;ll set you up.
+          </p>
         </div>
         <SignInOptions />
       </Card>

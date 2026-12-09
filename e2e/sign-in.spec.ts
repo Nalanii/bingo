@@ -12,7 +12,7 @@ test.describe("sign-in page", () => {
 
     await expect(page).toHaveURL("/sign-in");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Sign in to Bingoal" }),
+      page.getByRole("heading", { level: 1, name: "Sign in or create an account" }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Continue with Google" }),

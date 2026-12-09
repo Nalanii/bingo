@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { safeRedirectPath } from "./redirect";
+import { safeRedirectPath, signInPathFor } from "./redirect";
+
+describe("signInPathFor", () => {
+  it("drops the default destination", () => {
+    expect(signInPathFor("/dashboard")).toBe("/sign-in");
+    expect(signInPathFor(null)).toBe("/sign-in");
+  });
+
+  it("keeps a non-default destination as an encoded next param", () => {
+    expect(signInPathFor("/dashboard/friends/add/ABCD2345")).toBe(
+      `/sign-in?next=${encodeURIComponent("/dashboard/friends/add/ABCD2345")}`,
+    );
+  });
+
+  it("never carries an unsafe destination", () => {
+    expect(signInPathFor("https://evil.example/")).toBe("/sign-in");
+  });
+});
 
 describe("safeRedirectPath", () => {
   it("honors paths inside the signed-in area", () => {
