@@ -9,8 +9,11 @@ vi.mock("@/lib/firestore/profiles", () => ({
   setDisplayName: vi.fn(),
 }));
 vi.mock("@/lib/firebase/storage", () => ({
+  PROFILE_PHOTO_CONTENT_TYPE: "image/webp",
   deleteProfilePhoto: vi.fn(),
+  deleteProfilePhotosExcept: vi.fn(),
   getProfilePhotoSignedUrl: vi.fn(),
+  normalizeProfilePhoto: vi.fn(),
   profilePhotoPath: vi.fn(),
   uploadProfilePhoto: vi.fn(),
 }));
@@ -20,7 +23,9 @@ import { MAX_PHOTO_SIZE_BYTES } from "@/lib/completion-photos";
 import { clearAvatar, setCustomAvatarPath, setDisplayName } from "@/lib/firestore/profiles";
 import {
   deleteProfilePhoto,
+  deleteProfilePhotosExcept,
   getProfilePhotoSignedUrl,
+  normalizeProfilePhoto,
   profilePhotoPath,
   uploadProfilePhoto as saveProfilePhotoFile,
 } from "@/lib/firebase/storage";
@@ -28,7 +33,8 @@ import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/profile";
 import { removeProfilePhoto, updateDisplayName, uploadProfilePhoto } from "./actions";
 
 const ME = "user-1";
-const NEW_PATH = `profile-photos/${ME}/new.jpg`;
+const NEW_PATH = `profile-photos/${ME}/new.webp`;
+const WEBP = Buffer.from("re-encoded");
 const OLD_PATH = `profile-photos/${ME}/old.png`;
 
 function photoForm(file: File | null): FormData {
@@ -44,7 +50,8 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.mocked(getUser).mockResolvedValue({ uid: ME } as Awaited<ReturnType<typeof getUser>>);
   vi.mocked(profilePhotoPath).mockReturnValue(NEW_PATH);
-  vi.mocked(getProfilePhotoSignedUrl).mockResolvedValue("https://signed.example/new.jpg");
+  vi.mocked(normalizeProfilePhoto).mockResolvedValue(WEBP);
+  vi.mocked(getProfilePhotoSignedUrl).mockResolvedValue("https://signed.example/new.webp");
   vi.mocked(setCustomAvatarPath).mockResolvedValue(null);
   vi.mocked(clearAvatar).mockResolvedValue(null);
 });
@@ -107,36 +114,57 @@ describe("uploadProfilePhoto", () => {
   });
 
   it("rejects a disallowed file type without uploading", async () => {
-    const result = await uploadProfilePhoto(photoForm(new File(["x"], "me.svg", { type: "image/svg+xml" })));
+    const result = await uploadProfilePhoto(
+      photoForm(new File(["x"], "me.svg", { type: "image/svg+xml" })),
+    );
     expect(result.ok).toBe(false);
     expect(saveProfilePhotoFile).not.toHaveBeenCalled();
     expect(setCustomAvatarPath).not.toHaveBeenCalled();
   });
 
   it("rejects an oversized file without uploading", async () => {
-    const big = new File([new Uint8Array(MAX_PHOTO_SIZE_BYTES + 1)], "big.jpg", { type: "image/jpeg" });
+    const big = new File([new Uint8Array(MAX_PHOTO_SIZE_BYTES + 1)], "big.jpg", {
+      type: "image/jpeg",
+    });
     const result = await uploadProfilePhoto(photoForm(big));
     expect(result.ok).toBe(false);
     expect(saveProfilePhotoFile).not.toHaveBeenCalled();
   });
 
-  it("uploads to the caller's own path and deletes the previous file", async () => {
+  it("re-encodes, uploads to the caller's own WebP path, and deletes the previous file", async () => {
     vi.mocked(setCustomAvatarPath).mockResolvedValue(OLD_PATH);
 
     await expect(uploadProfilePhoto(photoForm(jpeg()))).resolves.toEqual({
       ok: true,
-      avatarUrl: "https://signed.example/new.jpg",
+      avatarUrl: "https://signed.example/new.webp",
     });
-    expect(profilePhotoPath).toHaveBeenCalledWith(ME, "image/jpeg");
-    expect(saveProfilePhotoFile).toHaveBeenCalledWith(NEW_PATH, expect.any(Buffer), "image/jpeg");
+    expect(normalizeProfilePhoto).toHaveBeenCalledWith(expect.any(Buffer));
+    expect(profilePhotoPath).toHaveBeenCalledWith(ME, "image/webp");
+    expect(saveProfilePhotoFile).toHaveBeenCalledWith(NEW_PATH, WEBP);
     expect(setCustomAvatarPath).toHaveBeenCalledWith(ME, NEW_PATH);
     expect(deleteProfilePhoto).toHaveBeenCalledTimes(1);
     expect(deleteProfilePhoto).toHaveBeenCalledWith(OLD_PATH);
   });
 
-  it("deletes nothing when there was no previous custom picture", async () => {
+  it("sweeps the caller's other stored pictures, keeping the new one", async () => {
+    await uploadProfilePhoto(photoForm(jpeg()));
+    expect(deleteProfilePhotosExcept).toHaveBeenCalledWith(ME, NEW_PATH);
+  });
+
+  it("deletes no single file when there was no previous custom picture", async () => {
     await uploadProfilePhoto(photoForm(jpeg()));
     expect(deleteProfilePhoto).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unreadable image without uploading", async () => {
+    vi.mocked(normalizeProfilePhoto).mockRejectedValue(new Error("unsupported image format"));
+
+    await expect(uploadProfilePhoto(photoForm(jpeg()))).resolves.toEqual({
+      ok: false,
+      error: "We couldn't read that photo. Try a different one.",
+    });
+    expect(saveProfilePhotoFile).not.toHaveBeenCalled();
+    expect(setCustomAvatarPath).not.toHaveBeenCalled();
   });
 
   it("still succeeds when deleting the previous file fails", async () => {
@@ -154,6 +182,7 @@ describe("uploadProfilePhoto", () => {
       error: "Something went wrong. Try again.",
     });
     expect(deleteProfilePhoto).toHaveBeenCalledWith(NEW_PATH);
+    expect(deleteProfilePhotosExcept).not.toHaveBeenCalled();
   });
 
   it("still reports the error when orphan cleanup also fails", async () => {
@@ -174,9 +203,20 @@ describe("removeProfilePhoto", () => {
     expect(deleteProfilePhoto).toHaveBeenCalledWith(OLD_PATH);
   });
 
-  it("deletes nothing when there was no custom file", async () => {
+  it("sweeps every stored picture of the caller's", async () => {
+    await expect(removeProfilePhoto()).resolves.toEqual({ ok: true });
+    expect(deleteProfilePhotosExcept).toHaveBeenCalledWith(ME, null);
+  });
+
+  it("deletes no single file when there was no custom file", async () => {
     await expect(removeProfilePhoto()).resolves.toEqual({ ok: true });
     expect(deleteProfilePhoto).not.toHaveBeenCalled();
+  });
+
+  it("still succeeds when deleting the previous file fails", async () => {
+    vi.mocked(clearAvatar).mockResolvedValue(OLD_PATH);
+    vi.mocked(deleteProfilePhoto).mockRejectedValue(new Error("gone"));
+    await expect(removeProfilePhoto()).resolves.toEqual({ ok: true });
   });
 
   it("returns a friendly error when clearing fails", async () => {
@@ -185,5 +225,6 @@ describe("removeProfilePhoto", () => {
       ok: false,
       error: "Something went wrong. Try again.",
     });
+    expect(deleteProfilePhotosExcept).not.toHaveBeenCalled();
   });
 });

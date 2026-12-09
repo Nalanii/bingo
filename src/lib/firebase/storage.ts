@@ -9,6 +9,27 @@ const bucket = getStorage(adminApp).bucket();
 /** Signed URLs are regenerated on every completion-history fetch, so a short window is fine. */
 const SIGNED_URL_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Uploaded profile pictures are re-encoded to a square WebP of this many pixels a side. */
+const PROFILE_PHOTO_SIZE = 512;
+
+/** Every stored profile picture is WebP, whatever was uploaded. */
+export const PROFILE_PHOTO_CONTENT_TYPE = "image/webp";
+
+/**
+ * Lets browsers reuse a downloaded picture for a day — the same window in
+ * which `getProfilePhotoSignedUrl` returns the same URL for an object.
+ */
+const PROFILE_PHOTO_CACHE_CONTROL = "private, max-age=86400";
+
+/**
+ * Objects younger than this are left alone by `deleteProfilePhotosExcept`:
+ * they may belong to an upload (e.g. in another tab) whose Firestore write
+ * hasn't landed yet.
+ */
+const PROFILE_PHOTO_SWEEP_GRACE_MS = 10 * 60 * 1000; // 10 minutes
+
 /**
  * Builds the Storage object path for a completion's photo. `contentType` must
  * be an allowed type. Each call yields a new path (a timestamp suffix) so a
@@ -27,29 +48,44 @@ export function completionPhotoPath(
 
 /**
  * Builds the Storage object path for a user's profile picture. `contentType`
- * must be an allowed type. Like completion photos, each call yields a new path
- * so a replacement never serves from a stale cache; the caller deletes the
- * previous object once the new one is saved.
+ * must be an allowed type (in practice always `PROFILE_PHOTO_CONTENT_TYPE`,
+ * since uploads are re-encoded). Like completion photos, each call yields a
+ * new path so a replacement never serves from a stale cache; the caller
+ * sweeps older objects once the new one is saved.
  */
 export function profilePhotoPath(uid: string, contentType: string): string {
   const extension = ALLOWED_PHOTO_TYPES[contentType];
   return `profile-photos/${uid}/${Date.now().toString(36)}.${extension}`;
 }
 
-async function saveObject(path: string, buffer: Buffer, contentType: string): Promise<void> {
-  await bucket.file(path).save(buffer, { contentType });
+async function saveObject(
+  path: string,
+  buffer: Buffer,
+  contentType: string,
+  cacheControl?: string,
+): Promise<void> {
+  await bucket
+    .file(path)
+    .save(buffer, { contentType, ...(cacheControl ? { metadata: { cacheControl } } : {}) });
 }
 
 async function deleteObject(path: string): Promise<void> {
   await bucket.file(path).delete({ ignoreNotFound: true });
 }
 
-async function signObjectUrl(path: string): Promise<string> {
-  const [url] = await bucket.file(path).getSignedUrl({
-    action: "read",
-    expires: Date.now() + SIGNED_URL_TTL_MS,
-  });
+async function signObjectUrl(path: string, expires: number): Promise<string> {
+  const [url] = await bucket.file(path).getSignedUrl({ action: "read", expires });
   return url;
+}
+
+/**
+ * The expiry for a profile picture's signed URL: the start of the current UTC
+ * day plus the usual TTL. Signing is deterministic, so every request on the
+ * same day gets the same URL and browsers can cache the image, while the URL
+ * still stays valid for at least six days.
+ */
+export function profilePhotoUrlExpiry(now: number): number {
+  return Math.floor(now / DAY_MS) * DAY_MS + SIGNED_URL_TTL_MS;
 }
 
 /** Uploads (or overwrites) a completion photo at the given path. */
@@ -68,16 +104,29 @@ export async function deleteCompletionPhoto(path: string): Promise<void> {
 
 /** Generates a time-limited signed URL for reading a completion photo. */
 export async function getCompletionPhotoSignedUrl(path: string): Promise<string> {
-  return signObjectUrl(path);
+  return signObjectUrl(path, Date.now() + SIGNED_URL_TTL_MS);
 }
 
-/** Uploads (or overwrites) a profile picture at the given path. */
-export async function uploadProfilePhoto(
-  path: string,
-  buffer: Buffer,
-  contentType: string,
-): Promise<void> {
-  await saveObject(path, buffer, contentType);
+/**
+ * Re-encodes an uploaded profile picture as a 512x512 WebP: EXIF orientation
+ * applied, centre-cropped to a square, and all metadata (EXIF, GPS) dropped.
+ * Throws if the bytes aren't a readable image. Animated GIFs keep their
+ * first frame.
+ */
+export async function normalizeProfilePhoto(buffer: Buffer): Promise<Buffer> {
+  return sharp(buffer)
+    .rotate()
+    .resize(PROFILE_PHOTO_SIZE, PROFILE_PHOTO_SIZE, { fit: "cover" })
+    .webp({ quality: 82 })
+    .toBuffer();
+}
+
+/**
+ * Saves an already-normalized (WebP) profile picture at the given path, with
+ * a cache header so browsers can reuse it while its signed URL is stable.
+ */
+export async function uploadProfilePhoto(path: string, webp: Buffer): Promise<void> {
+  await saveObject(path, webp, PROFILE_PHOTO_CONTENT_TYPE, PROFILE_PHOTO_CACHE_CONTROL);
 }
 
 /** Deletes a profile picture, silently succeeding if it's already gone. */
@@ -85,9 +134,53 @@ export async function deleteProfilePhoto(path: string): Promise<void> {
   await deleteObject(path);
 }
 
-/** Generates a time-limited signed URL for reading a profile picture. */
+/**
+ * Generates a signed URL for reading a profile picture. The URL is the same
+ * for the whole UTC day (see `profilePhotoUrlExpiry`) so browsers can cache it.
+ */
 export async function getProfilePhotoSignedUrl(path: string): Promise<string> {
-  return signObjectUrl(path);
+  return signObjectUrl(path, profilePhotoUrlExpiry(Date.now()));
+}
+
+/**
+ * Best-effort sweep of a user's `profile-photos/{uid}/` folder: deletes every
+ * object except `keepPath` (pass null to keep none), skipping objects created
+ * in the last few minutes in case they belong to an upload still in flight.
+ * Failures are logged, never thrown — a leftover file costs a little storage,
+ * not a broken page.
+ */
+export async function deleteProfilePhotosExcept(
+  uid: string,
+  keepPath: string | null,
+): Promise<void> {
+  if (!uid || uid.includes("/")) {
+    console.error("deleteProfilePhotosExcept: refusing to sweep an invalid uid");
+    return;
+  }
+
+  try {
+    const [files] = await bucket.getFiles({ prefix: `profile-photos/${uid}/` });
+    const cutoff = Date.now() - PROFILE_PHOTO_SWEEP_GRACE_MS;
+    const stale = files.filter((file) => {
+      if (file.name === keepPath) return false;
+      const created = Date.parse(String(file.metadata.timeCreated ?? ""));
+      return Number.isNaN(created) || created < cutoff;
+    });
+
+    const results = await Promise.allSettled(
+      stale.map((file) => file.delete({ ignoreNotFound: true })),
+    );
+    results.forEach((result, index) => {
+      if (result.status === "rejected") {
+        console.error(
+          `deleteProfilePhotosExcept: failed to delete ${stale[index].name}`,
+          result.reason,
+        );
+      }
+    });
+  } catch (error) {
+    console.error("deleteProfilePhotosExcept: failed to list profile photos", error);
+  }
 }
 
 /**
