@@ -110,6 +110,17 @@ body {
   overflow-x: hidden;
 }
 
+/* Themed text-selection highlight (replaces the browser's default blue).
+   An opaque purple tint mixed into the page background rather than a
+   translucent one, so the ink text color reads the same on any surface —
+   including colored buttons, where a translucent tint would let the
+   button color through and drop contrast. ~9.5:1 light, ~9:1 dark.
+   Applies inside inputs and textareas too. */
+::selection {
+  background: color-mix(in srgb, var(--secondary) 35%, var(--background));
+  color: var(--foreground);
+}
+
 /* Playful wobble used for hover accents and celebrations later. */
 @keyframes wobble {
   0%,
