@@ -1,0 +1,6 @@
+# Bulk formatting commits for `git blame` to skip. GitHub's blame view
+# reads this file automatically. Locally, opt in once with:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: format the codebase with Prettier (#95)
+d7910f3eec66c137e35733eb198a16d38fdb9f61
