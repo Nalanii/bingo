@@ -28,7 +28,7 @@ export function DeleteCardButton({
       <Button
         type="button"
         variant="outline"
-        className="self-start border-destructive text-destructive hover:border-destructive"
+        className="self-start border-destructive text-destructive transition-[color,background-color,transform] hover:-translate-y-0.5 hover:border-destructive hover:bg-destructive hover:text-destructive-foreground"
         onClick={() => setConfirming(true)}
       >
         Delete card
