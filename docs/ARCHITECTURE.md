@@ -48,13 +48,55 @@ Browser ──► Next.js (App Router, on Vercel)
    edited that field on their profile (`nameEdited` / `avatarEdited`), after
    which sign-in leaves it alone. The route is provider-agnostic. Firebase's default "one account per email
    address" setting means signing in by link with the email of an existing
-   Google account reaches the same `uid`, so the same profile and cards.
+   Google account reaches the same `uid`, so the same profile and cards. The
+   exception is after [account deletion](#account-deletion): the old `uid` is
+   gone, so signing in again with the same Google account or email mints a new
+   `uid` and a brand-new, empty account.
 4. `src/proxy.ts` guards `/dashboard/*`: no valid session cookie → redirect to
    `/`. `dashboard/page.tsx` also redirects defensively if `getUser()` returns
    null (closes a narrow gap where a revoked-but-unexpired cookie passes the
    proxy's check but fails the stricter revocation check inside `getUser()`).
 5. Sign out calls Firebase's client `signOut()` and sends a `DELETE` to
    `/api/auth/session`, which clears the cookie and revokes refresh tokens.
+
+## Account deletion
+
+Users can permanently delete their account from the bottom of
+`/dashboard/profile`. The flow is `DeleteAccountSection` →
+`DeleteAccountDialog` (shows the card and friendship counts from
+`getAccountDeletionSummary`, or "All your cards" / "All your friendships" if
+that query fails — the profile page logs the error rather than failing; the
+user must type `DELETE`) → `deleteAccountAction` (`account-actions.ts`) →
+`deleteAccount` (`src/lib/firestore/account.ts`).
+
+- **Order of steps.** `deleteAccount` awaits each step before the next: the
+  user's cards (each via `deleteCard`, which first deletes the card's whole
+  `completion-photos/{cardId}/` folder from Storage — including any file no
+  completion references any more — then the completions in batches of 500,
+  then the card doc), `friendCodes` lookups (found by `uid`), friendships
+  (both sides), profile pictures (`deleteAllProfilePhotos`), the
+  `profiles/{uid}` doc, and finally the Firebase Auth user. Files go before the
+  docs that reference them so nothing is orphaned; the friend-code lookups go
+  before the friendships so nobody can add the user as a friend mid-deletion;
+  and the Auth user goes last so a failed run leaves the user able to retry.
+  Every step is safe to rerun, and a missing Auth user counts as success.
+- **Recent sign-in.** The action refuses unless the session's `auth_time`
+  (`authTime` on `getUser()`) is within 5 minutes (`isRecentSignIn`). The dialog
+  checks the same rule on open — against the server's clock, using the offset
+  between the device clock and the `serverNow` the profile page renders, so a
+  device clock that runs fast doesn't lock the user out — and, when the
+  sign-in is stale, shows "Sign in again" instead: it signs out (client SDK and
+  `DELETE /api/auth/session`) and sends the user to
+  `/sign-in?next=/dashboard/profile`, so they land back on the profile page
+  with a fresh sign-in. A signed-out caller (e.g. a retry after a run that
+  revoked the session but failed before deleting the Auth user) is also asked
+  to sign in again.
+- **After deletion.** The action clears the session cookie, revalidates the
+  layout and redirects to `/?deleted=1`. The dialog runs the action in a
+  transition and passes Next's redirect error on with `unstable_rethrow`, so
+  Next performs the navigation. The landing page shows a goodbye banner to
+  signed-out visitors there and renders `SignOutOnMount`, which signs the
+  Firebase client SDK out.
 
 ## Data model
 
