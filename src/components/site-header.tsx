@@ -3,6 +3,7 @@ import { Grid3x3, Users } from "lucide-react";
 import { getUser } from "@/lib/auth";
 import { getOwnProfile, type OwnProfile } from "@/lib/firestore/profiles";
 import { FriendAvatar, friendName } from "@/components/friend-avatar";
+import { NavLink } from "@/components/nav-link";
 import { SignOutButton } from "@/components/sign-out-button";
 import { buttonVariants } from "@/components/ui/button";
 import { BingoGlyph } from "@/lib/cards/bingo-mark";
@@ -49,24 +50,27 @@ export async function SiteHeader() {
         <div className="flex min-w-0 items-center gap-1 sm:gap-3">
           {user ? (
             <>
-              <Link
+              <NavLink
                 href="/dashboard"
+                activePrefixes={["/dashboard/cards"]}
                 className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <Grid3x3 aria-hidden="true" className="size-4" />
                 {/* Icon-only on phones so the profile link fits beside it. */}
                 <span className="sr-only sm:not-sr-only">My Cards</span>
-              </Link>
-              <Link
+              </NavLink>
+              <NavLink
                 href="/dashboard/friends"
+                activePrefixes={["/dashboard/friends"]}
                 className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <Users aria-hidden="true" className="size-4" />
                 {/* Icon-only on phones so the profile link fits beside it. */}
                 <span className="sr-only sm:not-sr-only">Friends</span>
-              </Link>
-              <Link
+              </NavLink>
+              <NavLink
                 href="/dashboard/profile"
+                activePrefixes={["/dashboard/profile"]}
                 className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-1.5 text-sm font-semibold transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:pr-3"
               >
                 <FriendAvatar
@@ -80,7 +84,7 @@ export async function SiteHeader() {
                   {friendName({ displayName: profile?.displayName ?? null })}
                   <span className="sr-only">, your profile</span>
                 </span>
-              </Link>
+              </NavLink>
               <SignOutButton />
             </>
           ) : (
