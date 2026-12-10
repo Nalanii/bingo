@@ -12,7 +12,10 @@ import {
   undoSquareCompletion,
   type CompletionHistoryEntry,
 } from "@/app/dashboard/cards/[id]/play/actions";
+import { getFriendSquareCompletionHistory } from "@/app/dashboard/friends/[uid]/cards/[cardId]/actions";
+import { formatCompletionDate, formatShortCompletionDate } from "@/lib/format-completion-date";
 import { CompletionHistoryModal } from "@/components/completion-history-modal";
+import { CompletionHistoryViewModal } from "@/components/completion-history-view-modal";
 import { LogCompletionDialog } from "@/components/log-completion-dialog";
 import { BingoCelebration } from "@/components/bingo-celebration";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -26,32 +29,13 @@ interface BingoGridProps {
   initialLatestCompletionDates: Record<string, string>;
   /**
    * Renders the board for looking only — a friend's card. No square can be
-   * logged, undone, or opened, and counters show their count without +/−.
-   * (The server actions still check ownership; this just keeps the UI honest.)
+   * logged or undone, and counters show their count without +/−; completed
+   * squares open a read-only history instead. (The server actions still check
+   * access; this just keeps the UI honest.)
    */
   readOnly?: boolean;
-}
-
-/** Formats an ISO 8601 timestamp as a local date with a full month name, e.g. "January 1, 2026". */
-function formatCompletionDate(completedAt: string): string {
-  return new Date(completedAt).toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-/**
- * Formats an ISO 8601 timestamp as a compact local date, e.g. "Jan 1, 2026" —
- * short enough to stay on one line inside a square's footer, where the full
- * month name wrapped and pushed the square taller than it is wide.
- */
-function formatShortCompletionDate(completedAt: string): string {
-  return new Date(completedAt).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  /** The card owner's uid; needed with `readOnly` to load that friend's history. */
+  friendUid?: string;
 }
 
 /**
@@ -68,7 +52,7 @@ export function newerIso(current: string | undefined, candidate: string): string
  * Tapping an incomplete CHECK square, or + on a COUNTER square, opens the log
  * form; tapping a completed CHECK square opens its history (with Undo).
  * COUNTER − removes the latest entry in one tap. With `readOnly`, it's a
- * look-don't-touch board.
+ * look-don't-touch board whose completed squares open a read-only history.
  */
 export function BingoGrid({
   cardId,
@@ -78,6 +62,7 @@ export function BingoGrid({
   initialCounts,
   initialLatestCompletionDates,
   readOnly = false,
+  friendUid,
 }: BingoGridProps) {
   const [completedSquareIds, setCompletedSquareIds] = useState(
     () => new Set(initialCompletedSquareIds),
@@ -359,7 +344,14 @@ export function BingoGrid({
           {error}
         </p>
       )}
-      {historySquare && (
+      {historySquare && readOnly && friendUid && (
+        <CompletionHistoryViewModal
+          square={historySquare}
+          loadHistory={() => getFriendSquareCompletionHistory(friendUid, cardId, historySquare.id)}
+          onClose={() => setHistorySquare(null)}
+        />
+      )}
+      {historySquare && !readOnly && (
         <CompletionHistoryModal
           cardId={cardId}
           square={historySquare}
@@ -529,30 +521,24 @@ function BingoSquareCell({
   // "Completed:"/"Last completed:" prefix is dropped (the icon carries that
   // meaning) but kept in the accessible name with the full date. Below sm
   // only the icon shows — a mobile square has no room for the date text.
-  const historyDateButton = (label: string, completedAt: string) =>
-    readOnly ? (
-      // Same look, but just a date: a friend's history isn't browsable.
-      <span className="flex shrink-0 items-center justify-center gap-1 text-[0.55rem] leading-tight whitespace-nowrap italic sm:text-[0.6rem]">
-        <History aria-hidden="true" className="h-3 w-3 shrink-0" />
-        <span className="sr-only">{`${label} ${formatCompletionDate(completedAt)}`}</span>
-        <span aria-hidden="true" className="hidden sm:inline">
-          {formatShortCompletionDate(completedAt)}
-        </span>
-      </span>
-    ) : (
-      <button
-        type="button"
-        className="focus-visible:ring-ring focus-visible:ring-offset-background flex shrink-0 items-center justify-center gap-1 text-[0.55rem] leading-tight whitespace-nowrap italic hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:text-[0.6rem]"
-        aria-label={`${label} ${formatCompletionDate(completedAt)}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          onViewHistory(square);
-        }}
-      >
-        <History aria-hidden="true" className="h-3 w-3 shrink-0" />
-        <span className="hidden sm:inline">{formatShortCompletionDate(completedAt)}</span>
-      </button>
-    );
+  // The invisible ::after grows the tap target past the 12px icon without
+  // moving anything (about 28x24px below sm). It never extends up over the
+  // -/+ row or the CHECK body button; it grows sideways and down into the
+  // square's padding instead.
+  const historyDateButton = (label: string, completedAt: string) => (
+    <button
+      type="button"
+      className="focus-visible:ring-ring focus-visible:ring-offset-background relative flex shrink-0 items-center justify-center gap-1 text-[0.55rem] leading-tight whitespace-nowrap italic after:absolute after:-inset-x-2 after:-top-0.5 after:-bottom-2.5 after:content-[''] hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:text-[0.6rem] sm:after:-inset-x-1 sm:after:-bottom-1"
+      aria-label={`${label} ${formatCompletionDate(completedAt)}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onViewHistory(square);
+      }}
+    >
+      <History aria-hidden="true" className="h-3 w-3 shrink-0" />
+      <span className="hidden sm:inline">{formatShortCompletionDate(completedAt)}</span>
+    </button>
+  );
 
   // A sticker-style badge straddling the square's top-right corner, so it
   // never sits on top of the label text the way an inset checkmark did. The
@@ -584,9 +570,20 @@ function BingoSquareCell({
             on the +/- row and, once it has history, the icon-only history
             button, so a 3-line label doesn't fit a mobile-width square. The
             full label is still reachable via the truncation tooltip. */}
-        <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-          {renderLabel("line-clamp-2 sm:line-clamp-3", "text-[0.6rem] sm:text-xs")}
-        </div>
+        {readOnly && count > 0 ? (
+          <button
+            type="button"
+            className="focus-visible:ring-ring focus-visible:ring-offset-background flex min-h-0 w-full flex-1 cursor-pointer items-center justify-center focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — ${count}/${goal}, tap to view`}
+            onClick={() => onViewHistory(square)}
+          >
+            {renderLabel("line-clamp-2 sm:line-clamp-3", "text-[0.6rem] sm:text-xs")}
+          </button>
+        ) : (
+          <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+            {renderLabel("line-clamp-2 sm:line-clamp-3", "text-[0.6rem] sm:text-xs")}
+          </div>
+        )}
         <div className="flex shrink-0 flex-col items-center gap-0.5">
           <div className="flex items-center gap-1.5">
             {readOnly ? (
@@ -656,10 +653,22 @@ function BingoSquareCell({
     return (
       <div className={sharedClassName}>
         {completed && completionStamp}
-        <div className="flex w-full flex-1 flex-col items-center justify-center">
-          {content}
-          <span className="sr-only">{completed ? "— completed" : "— not completed yet"}</span>
-        </div>
+        {completed ? (
+          // Only a completed square has history to look at.
+          <button
+            type="button"
+            className="focus-visible:ring-ring focus-visible:ring-offset-background flex w-full flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — completed, tap to view`}
+            onClick={() => onViewHistory(square)}
+          >
+            {content}
+          </button>
+        ) : (
+          <div className="flex w-full flex-1 flex-col items-center justify-center">
+            {content}
+            <span className="sr-only">— not completed yet</span>
+          </div>
+        )}
         {completed && latestCompletionDate && historyDateButton("Completed:", latestCompletionDate)}
       </div>
     );

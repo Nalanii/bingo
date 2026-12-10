@@ -16,7 +16,7 @@ vi.mock("@/lib/firestore/friends", () => ({ areFriends: vi.fn() }));
 import { getUser } from "@/lib/auth";
 import { getCard, type Card } from "@/lib/firestore/cards";
 import { areFriends } from "@/lib/firestore/friends";
-import { canViewCard, getFriendCardOrNotFound } from "./access";
+import { canViewCard, getFriendCard, getFriendCardOrNotFound } from "./access";
 
 const OWNER = "owner-1";
 const VIEWER = "viewer-1";
@@ -95,5 +95,52 @@ describe("getFriendCardOrNotFound", () => {
     await expect(getFriendCardOrNotFound(OWNER, card.id)).rejects.toThrow(
       `NEXT_REDIRECT:/dashboard/cards/${card.id}/play`,
     );
+  });
+});
+
+describe("getFriendCard", () => {
+  const notFound = { ok: false, error: "Card not found." };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getUser).mockResolvedValue({ uid: VIEWER } as Awaited<ReturnType<typeof getUser>>);
+    vi.mocked(getCard).mockResolvedValue(card);
+    vi.mocked(areFriends).mockResolvedValue(true);
+  });
+
+  it("returns a friend's visible card", async () => {
+    await expect(getFriendCard(OWNER, card.id)).resolves.toEqual({ ok: true, card });
+    expect(areFriends).toHaveBeenCalledWith(VIEWER, OWNER);
+  });
+
+  it("lets the owner read their own card without a friend lookup", async () => {
+    vi.mocked(getUser).mockResolvedValue({ uid: OWNER } as Awaited<ReturnType<typeof getUser>>);
+    await expect(getFriendCard(OWNER, card.id)).resolves.toEqual({ ok: true, card });
+    expect(areFriends).not.toHaveBeenCalled();
+  });
+
+  it("returns a generic error for a signed-out viewer", async () => {
+    vi.mocked(getUser).mockResolvedValue(null);
+    await expect(getFriendCard(OWNER, card.id)).resolves.toEqual(notFound);
+  });
+
+  it("returns a generic error when the viewer isn't the owner's friend", async () => {
+    vi.mocked(areFriends).mockResolvedValue(false);
+    await expect(getFriendCard(OWNER, card.id)).resolves.toEqual(notFound);
+  });
+
+  it("returns a generic error when the card isn't the given friend's", async () => {
+    await expect(getFriendCard("someone-else", card.id)).resolves.toEqual(notFound);
+    expect(areFriends).not.toHaveBeenCalled();
+  });
+
+  it("returns a generic error for a missing card", async () => {
+    vi.mocked(getCard).mockResolvedValue(null);
+    await expect(getFriendCard(OWNER, card.id)).resolves.toEqual(notFound);
+  });
+
+  it("returns a generic error for a card hidden from friends", async () => {
+    vi.mocked(getCard).mockResolvedValue({ ...card, visibleToFriends: false });
+    await expect(getFriendCard(OWNER, card.id)).resolves.toEqual(notFound);
   });
 });

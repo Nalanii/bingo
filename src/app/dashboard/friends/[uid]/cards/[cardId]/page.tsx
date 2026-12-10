@@ -46,6 +46,7 @@ export default async function FriendCardPage({
         initialCounts={counts}
         initialLatestCompletionDates={latestCompletionDates}
         readOnly
+        friendUid={uid}
       />
     </div>
   );

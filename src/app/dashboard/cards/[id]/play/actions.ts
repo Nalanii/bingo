@@ -2,6 +2,7 @@
 
 import { getUser } from "@/lib/auth";
 import { parseLogCompletionForm } from "@/lib/completion-log";
+import { readCompletionHistory, type CompletionHistoryEntry } from "@/lib/completion-history";
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
 import {
   ALLOWED_PHOTO_TYPES_LABEL,
@@ -47,12 +48,7 @@ async function readCompletionPhoto(file: File, caller: string): Promise<Buffer |
 
 export type CounterProgressResult = { ok: true; count: number } | { ok: false; error: string };
 
-export type CompletionHistoryEntry = {
-  id: string;
-  completedAt: string;
-  note?: string;
-  photoUrl?: string;
-};
+export type { CompletionHistoryEntry };
 
 export type CompletionHistoryResult =
   { ok: true; entries: CompletionHistoryEntry[] } | { ok: false; error: string };
@@ -247,18 +243,7 @@ export async function getSquareCompletionHistory(
   if (!resolved.ok) return resolved;
 
   try {
-    const completions = await getCompletionsForSquare(cardId, squareId);
-    const entries = await Promise.all(
-      completions.map(async (completion) => ({
-        id: completion.id,
-        completedAt: completion.completedAt.toISOString(),
-        note: completion.note,
-        photoUrl: completion.photoPath
-          ? await getCompletionPhotoSignedUrl(completion.photoPath)
-          : undefined,
-      })),
-    );
-    return { ok: true, entries };
+    return { ok: true, entries: await readCompletionHistory(cardId, squareId) };
   } catch (error) {
     console.error("getSquareCompletionHistory: failed to read completion history", error);
     return { ok: false, error: "Something went wrong. Try again." };

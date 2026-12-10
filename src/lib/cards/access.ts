@@ -53,7 +53,8 @@ export async function getFriendCardOrNotFound(friendUid: string, cardId: string)
   return card;
 }
 
-export type OwnedCardResult = { ok: true; card: Card } | { ok: false; error: string };
+export type CardAccessResult = { ok: true; card: Card } | { ok: false; error: string };
+export type OwnedCardResult = CardAccessResult;
 
 /**
  * Resolves the current user's owned card for a Server Action, or an error
@@ -69,6 +70,26 @@ export async function getOwnedCard(cardId: string): Promise<OwnedCardResult> {
   if (!card || card.ownerId !== user.uid) {
     return { ok: false, error: "Card not found." };
   }
+
+  return { ok: true, card };
+}
+
+/**
+ * Resolves a friend's card for a read-only Server Action, or an error the
+ * caller can branch on. Every failure (signed out, missing card, card not
+ * owned by `friendUid`, non-friend, hidden from friends) returns the same
+ * generic error, so the action can't be used to probe whether a card exists.
+ * The owner may call it on their own card; that's a harmless read.
+ */
+export async function getFriendCard(friendUid: string, cardId: string): Promise<CardAccessResult> {
+  const notFound = { ok: false, error: "Card not found." } as const;
+
+  const [user, card] = await Promise.all([getUser(), getCard(cardId)]);
+  if (!user) return notFound;
+  if (!card || card.ownerId !== friendUid) return notFound;
+
+  const isFriend = card.ownerId === user.uid ? false : await areFriends(user.uid, card.ownerId);
+  if (!canViewCard(card, user.uid, isFriend)) return notFound;
 
   return { ok: true, card };
 }

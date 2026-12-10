@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Square } from "@/lib/firestore/cards";
 import {
@@ -8,6 +8,7 @@ import {
   undoSquareCompletion,
   type CompletionHistoryEntry,
 } from "@/app/dashboard/cards/[id]/play/actions";
+import { getFriendSquareCompletionHistory } from "@/app/dashboard/friends/[uid]/cards/[cardId]/actions";
 import { BingoGrid, newerIso } from "./bingo-grid";
 
 vi.mock("@/app/dashboard/cards/[id]/play/actions", () => ({
@@ -21,6 +22,10 @@ vi.mock("@/app/dashboard/cards/[id]/play/actions", () => ({
   uploadSquareCompletionPhoto: vi.fn(),
 }));
 
+vi.mock("@/app/dashboard/friends/[uid]/cards/[cardId]/actions", () => ({
+  getFriendSquareCompletionHistory: vi.fn(),
+}));
+
 // The confetti itself is covered by bingo-celebration.test.tsx; here it only
 // needs to show whether (and which) celebration fired.
 vi.mock("@/components/bingo-celebration", () => ({
@@ -32,8 +37,10 @@ vi.mock("@/components/bingo-celebration", () => ({
 const mockGetHistory = vi.mocked(getSquareCompletionHistory);
 const mockLog = vi.mocked(logSquareCompletion);
 const mockUndo = vi.mocked(undoSquareCompletion);
+const mockFriendHistory = vi.mocked(getFriendSquareCompletionHistory);
 
 const cardId = "card-1";
+const friendUid = "friend-1";
 
 function makeSquare(
   id: string,
@@ -61,11 +68,13 @@ function renderGrid(
     counts: Record<string, number>;
     dates: Record<string, string>;
     readOnly: boolean;
+    friendUid: string;
   }> = {},
 ) {
   render(
     <BingoGrid
       cardId={cardId}
+      friendUid={props.friendUid}
       gridSize={2}
       squares={squares}
       initialCompletedSquareIds={props.completed ?? []}
@@ -106,9 +115,10 @@ describe("BingoGrid", () => {
     mockGetHistory.mockReset();
     mockLog.mockReset();
     mockUndo.mockReset();
+    mockFriendHistory.mockReset();
   });
 
-  it("shows completion state without any controls when read-only", () => {
+  it("shows completion state with only history buttons when read-only", () => {
     renderGrid({
       readOnly: true,
       completed: ["sq-check"],
@@ -116,11 +126,174 @@ describe("BingoGrid", () => {
       dates: { "sq-check": dec1, "sq-count": nov20 },
     });
 
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
-    expect(screen.getByText("— completed")).toBeInTheDocument();
+    // Square body + "Completed:" for the check, body + "Last completed:" for the counter.
+    expect(screen.getAllByRole("button")).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: /progress on/ })).not.toBeInTheDocument();
     expect(screen.getAllByText("— not completed yet")).toHaveLength(2);
     expect(screen.getByText("2/3", { exact: false })).toBeInTheDocument();
-    expect(screen.getByText(/^Completed: December 1, 2026$/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Completed: December 1, 2026" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Last completed: November 20, 2026" }),
+    ).toBeInTheDocument();
+  });
+
+  it("gives an incomplete read-only check square no button", () => {
+    renderGrid({ readOnly: true, friendUid });
+
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
+  describe("read-only history", () => {
+    const friendEntries = [{ id: "entry-1", completedAt: dec1, note: "Loved it" }];
+
+    beforeEach(() => {
+      mockFriendHistory.mockResolvedValue({ ok: true, entries: friendEntries });
+    });
+
+    it("opens the read-only history from the Completed: button of a check square", async () => {
+      renderGrid({
+        readOnly: true,
+        friendUid,
+        completed: ["sq-check"],
+        dates: { "sq-check": dec1 },
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Completed: December 1, 2026" }));
+
+      const dialog = screen.getByRole("dialog", { name: "Completion history for Read a book" });
+      expect(await within(dialog).findByText("Loved it")).toBeInTheDocument();
+      expect(mockFriendHistory).toHaveBeenCalledWith(friendUid, cardId, "sq-check");
+      expect(mockGetHistory).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "Undo completion" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Replace photo|Remove photo/ })).toBeNull();
+    });
+
+    it("opens the read-only history when the completed check square itself is tapped", async () => {
+      renderGrid({
+        readOnly: true,
+        friendUid,
+        completed: ["sq-check"],
+        dates: { "sq-check": dec1 },
+      });
+
+      const square = screen.getByRole("button", {
+        name: "Row 1 of 2, column 1 of 2: Read a book — completed, tap to view",
+      });
+      expect(square).not.toHaveAttribute("aria-pressed");
+      fireEvent.click(square);
+
+      expect(
+        screen.getByRole("dialog", { name: "Completion history for Read a book" }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(mockFriendHistory).toHaveBeenCalledWith(friendUid, cardId, "sq-check"),
+      );
+    });
+
+    it("opens the read-only history from a counter's Last completed: button", async () => {
+      renderGrid({
+        readOnly: true,
+        friendUid,
+        counts: { "sq-count": 2 },
+        dates: { "sq-count": nov20 },
+      });
+
+      expect(screen.queryByRole("button", { name: /progress on/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Last completed: November 20, 2026" }));
+
+      expect(
+        screen.getByRole("dialog", { name: "Completion history for Run 3 times" }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(mockFriendHistory).toHaveBeenCalledWith(friendUid, cardId, "sq-count"),
+      );
+      expect(mockGetHistory).not.toHaveBeenCalled();
+    });
+
+    it("shows no history button on a counter with no progress", () => {
+      renderGrid({ readOnly: true, friendUid });
+
+      expect(screen.queryByRole("button", { name: /Last completed/ })).not.toBeInTheDocument();
+    });
+
+    it("opens the read-only history when a counter with progress is tapped", async () => {
+      renderGrid({
+        readOnly: true,
+        friendUid,
+        counts: { "sq-count": 2 },
+        dates: { "sq-count": nov20 },
+      });
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Row 1 of 2, column 2 of 2: Run 3 times — 2/3, tap to view",
+        }),
+      );
+
+      expect(
+        screen.getByRole("dialog", { name: "Completion history for Run 3 times" }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(mockFriendHistory).toHaveBeenCalledWith(friendUid, cardId, "sq-count"),
+      );
+    });
+
+    it("gives a read-only counter with no progress no tap-to-view button", () => {
+      renderGrid({ readOnly: true, friendUid });
+
+      expect(screen.queryByRole("button", { name: /tap to view/ })).not.toBeInTheDocument();
+    });
+
+    it("gives the owner's counter no tap-to-view button", () => {
+      renderGrid({ counts: { "sq-count": 2 }, dates: { "sq-count": nov20 } });
+
+      expect(
+        screen.queryByRole("button", { name: /Run 3 times — 2\/3, tap to view/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("opens nothing without a friendUid", () => {
+      renderGrid({ readOnly: true, completed: ["sq-check"], dates: { "sq-check": dec1 } });
+
+      fireEvent.click(screen.getByRole("button", { name: "Completed: December 1, 2026" }));
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(mockFriendHistory).not.toHaveBeenCalled();
+      expect(mockGetHistory).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["the square", { name: /completed, tap to view$/ }],
+      ["the Completed: button", { name: "Completed: December 1, 2026" }],
+    ])("returns focus to %s after Escape closes the history", async (_label, query) => {
+      renderGrid({
+        readOnly: true,
+        friendUid,
+        completed: ["sq-check"],
+        dates: { "sq-check": dec1 },
+      });
+
+      const opener = screen.getByRole("button", query);
+      opener.focus();
+      fireEvent.click(opener);
+      await screen.findByRole("dialog");
+
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(opener).toHaveFocus();
+    });
+  });
+
+  it("keeps the editable history modal for the owner", async () => {
+    mockGetHistory.mockResolvedValue({ ok: true, entries: [{ id: "entry-1", completedAt: dec1 }] });
+    renderGrid({ completed: ["sq-check"], dates: { "sq-check": dec1 } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Completed: December 1, 2026" }));
+
+    expect(screen.getByRole("button", { name: "Undo completion" })).toBeInTheDocument();
+    await waitFor(() => expect(mockGetHistory).toHaveBeenCalledWith(cardId, "sq-check"));
+    expect(mockFriendHistory).not.toHaveBeenCalled();
   });
 
   it("opens the log form when an incomplete check square is tapped, without logging", () => {
