@@ -43,9 +43,7 @@ export function compareCompletionsOldestFirst(
 }
 
 /** ISO string of the newest dated completion, or `undefined` if none is dated. */
-export function latestCompletedAt(
-  completions: readonly OrderableCompletion[],
-): string | undefined {
+export function latestCompletedAt(completions: readonly OrderableCompletion[]): string | undefined {
   let latest: number | null = null;
   for (const completion of completions) {
     const millis = toMillis(completion.completedAt);

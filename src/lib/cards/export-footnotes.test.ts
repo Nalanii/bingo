@@ -85,7 +85,11 @@ describe("getFootnoteBlockCandidates", () => {
 
     const candidates = getFootnoteBlockCandidates([square], { a: [datedNew, undated, datedOld] });
 
-    expect(candidates[0].completions.map((c) => c.id)).toEqual(["dated-old", "undated", "dated-new"]);
+    expect(candidates[0].completions.map((c) => c.id)).toEqual([
+      "dated-old",
+      "undated",
+      "dated-new",
+    ]);
   });
 
   it("skips squares with no qualifying completions and preserves board order", () => {

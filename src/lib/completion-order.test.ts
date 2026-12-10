@@ -69,9 +69,17 @@ describe("completion ordering", () => {
 
   it("interleaves dated and undated entries", () => {
     const mixed = [
-      { id: "dated-old", completedAt: d("2026-01-01T00:00:00Z"), loggedAt: d("2026-01-01T00:00:00Z") },
+      {
+        id: "dated-old",
+        completedAt: d("2026-01-01T00:00:00Z"),
+        loggedAt: d("2026-01-01T00:00:00Z"),
+      },
       { id: "undated", completedAt: null, loggedAt: d("2026-02-01T00:00:00Z") },
-      { id: "dated-new", completedAt: d("2026-03-01T00:00:00Z"), loggedAt: d("2026-03-02T00:00:00Z") },
+      {
+        id: "dated-new",
+        completedAt: d("2026-03-01T00:00:00Z"),
+        loggedAt: d("2026-03-02T00:00:00Z"),
+      },
     ];
     expect(mixed.sort(compareCompletionsNewestFirst).map((c) => c.id)).toEqual([
       "dated-new",
@@ -118,7 +126,9 @@ describe("latestCompletedAt", () => {
   });
 
   it("returns undefined when none is dated", () => {
-    expect(latestCompletedAt([{ id: "a", completedAt: null, loggedAt: d("2026-01-01T00:00:00Z") }])).toBeUndefined();
+    expect(
+      latestCompletedAt([{ id: "a", completedAt: null, loggedAt: d("2026-01-01T00:00:00Z") }]),
+    ).toBeUndefined();
     expect(latestCompletedAt([])).toBeUndefined();
   });
 });

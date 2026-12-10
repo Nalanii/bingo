@@ -42,9 +42,7 @@ export function parseLogCompletionForm(formData: FormData, now: Date): ParseLogC
   if (formData.has(LOG_FORM_FIELDS.completedAt)) {
     const rawCompletedAt = formData.get(LOG_FORM_FIELDS.completedAt);
     const submittedAt =
-      typeof rawCompletedAt === "string" && rawCompletedAt !== ""
-        ? new Date(rawCompletedAt)
-        : null;
+      typeof rawCompletedAt === "string" && rawCompletedAt !== "" ? new Date(rawCompletedAt) : null;
     if (!submittedAt || Number.isNaN(submittedAt.getTime())) {
       return { ok: false, error: "Enter a valid date." };
     }

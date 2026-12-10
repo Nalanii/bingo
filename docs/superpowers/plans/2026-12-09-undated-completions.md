@@ -25,7 +25,7 @@ optional Date field. The log dialog's date starts empty (undated by default) wit
   its old `completedAt` in the same update, so it keeps its place in the order.
 - The text for an undated entry is exactly `No date`. Export it as a constant
   `NO_DATE_LABEL` from `src/lib/format-completion-date.ts`.
-- The grid's "latest completion date" for a square is the newest *dated*
+- The grid's "latest completion date" for a square is the newest _dated_
   completion. If a square has no dated completion, it has no entry in
   `latestCompletionDates` (never an invented date).
 - Bingo/blackout detection and counter counts must not change.
@@ -40,6 +40,7 @@ optional Date field. The log dialog's date starts empty (undated by default) wit
 ## Task 1: Ordering helper, data model, form parsing, server and export
 
 **Files:**
+
 - Create `src/lib/completion-order.ts` and `src/lib/completion-order.test.ts`.
 - Modify `src/lib/firestore/completions.ts`, `src/lib/completion-log.ts` (+ test),
   `src/lib/completion-history.ts`, `src/app/dashboard/cards/[id]/play/actions.ts` (+ test),
@@ -59,9 +60,9 @@ optional Date field. The log dialog's date starts empty (undated by default) wit
      by order time, tie broken by `id` (consistent in both directions).
    - `latestCompletedAt(completions): string | undefined` — ISO string of the newest
      non-null `completedAt` in the list, or `undefined` if none is dated.
-   Unit tests: dated only, undated only (ordered by `loggedAt`), mixed, legacy (no
-   `loggedAt`), ties broken by id, Date and string inputs, `latestCompletedAt` with
-   none dated.
+     Unit tests: dated only, undated only (ordered by `loggedAt`), mixed, legacy (no
+     `loggedAt`), ties broken by id, Date and string inputs, `latestCompletedAt` with
+     none dated.
 2. `src/lib/firestore/completions.ts`:
    - `Completion` gets `completedAt: Date | null` and `loggedAt?: Date`.
    - `toCompletion` reads both safely (`completedAt` → `null` when absent).
@@ -89,7 +90,7 @@ optional Date field. The log dialog's date starts empty (undated by default) wit
      setting a date to `null`, and that decrement removes the first entry in the
      shared order (mixed dated/undated).
 6. `src/lib/format-completion-date.ts`: add `export const NO_DATE_LABEL = "No date";`.
-7. `src/lib/cards/progress.ts`: `latestCompletionDates` holds the newest *dated*
+7. `src/lib/cards/progress.ts`: `latestCompletionDates` holds the newest _dated_
    `completedAt` per square (squares with no dated completion are omitted). Update the
    field's doc comment. Add tests (undated omitted; mixed picks newest dated).
 8. `src/lib/cards/export-footnotes.ts`: sort qualifying completions with
@@ -98,7 +99,7 @@ optional Date field. The log dialog's date starts empty (undated by default) wit
    `completedAt` as ISO or `null` (dated output must stay byte-identical so existing
    hashes don't change).
 10. Export route (`.../export-image/image/route.tsx`):
-    - The per-square latest date (around line 839/958) is the newest *dated*
+    - The per-square latest date (around line 839/958) is the newest _dated_
       `completedAt` per square (use `latestCompletedAt` or the same rule). A square with
       no dated completion gets no date caption (the existing `latestCompletionDate`
       guard already omits the caption).

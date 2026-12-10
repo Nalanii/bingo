@@ -591,7 +591,9 @@ function ExportFootnoteTile({
             color: MUTED_FOREGROUND,
           }}
         >
-          {completion.completedAt ? formatDate(completion.completedAt.toISOString()) : NO_DATE_LABEL}
+          {completion.completedAt
+            ? formatDate(completion.completedAt.toISOString())
+            : NO_DATE_LABEL}
         </div>
         {photoUrl && note && (
           <div
