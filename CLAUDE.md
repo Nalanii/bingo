@@ -8,5 +8,5 @@ Read it before making changes. Highlights:
 - Keep it fun and funky; use the design tokens in `src/app/globals.css`.
 - Server Components by default; mutations via Server Actions/Route Handlers.
 - Auth is Google + email link (Firebase; no other providers without a product decision); data access is Firestore via the Admin SDK only.
-- Before a PR: `npm run lint && npm run typecheck && npm run build`.
+- Before committing or pushing (to `main` or a PR): `npm run lint && npm run format:check && npm run typecheck && npm test && npm run build`. A pre-commit hook formats staged files; never skip it with `--no-verify`.
 - Use Conventional Commits.

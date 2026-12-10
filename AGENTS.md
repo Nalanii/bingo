@@ -54,19 +54,23 @@ fill each square with a goal, and complete them to score BINGO. See `README.md` 
 A square is **complete** when it is the free space, or its completion count
 `>= goal`. BINGO = any fully-complete row, column, or diagonal.
 
-## Before you open a PR
+## Before you commit or push
 
-Run and make sure these pass:
+A husky pre-commit hook runs Prettier on staged files automatically (via
+lint-staged). Don't bypass it with `--no-verify`.
+
+Before pushing — whether to `main` or a PR — run and make sure these pass:
 
 ```bash
 npm run lint
+npm run format:check
 npm run typecheck
 npm test
 npm run test:e2e
 npm run build
 ```
 
-Format with `npm run format`. Close the matching GitHub Issue when you
+Fix formatting with `npm run format`. Close the matching GitHub Issue when you
 finish a tracked task.
 
 ## Commit style — Conventional Commits
