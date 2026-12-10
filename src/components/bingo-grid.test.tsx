@@ -95,6 +95,19 @@ function loggedEntry(completedAt: string | null): CompletionHistoryEntry {
   return { id: "entry-new", completedAt };
 }
 
+function decreaseButton() {
+  return screen.getByRole("button", { name: /Decrease progress on Run 3 times/ });
+}
+
+/** Taps a counter's −, waits for its confirm, then accepts it. */
+async function confirmDecrement() {
+  fireEvent.click(decreaseButton());
+  const dialog = await screen.findByRole("alertdialog", {
+    name: "Remove latest entry for Run 3 times?",
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+}
+
 describe("BingoGrid", () => {
   beforeAll(() => {
     // jsdom has no ResizeObserver; the cells only use it to detect label truncation.
@@ -393,7 +406,7 @@ describe("BingoGrid", () => {
     });
     renderGrid({ counts: { "sq-count": 3 }, dates: { "sq-count": dec1 } });
 
-    fireEvent.click(screen.getByRole("button", { name: /Decrease progress on Run 3 times/ }));
+    await confirmDecrement();
 
     expect(
       await screen.findByRole("button", { name: "Last completed: November 20, 2026" }),
@@ -408,12 +421,133 @@ describe("BingoGrid", () => {
     });
     renderGrid({ counts: { "sq-count": 2 }, dates: { "sq-count": dec1 } });
 
-    fireEvent.click(screen.getByRole("button", { name: /Decrease progress on Run 3 times/ }));
+    await confirmDecrement();
 
     expect(
       await screen.findByRole("button", { name: "Last completed, no date" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Last completed:/ })).not.toBeInTheDocument();
+  });
+
+  describe("counter minus confirm", () => {
+    const removalDialogName = "Remove latest entry for Run 3 times?";
+
+    it("asks first, naming the entry's date, and removes nothing until confirmed", async () => {
+      mockGetHistory.mockResolvedValue({
+        ok: true,
+        entries: [
+          { id: "entry-nov", completedAt: nov20 },
+          { id: "entry-dec", completedAt: dec1 },
+        ],
+      });
+      renderGrid({ counts: { "sq-count": 2 }, dates: { "sq-count": dec1 } });
+
+      fireEvent.click(decreaseButton());
+
+      const dialog = await screen.findByRole("alertdialog", { name: removalDialogName });
+      expect(dialog).toHaveTextContent(
+        "Remove your latest entry for Run 3 times (December 1, 2026)? Its note and photo will be deleted too. This can't be undone.",
+      );
+      expect(mockDecrement).not.toHaveBeenCalled();
+      expect(screen.getByText("2/3")).toBeInTheDocument();
+    });
+
+    it("removes the entry and updates the count and date once confirmed", async () => {
+      mockGetHistory.mockResolvedValueOnce({
+        ok: true,
+        entries: [
+          { id: "entry-nov", completedAt: nov20 },
+          { id: "entry-dec", completedAt: dec1 },
+        ],
+      });
+      mockGetHistory.mockResolvedValueOnce({
+        ok: true,
+        entries: [{ id: "entry-nov", completedAt: nov20 }],
+      });
+      mockDecrement.mockResolvedValue({ ok: true, count: 1 });
+      renderGrid({ counts: { "sq-count": 2 }, dates: { "sq-count": dec1 } });
+
+      await confirmDecrement();
+
+      expect(await screen.findByText("1/3")).toBeInTheDocument();
+      expect(mockDecrement).toHaveBeenCalledTimes(1);
+      expect(mockDecrement).toHaveBeenCalledWith(cardId, "sq-count");
+      expect(
+        await screen.findByRole("button", { name: "Last completed: November 20, 2026" }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog", { name: removalDialogName })).toBeNull(),
+      );
+    });
+
+    it("leaves the count alone when cancelled, and returns focus to −", async () => {
+      mockGetHistory.mockResolvedValue({
+        ok: true,
+        entries: [{ id: "entry-1", completedAt: dec1 }],
+      });
+      renderGrid({ counts: { "sq-count": 1 }, dates: { "sq-count": dec1 } });
+
+      decreaseButton().focus();
+      fireEvent.click(decreaseButton());
+      const dialog = await screen.findByRole("alertdialog", { name: removalDialogName });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog", { name: removalDialogName })).toBeNull(),
+      );
+      expect(mockDecrement).not.toHaveBeenCalled();
+      expect(screen.getByText("1/3")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Last completed: December 1, 2026" }),
+      ).toBeInTheDocument();
+      expect(decreaseButton()).toHaveFocus();
+    });
+
+    it("leaves the count alone when dismissed with Escape", async () => {
+      mockGetHistory.mockResolvedValue({
+        ok: true,
+        entries: [{ id: "entry-1", completedAt: dec1 }],
+      });
+      renderGrid({ counts: { "sq-count": 1 }, dates: { "sq-count": dec1 } });
+
+      fireEvent.click(decreaseButton());
+      await screen.findByRole("alertdialog", { name: removalDialogName });
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog", { name: removalDialogName })).toBeNull(),
+      );
+      expect(mockDecrement).not.toHaveBeenCalled();
+      expect(screen.getByText("1/3")).toBeInTheDocument();
+    });
+
+    it("names an undated entry that was logged after the newest dated one", async () => {
+      mockGetHistory.mockResolvedValue({
+        ok: true,
+        entries: [
+          { id: "entry-dec", completedAt: dec1 },
+          { id: "entry-undated", completedAt: null, loggedAt: new Date(2026, 11, 5).toISOString() },
+        ],
+      });
+      renderGrid({ counts: { "sq-count": 2 }, dates: { "sq-count": dec1 } });
+
+      fireEvent.click(decreaseButton());
+
+      const dialog = await screen.findByRole("alertdialog", { name: removalDialogName });
+      expect(dialog).toHaveTextContent("Remove your latest entry for Run 3 times (undated)?");
+    });
+
+    it("still asks, without naming the entry, when the history can't be read", async () => {
+      mockGetHistory.mockResolvedValue({ ok: false, error: "Nope." });
+      mockDecrement.mockResolvedValue({ ok: true, count: 0 });
+      renderGrid({ counts: { "sq-count": 1 }, dates: { "sq-count": dec1 } });
+
+      fireEvent.click(decreaseButton());
+
+      const dialog = await screen.findByRole("alertdialog", { name: removalDialogName });
+      expect(dialog).toHaveTextContent("Remove your latest entry for Run 3 times? Its note");
+      expect(mockDecrement).not.toHaveBeenCalled();
+    });
   });
 
   it("tapping a completed check square opens its history with Undo", async () => {

@@ -13,10 +13,11 @@ import {
   type CompletionHistoryEntry,
 } from "@/app/dashboard/cards/[id]/play/actions";
 import { getFriendSquareCompletionHistory } from "@/app/dashboard/friends/[uid]/cards/[cardId]/actions";
-import { latestCompletedAt } from "@/lib/completion-order";
+import { compareCompletionsNewestFirst, latestCompletedAt } from "@/lib/completion-order";
 import { formatCompletionDate, formatShortCompletionDate } from "@/lib/format-completion-date";
 import { CompletionHistoryModal } from "@/components/completion-history-modal";
 import { CompletionHistoryViewModal } from "@/components/completion-history-view-modal";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LogCompletionDialog } from "@/components/log-completion-dialog";
 import { BingoCelebration } from "@/components/bingo-celebration";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -59,11 +60,27 @@ function withLatestDate(
 }
 
 /**
+ * A COUNTER − waiting on its confirm. `entry` is the completion that will be
+ * removed, or `null` when the history couldn't be read to name it.
+ */
+interface PendingRemoval {
+  square: Square;
+  entry: CompletionHistoryEntry | null;
+}
+
+/** The parenthetical naming which entry a COUNTER − will remove. */
+function removalEntryLabel(entry: CompletionHistoryEntry | null): string {
+  if (!entry) return "";
+  return entry.completedAt ? ` (${formatCompletionDate(entry.completedAt)})` : " (undated)";
+}
+
+/**
  * Renders a bingo card's squares as a responsive, mobile-first CSS grid.
  * Tapping an incomplete CHECK square, or + on a COUNTER square, opens the log
  * form; tapping a completed CHECK square opens its history (with Undo).
- * COUNTER − removes the latest entry in one tap. With `readOnly`, it's a
- * look-don't-touch board whose completed squares open a read-only history.
+ * COUNTER − asks for confirmation, naming the entry it will remove, before
+ * deleting it. With `readOnly`, it's a look-don't-touch board whose completed
+ * squares open a read-only history.
  */
 export function BingoGrid({
   cardId,
@@ -86,6 +103,7 @@ export function BingoGrid({
   const [error, setError] = useState<string | null>(null);
   const [historySquare, setHistorySquare] = useState<Square | null>(null);
   const [logSquare, setLogSquare] = useState<Square | null>(null);
+  const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
 
   const [celebrationTrigger, setCelebrationTrigger] = useState(0);
   const [newLines, setNewLines] = useState<BingoLine[]>([]);
@@ -234,7 +252,7 @@ export function BingoGrid({
   }
 
   async function handleProgressChange(square: Square, direction: "increment" | "decrement") {
-    if (pendingSquareIds.has(square.id)) return;
+    if (pendingSquareIds.has(square.id) || pendingRemoval) return;
 
     // + opens the log form; the count only goes up once its Add succeeds.
     if (direction === "increment") {
@@ -243,6 +261,37 @@ export function BingoGrid({
       return;
     }
 
+    await requestRemoval(square);
+  }
+
+  /**
+   * Opens the confirm for a COUNTER −, naming the entry that will go. That's
+   * whichever sorts newest on the server (an undated entry sorts by when it
+   * was logged), so it's read from the history rather than the footer date,
+   * which only tracks the newest dated entry. If the history can't be read,
+   * the confirm still opens, just without naming the entry.
+   */
+  async function requestRemoval(square: Square) {
+    setError(null);
+    setSquarePending(square.id, true);
+
+    let entry: CompletionHistoryEntry | null = null;
+    try {
+      const result = await getSquareCompletionHistory(cardId, square.id);
+      if (result.ok) {
+        entry = [...result.entries].sort(compareCompletionsNewestFirst)[0] ?? null;
+      }
+    } catch (error) {
+      console.error("requestRemoval: failed to read completion history", error);
+    } finally {
+      setSquarePending(square.id, false);
+    }
+
+    setPendingRemoval({ square, entry });
+  }
+
+  /** Removes a COUNTER square's latest entry, once its confirm is accepted. */
+  async function handleDecrement(square: Square) {
     const previousCount = counts[square.id] ?? 0;
     setError(null);
     setSquarePending(square.id, true);
@@ -369,6 +418,27 @@ export function BingoGrid({
           // Only a CHECK square can be undone as a whole; a counter's entries
           // come off one at a time with its − button.
           onUndo={historySquare.kind === "CHECK" ? () => handleUndo(historySquare) : undefined}
+        />
+      )}
+      {pendingRemoval && (
+        // Restores focus to the − button that opened it when it closes.
+        <ConfirmDialog
+          ariaLabel={`Remove latest entry for ${pendingRemoval.square.label}?`}
+          message={
+            <>
+              Remove your latest entry for{" "}
+              <span className="font-bold">{pendingRemoval.square.label}</span>
+              {removalEntryLabel(pendingRemoval.entry)}? Its note and photo will be deleted too.
+              This can&apos;t be undone.
+            </>
+          }
+          confirmLabel="Remove"
+          onCancel={() => setPendingRemoval(null)}
+          onConfirm={() => {
+            const { square } = pendingRemoval;
+            setPendingRemoval(null);
+            void handleDecrement(square);
+          }}
         />
       )}
       {logSquare && (
