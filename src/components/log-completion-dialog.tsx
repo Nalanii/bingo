@@ -194,7 +194,7 @@ export function LogCompletionDialog({
         "fixed inset-0 z-50 flex items-center justify-center bg-black/50",
         state === "open"
           ? "[animation:fade-in_150ms_ease-out]"
-          : "[animation:fade-out_150ms_ease-in]",
+          : "[animation:fade-out_150ms_ease-in_forwards]",
       )}
       onClick={attemptClose}
     >
@@ -212,7 +212,7 @@ export function LogCompletionDialog({
           "border-control-border bg-card text-card-foreground mx-4 flex max-h-[85vh] w-full max-w-md flex-col gap-5 overflow-x-hidden rounded-[var(--radius-md)] border-2 p-5 shadow-[0_6px_0_0_rgba(0,0,0,0.25)] focus-visible:outline-none sm:p-6",
           state === "open"
             ? "[animation:pop-in_150ms_ease-out]"
-            : "[animation:pop-out_150ms_ease-in]",
+            : "[animation:pop-out_150ms_ease-in_forwards]",
         )}
         onClick={(event) => event.stopPropagation()}
       >

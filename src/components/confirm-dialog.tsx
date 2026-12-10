@@ -47,7 +47,7 @@ export function ConfirmDialog({
         zIndexClassName,
         state === "open"
           ? "[animation:fade-in_150ms_ease-out]"
-          : "[animation:fade-out_150ms_ease-in]",
+          : "[animation:fade-out_150ms_ease-in_forwards]",
       )}
       onClick={(event) => {
         // Nested inside another dialog's overlay: don't let the click bubble up and close it too.
@@ -66,7 +66,7 @@ export function ConfirmDialog({
           "border-border bg-card text-card-foreground mx-4 flex w-full max-w-sm flex-col gap-3 rounded-[var(--radius-sm)] border-2 p-4 focus-visible:outline-none",
           state === "open"
             ? "[animation:pop-in_150ms_ease-out]"
-            : "[animation:pop-out_150ms_ease-in]",
+            : "[animation:pop-out_150ms_ease-in_forwards]",
         )}
         onClick={(event) => event.stopPropagation()}
       >
