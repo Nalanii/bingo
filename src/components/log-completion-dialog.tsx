@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
-import { Camera, ImagePlus, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Trash2, X } from "lucide-react";
 import type { Square } from "@/lib/firestore/cards";
 import {
   logSquareCompletion,
@@ -19,6 +19,7 @@ import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { DATE_CHIP_CLASS, DATE_CLEAR_BUTTON_CLASS } from "@/components/ui/date-chip";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
@@ -37,9 +38,10 @@ interface SelectedPhoto {
 }
 
 /**
- * Modal dialog that logs one completion for a square — date (defaulting to
- * today), an optional photo and an optional note — in a single save. Shares
- * the completion history modal's chrome and photo handling, including
+ * Modal dialog that logs one completion for a square — an optional date
+ * (left empty, it logs as undated), an optional photo and an optional note —
+ * in a single save. Shares the completion history modal's chrome and photo
+ * handling, including
  * shrinking oversized photos in the browser as soon as they're picked, so the
  * thumbnail shows exactly the file that will be uploaded.
  */
@@ -50,7 +52,8 @@ export function LogCompletionDialog({
   onLogged,
 }: LogCompletionDialogProps) {
   const [today] = useState(() => todayDateInputValue());
-  const [dateValue, setDateValue] = useState(today);
+  // Starts empty: an empty date logs the completion as undated.
+  const [dateValue, setDateValue] = useState("");
   const [note, setNote] = useState("");
   const [photo, setPhoto] = useState<SelectedPhoto | null>(null);
   const [preparingPhoto, setPreparingPhoto] = useState(false);
@@ -64,6 +67,7 @@ export function LogCompletionDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const dateInputRef = useRef<HTMLInputElement>(null);
   // Lets a photo that finishes preparing after the dialog is gone skip
   // creating an object URL nothing would ever revoke.
   const mountedRef = useRef(false);
@@ -116,7 +120,9 @@ export function LogCompletionDialog({
 
   async function handleAdd() {
     if (busy || preparingPhoto) return;
-    if (!isValidDateInputValue(dateValue)) {
+    // A native date input reports "" while partly typed; don't log that as undated.
+    const halfTyped = dateValue === "" && dateInputRef.current?.validity.badInput === true;
+    if (halfTyped || (dateValue !== "" && !isValidDateInputValue(dateValue))) {
       setDateError("Enter a valid date.");
       return;
     }
@@ -127,7 +133,10 @@ export function LogCompletionDialog({
 
     try {
       const formData = new FormData();
-      formData.append(LOG_FORM_FIELDS.completedAt, dateInputValueToCompletedAt(dateValue));
+      // An absent completedAt field is what marks the entry as undated.
+      if (dateValue !== "") {
+        formData.append(LOG_FORM_FIELDS.completedAt, dateInputValueToCompletedAt(dateValue));
+      }
       formData.append(LOG_FORM_FIELDS.note, note);
       if (photo) formData.append(LOG_FORM_FIELDS.photo, photo.file);
 
@@ -200,89 +209,126 @@ export function LogCompletionDialog({
           // overflow-x-hidden: see completion-history-modal.tsx — this
           // dialog is `fixed`, so it needs its own clip to stop a wide
           // native date input from forcing horizontal scroll on the page.
-          "border-border bg-card text-card-foreground mx-4 flex max-h-[80vh] w-full max-w-md flex-col gap-3 overflow-x-hidden rounded-[var(--radius-sm)] border-2 p-4 focus-visible:outline-none sm:max-w-lg",
+          "border-control-border bg-card text-card-foreground mx-4 flex max-h-[85vh] w-full max-w-md flex-col gap-5 overflow-x-hidden rounded-[var(--radius-md)] border-2 p-5 shadow-[0_6px_0_0_rgba(0,0,0,0.25)] focus-visible:outline-none sm:p-6",
           state === "open"
             ? "[animation:pop-in_150ms_ease-out]"
             : "[animation:pop-out_150ms_ease-in]",
         )}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-2">
-          <h2 className="flex flex-col text-sm font-bold sm:text-base">
-            Log it!
-            <span className="text-muted-foreground text-xs font-normal">{square.label}</span>
-          </h2>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="font-display text-2xl leading-none font-bold">Log it!</h2>
+            {/* The square being logged, as a magenta tag beside the title. */}
+            <p className="bg-primary/15 text-primary-on-surface max-w-full rounded-full px-3 py-1 text-sm font-semibold break-words">
+              {square.label}
+            </p>
+          </div>
           <button
             type="button"
             aria-label="Close"
-            className="border-control-border bg-card text-card-foreground hover:border-secondary focus-visible:ring-ring focus-visible:ring-offset-background flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border text-xs leading-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            className="border-control-border bg-card text-card-foreground hover:border-secondary focus-visible:ring-ring focus-visible:ring-offset-background flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             onClick={attemptClose}
           >
-            ✕
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto">
-          <div className="flex flex-col gap-1">
-            <label htmlFor={dateId} className="text-xs font-semibold">
-              Date
-            </label>
-            <input
-              id={dateId}
-              type="date"
-              max={today}
-              className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-full max-w-[9rem] appearance-none rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:w-fit"
-              value={dateValue}
-              onChange={(event) => {
-                setDateValue(event.target.value);
-                setDateError(null);
-              }}
-              disabled={pending}
-            />
+        {/* -m-1 p-1: room inside the scroll area for focus rings, which overflow clipping would otherwise cut off. */}
+        <div className="-m-1 flex flex-1 flex-col gap-4 overflow-y-auto p-1">
+          {/* Date and photo share a row, wrapping the photo below on narrow screens. */}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={dateId} className="text-sm font-semibold select-none">
+                  Date <span className="text-muted-foreground font-normal">(optional)</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={dateInputRef}
+                    id={dateId}
+                    type="date"
+                    max={today}
+                    className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-40 appearance-none rounded-[var(--radius-sm)] border-2 px-3 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    value={dateValue}
+                    onChange={(event) => {
+                      setDateValue(event.target.value);
+                      setDateError(null);
+                    }}
+                    disabled={pending}
+                  />
+                  {dateValue === "" ? (
+                    <button
+                      type="button"
+                      className={cn(DATE_CHIP_CLASS, "px-3 py-1.5 text-sm")}
+                      disabled={pending}
+                      onClick={() => {
+                        setDateValue(today);
+                        setDateError(null);
+                      }}
+                    >
+                      Today
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label="Clear date"
+                      className={cn(DATE_CHIP_CLASS, DATE_CLEAR_BUTTON_CLASS, "h-8 w-8")}
+                      disabled={pending}
+                      onClick={() => {
+                        setDateValue("");
+                        setDateError(null);
+                      }}
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {photo && (
+                  // eslint-disable-next-line @next/next/no-img-element -- local object URL preview, nothing for next/image to optimize.
+                  <img
+                    src={photo.url}
+                    alt="Selected photo"
+                    className="border-control-border h-9 w-9 shrink-0 rounded-[var(--radius-sm)] border-2 object-cover"
+                  />
+                )}
+                {/* `after:` stretches the 36px button's tap target to 44px tall. */}
+                <button
+                  type="button"
+                  className="border-control-border text-muted-foreground hover:border-secondary hover:text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background relative flex h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border-2 border-dashed px-3 text-sm font-semibold transition-colors after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={preparingPhoto || pending}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {preparingPhoto ? (
+                    <Spinner className="h-4 w-4" />
+                  ) : photo ? (
+                    <ImagePlus className="h-4 w-4" />
+                  ) : (
+                    <Camera className="h-4 w-4" />
+                  )}
+                  {photo ? "Replace photo" : "Add photo"}
+                </button>
+                {photo && (
+                  <button
+                    type="button"
+                    className="text-destructive focus-visible:ring-ring focus-visible:ring-offset-background relative flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2 text-sm font-medium after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={preparingPhoto || pending}
+                    onClick={handleRemovePhoto}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
             {dateError && (
               <p role="alert" className="text-destructive text-xs">
                 {dateError}
               </p>
             )}
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              {photo && (
-                // eslint-disable-next-line @next/next/no-img-element -- local object URL preview, nothing for next/image to optimize.
-                <img
-                  src={photo.url}
-                  alt="Selected photo"
-                  className="border-control-border h-12 w-12 rounded-[var(--radius-sm)] border object-cover"
-                />
-              )}
-              <button
-                type="button"
-                className="border-control-border bg-card text-card-foreground hover:border-secondary focus-visible:ring-ring focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
-                disabled={preparingPhoto || pending}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {preparingPhoto ? (
-                  <Spinner className="h-3 w-3" />
-                ) : photo ? (
-                  <ImagePlus className="h-3 w-3" />
-                ) : (
-                  <Camera className="h-3 w-3" />
-                )}
-                {photo ? "Replace photo" : "Add photo"}
-              </button>
-              {photo && (
-                <button
-                  type="button"
-                  className="text-destructive focus-visible:ring-ring focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
-                  disabled={preparingPhoto || pending}
-                  onClick={handleRemovePhoto}
-                >
-                  <Trash2 className="h-3 w-3" />
-                  Remove
-                </button>
-              )}
-            </div>
             {photoError && (
               <p role="alert" className="text-destructive text-xs">
                 {photoError}
@@ -290,17 +336,17 @@ export function LogCompletionDialog({
             )}
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label htmlFor={noteId} className="text-xs font-semibold">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={noteId} className="text-sm font-semibold select-none">
               Note
             </label>
             <textarea
               ref={noteRef}
               id={noteId}
-              className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-full resize-none overflow-hidden rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-              placeholder="Add a note…"
+              className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background min-h-32 w-full resize-none overflow-hidden rounded-[var(--radius-sm)] border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+              placeholder="How did it go?"
               maxLength={MAX_NOTE_LENGTH}
-              rows={1}
+              rows={5}
               value={note}
               onChange={(event) => setNote(event.target.value)}
               disabled={pending}
@@ -321,12 +367,12 @@ export function LogCompletionDialog({
           )}
           <Button
             type="button"
-            size="sm"
+            className="w-full sm:w-auto"
             loading={pending}
             disabled={busy || preparingPhoto}
             onClick={handleAdd}
           >
-            {pending ? "Adding…" : "Add"}
+            {pending ? "Adding…" : "Add Completion"}
           </Button>
         </div>
 

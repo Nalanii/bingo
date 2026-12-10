@@ -164,7 +164,7 @@ describe("computeExportVersion", () => {
       completions: [c1].map((c) => ({
         id: c.id,
         squareId: c.squareId,
-        completedAt: c.completedAt.toISOString(),
+        completedAt: c.completedAt?.toISOString() ?? null,
         note: c.note,
         photoPath: c.photoPath,
       })),

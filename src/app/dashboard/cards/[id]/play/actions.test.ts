@@ -30,6 +30,9 @@ import {
   deleteCompletion,
   getCompletionCount,
   getCompletionsForSquare,
+  getSortedCompletionDocs,
+  removeLatestCompletion,
+  updateCompletionDate,
   updateCompletionPhoto,
 } from "@/lib/firestore/completions";
 import {
@@ -39,7 +42,13 @@ import {
   normalizeCompletionPhoto,
   uploadCompletionPhoto,
 } from "@/lib/firebase/storage";
-import { logSquareCompletion, undoSquareCompletion, uploadSquareCompletionPhoto } from "./actions";
+import {
+  decrementSquareProgress,
+  logSquareCompletion,
+  undoSquareCompletion,
+  updateSquareCompletionDate,
+  uploadSquareCompletionPhoto,
+} from "./actions";
 
 const CARD_ID = "card-1";
 const PHOTO_PATH = "completion-photos/card-1/new-id-abc.webp";
@@ -100,9 +109,42 @@ describe("logSquareCompletion", () => {
     expect(createCompletion).toHaveBeenCalledWith(CARD_ID, "sq-check", {
       completedAt: new Date(PAST),
       note: "Done!",
+      loggedAt: expect.any(Date),
     });
-    expect(result).toEqual({ ok: true, entry: { id: "new-id", completedAt: PAST, note: "Done!" } });
+    expect(result).toEqual({
+      ok: true,
+      entry: { id: "new-id", completedAt: PAST, loggedAt: expect.any(String), note: "Done!" },
+    });
     expect(uploadCompletionPhoto).not.toHaveBeenCalled();
+  });
+
+  it("logs an undated completion when the date field is absent", async () => {
+    const formData = new FormData();
+    formData.set("note", "Sometime last year");
+
+    const result = await logSquareCompletion(CARD_ID, "sq-check", formData);
+
+    expect(createCompletion).toHaveBeenCalledWith(CARD_ID, "sq-check", {
+      completedAt: null,
+      note: "Sometime last year",
+      loggedAt: expect.any(Date),
+    });
+    expect(result).toEqual({
+      ok: true,
+      entry: {
+        id: "new-id",
+        completedAt: null,
+        loggedAt: expect.any(String),
+        note: "Sometime last year",
+      },
+    });
+  });
+
+  it("uses the same timestamp for loggedAt in the stored doc and the returned entry", async () => {
+    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST }));
+
+    const stored = vi.mocked(createCompletion).mock.calls[0][2].loggedAt;
+    expect(result.ok && result.entry.loggedAt).toBe(stored.toISOString());
   });
 
   it("re-encodes the photo, stores it as WebP, and returns its signed url", async () => {
@@ -121,7 +163,12 @@ describe("logSquareCompletion", () => {
     expect(getCompletionPhotoSignedUrl).toHaveBeenCalledWith(PHOTO_PATH);
     expect(result).toEqual({
       ok: true,
-      entry: { id: "new-id", completedAt: PAST, photoUrl: "https://signed" },
+      entry: {
+        id: "new-id",
+        completedAt: PAST,
+        loggedAt: expect.any(String),
+        photoUrl: "https://signed",
+      },
     });
   });
 
@@ -226,6 +273,59 @@ describe("logSquareCompletion", () => {
     const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST }));
 
     expect(result).toEqual({ ok: false, error: "Something went wrong. Try again." });
+  });
+});
+
+describe("updateSquareCompletionDate", () => {
+  beforeEach(() => {
+    vi.mocked(getCompletionsForSquare).mockResolvedValue([
+      { id: "comp-1", squareId: "sq-check", completedAt: new Date(PAST) },
+    ]);
+  });
+
+  it("sets a valid date", async () => {
+    const result = await updateSquareCompletionDate(CARD_ID, "sq-check", "comp-1", PAST);
+
+    expect(updateCompletionDate).toHaveBeenCalledWith(CARD_ID, "comp-1", new Date(PAST));
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("clears the date when given null, skipping date validation", async () => {
+    const result = await updateSquareCompletionDate(CARD_ID, "sq-check", "comp-1", null);
+
+    expect(updateCompletionDate).toHaveBeenCalledWith(CARD_ID, "comp-1", null);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("still rejects an invalid date string", async () => {
+    const result = await updateSquareCompletionDate(CARD_ID, "sq-check", "comp-1", "nope");
+
+    expect(result).toEqual({ ok: false, error: "Enter a valid date." });
+    expect(updateCompletionDate).not.toHaveBeenCalled();
+  });
+
+  it("returns not found for an unknown completion", async () => {
+    const result = await updateSquareCompletionDate(CARD_ID, "sq-check", "missing", null);
+
+    expect(result).toEqual({ ok: false, error: "Completion not found." });
+    expect(updateCompletionDate).not.toHaveBeenCalled();
+  });
+});
+
+describe("decrementSquareProgress", () => {
+  it("removes the first doc of the sorted list", async () => {
+    const sorted = [
+      { data: () => ({ photoPath: PHOTO_PATH }) },
+      { data: () => ({}) },
+    ] as unknown as Awaited<ReturnType<typeof getSortedCompletionDocs>>;
+    vi.mocked(getSortedCompletionDocs).mockResolvedValue(sorted);
+    vi.mocked(removeLatestCompletion).mockResolvedValue(1);
+
+    const result = await decrementSquareProgress(CARD_ID, "sq-count");
+
+    expect(removeLatestCompletion).toHaveBeenCalledWith(sorted);
+    expect(deleteCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH);
+    expect(result).toEqual({ ok: true, count: 1 });
   });
 });
 

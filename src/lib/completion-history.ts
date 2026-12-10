@@ -3,7 +3,9 @@ import { getCompletionPhotoSignedUrl } from "@/lib/firebase/storage";
 
 export type CompletionHistoryEntry = {
   id: string;
-  completedAt: string;
+  /** ISO date, or `null` when the completion has no date. */
+  completedAt: string | null;
+  loggedAt?: string;
   note?: string;
   photoUrl?: string;
 };
@@ -20,7 +22,8 @@ export async function readCompletionHistory(
   return Promise.all(
     completions.map(async (completion) => ({
       id: completion.id,
-      completedAt: completion.completedAt.toISOString(),
+      completedAt: completion.completedAt ? completion.completedAt.toISOString() : null,
+      loggedAt: completion.loggedAt?.toISOString(),
       note: completion.note,
       photoUrl: completion.photoPath
         ? await getCompletionPhotoSignedUrl(completion.photoPath)

@@ -5,7 +5,8 @@ import type { Square } from "@/lib/firestore/cards";
 import type { CompletionHistoryResult } from "@/app/dashboard/cards/[id]/play/actions";
 import type { CompletionHistoryEntry } from "@/lib/completion-history";
 import { PhotoLightbox } from "@/components/photo-lightbox";
-import { formatCompletionDate } from "@/lib/format-completion-date";
+import { compareCompletionsNewestFirst } from "@/lib/completion-order";
+import { formatCompletionDate, NO_DATE_LABEL } from "@/lib/format-completion-date";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import { cn } from "@/lib/utils";
@@ -49,11 +50,7 @@ export function CompletionHistoryViewModal({
         const result = await loadHistoryRef.current();
         if (cancelled) return;
         if (result.ok) {
-          setEntries(
-            [...result.entries].sort(
-              (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime(),
-            ),
-          );
+          setEntries([...result.entries].sort(compareCompletionsNewestFirst));
         } else {
           setLoadError(result.error);
         }
@@ -136,9 +133,15 @@ export function CompletionHistoryViewModal({
                   key={entry.id}
                   className="bg-muted flex w-full flex-col gap-2 rounded-[var(--radius-sm)] p-2"
                 >
-                  <time dateTime={entry.completedAt} className="text-sm font-semibold">
-                    {formatCompletionDate(entry.completedAt)}
-                  </time>
+                  {entry.completedAt ? (
+                    <time dateTime={entry.completedAt} className="text-sm font-semibold">
+                      {formatCompletionDate(entry.completedAt)}
+                    </time>
+                  ) : (
+                    <span className="text-muted-foreground text-sm font-semibold">
+                      {NO_DATE_LABEL}
+                    </span>
+                  )}
                   {entry.note && (
                     <p className="text-sm break-words whitespace-pre-wrap">{entry.note}</p>
                   )}

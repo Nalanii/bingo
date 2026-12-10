@@ -1,3 +1,4 @@
+import { latestCompletedAt } from "@/lib/completion-order";
 import type { Square } from "@/lib/firestore/cards";
 import type { Completion } from "@/lib/firestore/completions";
 
@@ -71,7 +72,7 @@ export interface GridCompletionState {
   /** CHECK squares with at least one completion. */
   completedSquareIds: string[];
   counts: Record<string, number>;
-  /** Each square's most recent `completedAt`, as an ISO 8601 string. */
+  /** Each square's most recent dated `completedAt`, as an ISO 8601 string; squares with no dated completion are omitted. */
   latestCompletionDates: Record<string, string>;
 }
 
@@ -86,13 +87,15 @@ export function buildGridCompletionState(
   const completedSquareIds = completions
     .filter((completion) => checkSquareIds.has(completion.squareId))
     .map((completion) => completion.squareId);
-  const latestCompletionDates = completions.reduce<Record<string, string>>((latest, completion) => {
-    const existing = latest[completion.squareId];
-    if (!existing || completion.completedAt > new Date(existing)) {
-      latest[completion.squareId] = completion.completedAt.toISOString();
-    }
-    return latest;
-  }, {});
+  const completionsBySquareId: Record<string, Completion[]> = {};
+  for (const completion of completions) {
+    (completionsBySquareId[completion.squareId] ??= []).push(completion);
+  }
+  const latestCompletionDates: Record<string, string> = {};
+  for (const [squareId, squareCompletions] of Object.entries(completionsBySquareId)) {
+    const latest = latestCompletedAt(squareCompletions);
+    if (latest) latestCompletionDates[squareId] = latest;
+  }
 
   return {
     completedSquareIds,

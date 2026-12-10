@@ -13,6 +13,7 @@ import {
   type CompletionHistoryEntry,
 } from "@/app/dashboard/cards/[id]/play/actions";
 import { getFriendSquareCompletionHistory } from "@/app/dashboard/friends/[uid]/cards/[cardId]/actions";
+import { latestCompletedAt } from "@/lib/completion-order";
 import { formatCompletionDate, formatShortCompletionDate } from "@/lib/format-completion-date";
 import { CompletionHistoryModal } from "@/components/completion-history-modal";
 import { CompletionHistoryViewModal } from "@/components/completion-history-view-modal";
@@ -39,12 +40,22 @@ interface BingoGridProps {
 }
 
 /**
- * Returns whichever of two ISO 8601 timestamps is later. Used for a square's
- * footer date, so logging a backdated entry never replaces a newer date.
+ * Returns `dates` with one square's footer date set to the newest dated entry,
+ * or removed when none is dated.
  */
-export function newerIso(current: string | undefined, candidate: string): string {
-  if (current === undefined) return candidate;
-  return new Date(candidate).getTime() > new Date(current).getTime() ? candidate : current;
+function withLatestDate(
+  dates: Record<string, string>,
+  squareId: string,
+  entries: readonly CompletionHistoryEntry[],
+): Record<string, string> {
+  const next = { ...dates };
+  const latest = latestCompletedAt(entries);
+  if (latest === undefined) {
+    delete next[squareId];
+  } else {
+    next[squareId] = latest;
+  }
+  return next;
 }
 
 /**
@@ -139,15 +150,7 @@ export function BingoGrid({
     const result = await getSquareCompletionHistory(cardId, squareId);
     if (!result.ok) return;
 
-    setLatestCompletionDates((prev) => {
-      const next = { ...prev };
-      if (result.entries.length > 0) {
-        next[squareId] = result.entries[0].completedAt;
-      } else {
-        delete next[squareId];
-      }
-      return next;
-    });
+    setLatestCompletionDates((prev) => withLatestDate(prev, squareId, result.entries));
   }
 
   const squaresByPosition = new Map(squares.map((square) => [square.position, square]));
@@ -189,10 +192,14 @@ export function BingoGrid({
     } else {
       setCounts((prev) => ({ ...prev, [square.id]: (prev[square.id] ?? 0) + 1 }));
     }
-    setLatestCompletionDates((prev) => ({
-      ...prev,
-      [square.id]: newerIso(prev[square.id], entry.completedAt),
-    }));
+    // Fold the new entry into the square's current latest date; an undated
+    // entry never replaces a dated one.
+    setLatestCompletionDates((prev) =>
+      withLatestDate(prev, square.id, [
+        { id: "current", completedAt: prev[square.id] ?? null },
+        entry,
+      ]),
+    );
   }
 
   /** Deletes a CHECK square's completion (confirmed in the history modal, which is closed first). */
@@ -357,15 +364,7 @@ export function BingoGrid({
           square={historySquare}
           onClose={() => setHistorySquare(null)}
           onEntriesChange={(entries) => {
-            setLatestCompletionDates((prev) => {
-              const next = { ...prev };
-              if (entries.length > 0) {
-                next[historySquare.id] = entries[0].completedAt;
-              } else {
-                delete next[historySquare.id];
-              }
-              return next;
-            });
+            setLatestCompletionDates((prev) => withLatestDate(prev, historySquare.id, entries));
           }}
           // Only a CHECK square can be undone as a whole; a counter's entries
           // come off one at a time with its − button.
@@ -525,18 +524,25 @@ function BingoSquareCell({
   // moving anything (about 28x24px below sm). It never extends up over the
   // -/+ row or the CHECK body button; it grows sideways and down into the
   // square's padding instead.
-  const historyDateButton = (label: string, completedAt: string) => (
+  // With no date it stays icon-only at every breakpoint.
+  const historyDateButton = (label: string, completedAt: string | undefined) => (
     <button
       type="button"
       className="focus-visible:ring-ring focus-visible:ring-offset-background relative flex shrink-0 items-center justify-center gap-1 text-[0.55rem] leading-tight whitespace-nowrap italic after:absolute after:-inset-x-2 after:-top-0.5 after:-bottom-2.5 after:content-[''] hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:text-[0.6rem] sm:after:-inset-x-1 sm:after:-bottom-1"
-      aria-label={`${label} ${formatCompletionDate(completedAt)}`}
+      aria-label={
+        completedAt
+          ? `${label} ${formatCompletionDate(completedAt)}`
+          : `${label.replace(/:$/, "")}, no date`
+      }
       onClick={(event) => {
         event.stopPropagation();
         onViewHistory(square);
       }}
     >
       <History aria-hidden="true" className="h-3 w-3 shrink-0" />
-      <span className="hidden sm:inline">{formatShortCompletionDate(completedAt)}</span>
+      {completedAt && (
+        <span className="hidden sm:inline">{formatShortCompletionDate(completedAt)}</span>
+      )}
     </button>
   );
 
@@ -618,9 +624,7 @@ function BingoSquareCell({
               </>
             )}
           </div>
-          {count > 0 &&
-            latestCompletionDate &&
-            historyDateButton("Last completed:", latestCompletionDate)}
+          {count > 0 && historyDateButton("Last completed:", latestCompletionDate)}
         </div>
         {isPartial && (
           // Glanceable progress toward the goal, drawn in the square's bottom
@@ -669,7 +673,7 @@ function BingoSquareCell({
             <span className="sr-only">— not completed yet</span>
           </div>
         )}
-        {completed && latestCompletionDate && historyDateButton("Completed:", latestCompletionDate)}
+        {completed && historyDateButton("Completed:", latestCompletionDate)}
       </div>
     );
   }
@@ -693,7 +697,7 @@ function BingoSquareCell({
       >
         {content}
       </button>
-      {completed && latestCompletionDate && historyDateButton("Completed:", latestCompletionDate)}
+      {completed && historyDateButton("Completed:", latestCompletionDate)}
     </div>
   );
 }

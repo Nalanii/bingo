@@ -61,6 +61,24 @@ describe("CompletionHistoryViewModal", () => {
     expect(screen.getByAltText("Photo for entry 2")).toBeTruthy();
   });
 
+  it("shows 'No date' for an undated entry and orders it by when it was logged", async () => {
+    const undated: CompletionHistoryEntry = {
+      id: "e3",
+      completedAt: null,
+      loggedAt: "2026-07-01T12:00:00.000Z",
+      note: "Done, no date",
+    };
+    renderModal({ ok: true, entries: [older, undated, newer] });
+    await screen.findByText("No date");
+
+    const items = screen.getAllByRole("listitem");
+    expect(within(items[0]).getByText("August 1, 2026")).toBeTruthy();
+    expect(within(items[1]).getByText("No date")).toBeTruthy();
+    expect(within(items[1]).getByText("Done, no date")).toBeTruthy();
+    expect(within(items[2]).getByText("June 10, 2026")).toBeTruthy();
+    expect(items[1].querySelector("time")).toBeNull();
+  });
+
   it("shows only the date for an entry with no note or photo", async () => {
     renderModal({ ok: true, entries: [newer] });
     await screen.findByText("August 1, 2026");

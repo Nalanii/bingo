@@ -20,7 +20,8 @@ export const LOG_FORM_FIELDS = {
 export const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
 
 export type LogCompletionInput = {
-  completedAt: Date;
+  /** `null` when the form omits the field, meaning the completion has no date. */
+  completedAt: Date | null;
   note: string | null;
   photo: File | null;
 };
@@ -29,24 +30,29 @@ export type ParseLogCompletionResult =
   { ok: true; value: LogCompletionInput } | { ok: false; error: string };
 
 /**
- * Validates the log-completion form: `completedAt` must be a valid ISO
- * timestamp no later than `now`, except that a value at most
- * `CLOCK_SKEW_TOLERANCE_MS` ahead is clamped to `now` to absorb device clock
- * skew; the note is trimmed (empty becomes `null`)
+ * Validates the log-completion form: an absent `completedAt` field means no
+ * date (`null`); a present one must be a valid ISO timestamp no later than
+ * `now`, except that a value at most `CLOCK_SKEW_TOLERANCE_MS` ahead is
+ * clamped to `now` to absorb device clock skew; the note is trimmed (empty becomes `null`)
  * and capped at `MAX_NOTE_LENGTH`; an empty file counts as no photo, and any
  * other photo must pass the same type and size rules as photo uploads.
  */
 export function parseLogCompletionForm(formData: FormData, now: Date): ParseLogCompletionResult {
-  const rawCompletedAt = formData.get(LOG_FORM_FIELDS.completedAt);
-  const submittedAt =
-    typeof rawCompletedAt === "string" && rawCompletedAt !== "" ? new Date(rawCompletedAt) : null;
-  if (!submittedAt || Number.isNaN(submittedAt.getTime())) {
-    return { ok: false, error: "Enter a valid date." };
+  let completedAt: Date | null = null;
+  if (formData.has(LOG_FORM_FIELDS.completedAt)) {
+    const rawCompletedAt = formData.get(LOG_FORM_FIELDS.completedAt);
+    const submittedAt =
+      typeof rawCompletedAt === "string" && rawCompletedAt !== ""
+        ? new Date(rawCompletedAt)
+        : null;
+    if (!submittedAt || Number.isNaN(submittedAt.getTime())) {
+      return { ok: false, error: "Enter a valid date." };
+    }
+    if (submittedAt.getTime() > now.getTime() + CLOCK_SKEW_TOLERANCE_MS) {
+      return { ok: false, error: "Completion date can't be in the future." };
+    }
+    completedAt = submittedAt.getTime() > now.getTime() ? new Date(now) : submittedAt;
   }
-  if (submittedAt.getTime() > now.getTime() + CLOCK_SKEW_TOLERANCE_MS) {
-    return { ok: false, error: "Completion date can't be in the future." };
-  }
-  const completedAt = submittedAt.getTime() > now.getTime() ? new Date(now) : submittedAt;
 
   const rawNote = formData.get(LOG_FORM_FIELDS.note);
   const trimmedNote = typeof rawNote === "string" ? rawNote.trim() : "";

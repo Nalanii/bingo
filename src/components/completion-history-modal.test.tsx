@@ -127,6 +127,206 @@ describe("CompletionHistoryModal", () => {
     expect(mockUpdateDate).not.toHaveBeenCalled();
     expect(mockGetHistory).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // A cleared input is not the same as removing the date.
+    expect(screen.getByRole("button", { name: "Clear date, entry 1 of 1" })).toBeInTheDocument();
+  });
+
+  describe("optional date", () => {
+    const undatedEntry: CompletionHistoryEntry = {
+      id: "entry-1",
+      completedAt: null,
+      loggedAt: "2026-08-01T12:00:00.000Z",
+    };
+    const clearName = "Clear date, entry 1 of 1";
+    const todayName = "Set date to today, entry 1 of 1";
+
+    it("shows 'No date' and a Today chip for an undated entry, with the input enabled", async () => {
+      mockGetHistory.mockResolvedValue({ ok: true, entries: [undatedEntry] });
+      renderModal();
+      const { dateInput } = await getControls();
+
+      expect(screen.getByText("No date")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: todayName })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: clearName })).not.toBeInTheDocument();
+      expect(dateInput).toHaveValue("");
+      expect(dateInput).toBeEnabled();
+    });
+
+    it("shows a clear button, and no 'No date' text, for a dated entry", async () => {
+      renderModal();
+      const { dateInput } = await getControls();
+
+      expect(screen.getByRole("button", { name: clearName })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: todayName })).not.toBeInTheDocument();
+      expect(screen.queryByText("No date")).not.toBeInTheDocument();
+      expect(dateInput).toHaveValue("2026-08-01");
+    });
+
+    it("saves today's date when Today is tapped", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 7, 20, 15, 30));
+      const datedEntry = { ...undatedEntry, completedAt: new Date(2026, 7, 20).toISOString() };
+      mockGetHistory
+        .mockResolvedValueOnce({ ok: true, entries: [undatedEntry] })
+        .mockResolvedValueOnce({ ok: true, entries: [datedEntry] });
+      const { onEntriesChange } = renderModal();
+      const { dateInput } = await getControls();
+
+      fireEvent.click(screen.getByRole("button", { name: todayName }));
+
+      expect(dateInput).toHaveValue("2026-08-20");
+      expect(screen.getByRole("button", { name: clearName })).toBeInTheDocument();
+      await waitFor(() => expect(onEntriesChange).toHaveBeenLastCalledWith([datedEntry]));
+      expect(mockUpdateDate).toHaveBeenCalledTimes(1);
+      expect(mockUpdateDate).toHaveBeenCalledWith(
+        cardId,
+        square.id,
+        "entry-1",
+        new Date(2026, 7, 20).toISOString(),
+      );
+      expect(await screen.findByText("Saved")).toBeInTheDocument();
+    });
+
+    it("saves null when the clear button is tapped on a dated entry", async () => {
+      const removed = { ...baseEntry, completedAt: null, loggedAt: "2026-08-01T12:00:00.000Z" };
+      mockGetHistory
+        .mockResolvedValueOnce({ ok: true, entries: [baseEntry] })
+        .mockResolvedValueOnce({ ok: true, entries: [removed] });
+      const { onEntriesChange } = renderModal();
+      const { dateInput } = await getControls();
+
+      fireEvent.click(screen.getByRole("button", { name: clearName }));
+
+      expect(dateInput).toHaveValue("");
+      expect(screen.getByRole("button", { name: todayName })).toBeInTheDocument();
+      await waitFor(() => expect(onEntriesChange).toHaveBeenLastCalledWith([removed]));
+      expect(mockUpdateDate).toHaveBeenCalledTimes(1);
+      expect(mockUpdateDate).toHaveBeenCalledWith(cardId, square.id, "entry-1", null);
+      expect(await screen.findByText("Saved")).toBeInTheDocument();
+    });
+
+    it("restores the date and the clear button when clearing fails", async () => {
+      mockUpdateDate.mockResolvedValue({ ok: false, error: "Bad date." });
+      const { onEntriesChange } = renderModal();
+      const { dateInput } = await getControls();
+      vi.mocked(onEntriesChange).mockClear();
+
+      fireEvent.click(screen.getByRole("button", { name: clearName }));
+
+      expect(await screen.findByText("Bad date.")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: clearName })).toBeInTheDocument(),
+      );
+      expect(screen.queryByRole("button", { name: todayName })).not.toBeInTheDocument();
+      expect(dateInput).toHaveValue("2026-08-01");
+      expect(onEntriesChange).not.toHaveBeenCalled();
+      expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+    });
+
+    it("restores the Today chip when saving today's date throws", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockGetHistory.mockResolvedValue({ ok: true, entries: [undatedEntry] });
+      mockUpdateDate.mockRejectedValue(new Error("network"));
+      renderModal();
+      const { dateInput } = await getControls();
+
+      fireEvent.click(screen.getByRole("button", { name: todayName }));
+
+      expect(await screen.findByText("Something went wrong. Try again.")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: todayName })).toBeInTheDocument(),
+      );
+      expect(dateInput).toHaveValue("");
+    });
+
+    it("saves a typed date on an undated entry and swaps the chip for the clear button", async () => {
+      mockGetHistory.mockResolvedValue({ ok: true, entries: [undatedEntry] });
+      renderModal();
+      const { dateInput } = await getControls();
+
+      fireEvent.change(dateInput, { target: { value: "2026-08-05" } });
+
+      expect(screen.getByRole("button", { name: clearName })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: todayName })).not.toBeInTheDocument();
+      expect(screen.queryByText("No date")).not.toBeInTheDocument();
+      await waitFor(() => expect(mockUpdateDate).toHaveBeenCalledTimes(1));
+      expect(mockUpdateDate).toHaveBeenCalledWith(
+        cardId,
+        square.id,
+        "entry-1",
+        new Date(2026, 7, 5).toISOString(),
+      );
+    });
+
+    it("does not save when the input is cleared by hand", async () => {
+      renderModal();
+      const { dateInput } = await getControls();
+
+      fireEvent.change(dateInput, { target: { value: "" } });
+      await settle();
+
+      expect(mockUpdateDate).not.toHaveBeenCalled();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("re-sorts locally by logged time when the refetch fails after removing a date", async () => {
+      // Backdated: completed Aug 1 but logged Aug 20, so without its date it
+      // becomes the newest entry.
+      const backdated: CompletionHistoryEntry = {
+        id: "entry-a",
+        completedAt: "2026-08-01T12:00:00.000Z",
+        loggedAt: "2026-08-20T12:00:00.000Z",
+      };
+      const middle: CompletionHistoryEntry = {
+        id: "entry-b",
+        completedAt: "2026-08-10T12:00:00.000Z",
+        loggedAt: "2026-08-10T12:00:00.000Z",
+      };
+      mockGetHistory
+        .mockResolvedValueOnce({ ok: true, entries: [middle, backdated] })
+        .mockResolvedValueOnce({ ok: false, error: "Something went wrong. Try again." });
+      const { onEntriesChange } = renderModal();
+      await screen.findByLabelText("Completion date, entry 1 of 2");
+
+      fireEvent.click(screen.getByRole("button", { name: "Clear date, entry 1 of 2" }));
+
+      await waitFor(() =>
+        expect(onEntriesChange).toHaveBeenLastCalledWith([
+          { ...backdated, completedAt: null },
+          middle,
+        ]),
+      );
+      // Display order is oldest first, so the undated entry is now last.
+      expect(
+        screen.getByRole("button", { name: "Set date to today, entry 2 of 2" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Clear date, entry 1 of 2" })).toBeInTheDocument();
+    });
+
+    it("keeps a legacy entry's place when the refetch fails after removing its date", async () => {
+      const older: CompletionHistoryEntry = {
+        id: "entry-a",
+        completedAt: "2026-08-01T12:00:00.000Z",
+      };
+      const newer: CompletionHistoryEntry = {
+        id: "entry-b",
+        completedAt: "2026-08-10T12:00:00.000Z",
+      };
+      mockGetHistory
+        .mockResolvedValueOnce({ ok: true, entries: [newer, older] })
+        .mockResolvedValueOnce({ ok: false, error: "Something went wrong. Try again." });
+      const { onEntriesChange } = renderModal();
+      await screen.findByLabelText("Completion date, entry 1 of 2");
+
+      fireEvent.click(screen.getByRole("button", { name: "Clear date, entry 1 of 2" }));
+
+      await waitFor(() =>
+        expect(onEntriesChange).toHaveBeenLastCalledWith([
+          newer,
+          { ...older, completedAt: null, loggedAt: older.completedAt },
+        ]),
+      );
+    });
   });
 
   it("saves a note on blur", async () => {
@@ -227,7 +427,7 @@ describe("CompletionHistoryModal", () => {
     const dateError = await screen.findByText("Completion date can't be in the future.");
     // Each field's error renders directly under that field, so the date
     // error must be the date input's sibling, not something near the note.
-    expect(dateInput.nextElementSibling).toBe(dateError);
+    expect(dateInput.parentElement?.nextElementSibling).toBe(dateError);
     expect(noteTextarea.nextElementSibling?.textContent ?? "").not.toContain(
       "Completion date can't be in the future.",
     );

@@ -3,13 +3,14 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Square } from "@/lib/firestore/cards";
 import {
+  decrementSquareProgress,
   getSquareCompletionHistory,
   logSquareCompletion,
   undoSquareCompletion,
   type CompletionHistoryEntry,
 } from "@/app/dashboard/cards/[id]/play/actions";
 import { getFriendSquareCompletionHistory } from "@/app/dashboard/friends/[uid]/cards/[cardId]/actions";
-import { BingoGrid, newerIso } from "./bingo-grid";
+import { BingoGrid } from "./bingo-grid";
 
 vi.mock("@/app/dashboard/cards/[id]/play/actions", () => ({
   decrementSquareProgress: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock("@/components/bingo-celebration", () => ({
 const mockGetHistory = vi.mocked(getSquareCompletionHistory);
 const mockLog = vi.mocked(logSquareCompletion);
 const mockUndo = vi.mocked(undoSquareCompletion);
+const mockDecrement = vi.mocked(decrementSquareProgress);
 const mockFriendHistory = vi.mocked(getFriendSquareCompletionHistory);
 
 const cardId = "card-1";
@@ -89,17 +91,9 @@ function checkButton(label: string) {
   return screen.getByRole("button", { name: new RegExp(`: ${label} — `) });
 }
 
-function loggedEntry(completedAt: string): CompletionHistoryEntry {
+function loggedEntry(completedAt: string | null): CompletionHistoryEntry {
   return { id: "entry-new", completedAt };
 }
-
-describe("newerIso", () => {
-  it("keeps the newer timestamp", () => {
-    expect(newerIso("2026-12-03T10:00:00Z", "2026-11-01T00:00:00Z")).toBe("2026-12-03T10:00:00Z");
-    expect(newerIso("2026-11-01T00:00:00Z", "2026-12-03T10:00:00Z")).toBe("2026-12-03T10:00:00Z");
-    expect(newerIso(undefined, "2026-11-01T00:00:00Z")).toBe("2026-11-01T00:00:00Z");
-  });
-});
 
 describe("BingoGrid", () => {
   beforeAll(() => {
@@ -115,6 +109,7 @@ describe("BingoGrid", () => {
     mockGetHistory.mockReset();
     mockLog.mockReset();
     mockUndo.mockReset();
+    mockDecrement.mockReset();
     mockFriendHistory.mockReset();
   });
 
@@ -314,7 +309,7 @@ describe("BingoGrid", () => {
     renderGrid();
 
     fireEvent.click(checkButton("Read a book"));
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
 
     await waitFor(() => expect(checkButton("Read a book")).toHaveAttribute("aria-pressed", "true"));
     expect(mockLog).toHaveBeenCalledWith(cardId, "sq-check", expect.any(FormData));
@@ -333,7 +328,7 @@ describe("BingoGrid", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("0/3")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
     expect(mockLog).toHaveBeenCalledWith(cardId, "sq-count", expect.any(FormData));
     expect(screen.getByText("0/3")).toBeInTheDocument();
 
@@ -346,12 +341,79 @@ describe("BingoGrid", () => {
     renderGrid({ counts: { "sq-count": 1 }, dates: { "sq-count": dec1 } });
 
     fireEvent.click(screen.getByRole("button", { name: /Increase progress on Run 3 times/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
 
     expect(await screen.findByText("2/3")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Last completed: December 1, 2026" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows an icon-only history button for a completed check square with no date", () => {
+    renderGrid({ completed: ["sq-check"] });
+
+    const button = screen.getByRole("button", { name: "Completed, no date" });
+    expect(button).toBeInTheDocument();
+    expect(button).toHaveTextContent("");
+    expect(screen.queryByText(/Invalid Date|\b20\d\d\b/)).not.toBeInTheDocument();
+  });
+
+  it("shows the no-date history button for an undated entry logged on a check square", async () => {
+    mockLog.mockResolvedValue({ ok: true, entry: loggedEntry(null) });
+    renderGrid();
+
+    fireEvent.click(checkButton("Read a book"));
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
+
+    expect(await screen.findByRole("button", { name: "Completed, no date" })).toBeInTheDocument();
+  });
+
+  it("keeps the dated footer date when an undated entry is logged on a counter", async () => {
+    mockLog.mockResolvedValue({ ok: true, entry: loggedEntry(null) });
+    renderGrid({ counts: { "sq-count": 1 }, dates: { "sq-count": dec1 } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Increase progress on Run 3 times/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
+
+    expect(await screen.findByText("2/3")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Last completed: December 1, 2026" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the newest dated entry for a counter with mixed entries", async () => {
+    mockDecrement.mockResolvedValue({ ok: true, count: 2 });
+    mockGetHistory.mockResolvedValue({
+      ok: true,
+      entries: [
+        { id: "entry-undated", completedAt: null, loggedAt: new Date(2026, 11, 5).toISOString() },
+        { id: "entry-nov", completedAt: nov20 },
+        { id: "entry-old", completedAt: new Date(2026, 9, 1).toISOString() },
+      ],
+    });
+    renderGrid({ counts: { "sq-count": 3 }, dates: { "sq-count": dec1 } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Decrease progress on Run 3 times/ }));
+
+    expect(
+      await screen.findByRole("button", { name: "Last completed: November 20, 2026" }),
+    ).toBeInTheDocument();
+  });
+
+  it("falls back to the no-date button when a counter's remaining entries are all undated", async () => {
+    mockDecrement.mockResolvedValue({ ok: true, count: 1 });
+    mockGetHistory.mockResolvedValue({
+      ok: true,
+      entries: [{ id: "entry-undated", completedAt: null }],
+    });
+    renderGrid({ counts: { "sq-count": 2 }, dates: { "sq-count": dec1 } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Decrease progress on Run 3 times/ }));
+
+    expect(
+      await screen.findByRole("button", { name: "Last completed, no date" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Last completed:/ })).not.toBeInTheDocument();
   });
 
   it("tapping a completed check square opens its history with Undo", async () => {
@@ -403,7 +465,7 @@ describe("BingoGrid", () => {
     expect(screen.queryByTestId("celebration")).not.toBeInTheDocument();
 
     fireEvent.click(checkButton("Read a book"));
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
 
     const celebration = await screen.findByTestId("celebration");
     expect(celebration).toHaveAttribute("data-variant", "line");
@@ -414,7 +476,7 @@ describe("BingoGrid", () => {
     renderGrid({ completed: ["sq-check", "sq-swim", "sq-bake"], counts: { "sq-count": 2 } });
 
     fireEvent.click(screen.getByRole("button", { name: /Increase progress on Run 3 times/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
 
     const celebration = await screen.findByTestId("celebration");
     expect(celebration).toHaveAttribute("data-variant", "blackout");

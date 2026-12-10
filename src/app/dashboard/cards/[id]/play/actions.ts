@@ -119,7 +119,8 @@ export async function logSquareCompletion(
       return { ok: false, error: "Goal already reached." };
     }
 
-    const parsed = parseLogCompletionForm(formData, new Date());
+    const now = new Date();
+    const parsed = parseLogCompletionForm(formData, now);
     if (!parsed.ok) return parsed;
     const { completedAt, note, photo } = parsed.value;
 
@@ -130,10 +131,15 @@ export async function logSquareCompletion(
       return { ok: false, error: UNREADABLE_PHOTO_ERROR };
     }
 
-    const completionId = await createCompletion(cardId, squareId, { completedAt, note });
+    const completionId = await createCompletion(cardId, squareId, {
+      completedAt,
+      note,
+      loggedAt: now,
+    });
     const entry: CompletionHistoryEntry = {
       id: completionId,
-      completedAt: completedAt.toISOString(),
+      completedAt: completedAt ? completedAt.toISOString() : null,
+      loggedAt: now.toISOString(),
       ...(note !== null ? { note } : {}),
     };
     if (!photoBuffer) {
@@ -250,22 +256,28 @@ export async function getSquareCompletionHistory(
   }
 }
 
-/** Updates the completed-at date of a single completion for a square the current user owns. */
+/**
+ * Updates the completed-at date of a single completion for a square the
+ * current user owns; `null` clears the date.
+ */
 export async function updateSquareCompletionDate(
   cardId: string,
   squareId: string,
   completionId: string,
-  completedAt: string,
+  completedAt: string | null,
 ): Promise<UpdateCompletionDateResult> {
   const resolved = await getOwnedSquare(cardId, squareId);
   if (!resolved.ok) return resolved;
 
-  const date = new Date(completedAt);
-  if (isNaN(date.getTime())) {
-    return { ok: false, error: "Enter a valid date." };
-  }
-  if (date.getTime() > Date.now()) {
-    return { ok: false, error: "Completion date can't be in the future." };
+  let date: Date | null = null;
+  if (completedAt !== null) {
+    date = new Date(completedAt);
+    if (isNaN(date.getTime())) {
+      return { ok: false, error: "Enter a valid date." };
+    }
+    if (date.getTime() > Date.now()) {
+      return { ok: false, error: "Completion date can't be in the future." };
+    }
   }
 
   try {

@@ -41,9 +41,15 @@ describe("parseLogCompletionForm", () => {
     expect(blank.ok && blank.value.note).toBeNull();
   });
 
-  it("rejects a missing or invalid date", () => {
+  it("treats an absent date field as no date", () => {
+    expect(parseLogCompletionForm(buildForm({ note: "hi" }), now)).toEqual({
+      ok: true,
+      value: { completedAt: null, note: "hi", photo: null },
+    });
+  });
+
+  it("rejects a blank or invalid date", () => {
     const error = { ok: false, error: "Enter a valid date." };
-    expect(parseLogCompletionForm(buildForm({}), now)).toEqual(error);
     expect(parseLogCompletionForm(buildForm({ completedAt: "" }), now)).toEqual(error);
     expect(parseLogCompletionForm(buildForm({ completedAt: "not-a-date" }), now)).toEqual(error);
   });

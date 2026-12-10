@@ -61,6 +61,33 @@ describe("getFootnoteBlockCandidates", () => {
     expect(candidates[0].completions.map((c) => c.id)).toEqual(["older", "newer"]);
   });
 
+  it("orders undated completions among dated ones by loggedAt, oldest first", () => {
+    const square = makeSquare({ id: "a" });
+    const datedOld = makeCompletion({
+      id: "dated-old",
+      squareId: "a",
+      completedAt: new Date("2026-01-01"),
+      note: "one",
+    });
+    const undated = makeCompletion({
+      id: "undated",
+      squareId: "a",
+      completedAt: null,
+      loggedAt: new Date("2026-03-01"),
+      note: "two",
+    });
+    const datedNew = makeCompletion({
+      id: "dated-new",
+      squareId: "a",
+      completedAt: new Date("2026-06-01"),
+      note: "three",
+    });
+
+    const candidates = getFootnoteBlockCandidates([square], { a: [datedNew, undated, datedOld] });
+
+    expect(candidates[0].completions.map((c) => c.id)).toEqual(["dated-old", "undated", "dated-new"]);
+  });
+
   it("skips squares with no qualifying completions and preserves board order", () => {
     const withNote = makeSquare({ id: "a", position: 0 });
     const withNeither = makeSquare({ id: "b", position: 1 });

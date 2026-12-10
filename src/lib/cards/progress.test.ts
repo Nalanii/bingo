@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Square } from "@/lib/firestore/cards";
 import type { Completion } from "@/lib/firestore/completions";
-import { computeCardProgress, countCompletionsBySquare, getBingoLines } from "./progress";
+import {
+  buildGridCompletionState,
+  computeCardProgress,
+  countCompletionsBySquare,
+  getBingoLines,
+} from "./progress";
 
 function completion(squareId: string): Completion {
   return { id: `completion-${squareId}-${Math.random()}`, squareId, completedAt: new Date() };
@@ -153,5 +158,33 @@ describe("computeCardProgress", () => {
       Array.from({ length: 10 }, () => completion("a")),
     );
     expect(atGoal.isBlackout).toBe(true);
+  });
+});
+
+describe("buildGridCompletionState latestCompletionDates", () => {
+  const squares = [
+    square({ id: "a", position: 0 }),
+    square({ id: "b", position: 1, kind: "COUNTER", goal: 3 }),
+  ];
+
+  it("omits squares whose completions are all undated", () => {
+    const state = buildGridCompletionState(squares, [
+      { id: "c1", squareId: "a", completedAt: null, loggedAt: new Date("2026-02-01") },
+    ]);
+
+    expect(state.latestCompletionDates).toEqual({});
+    expect(state.completedSquareIds).toEqual(["a"]);
+    expect(state.counts).toEqual({ a: 1 });
+  });
+
+  it("picks the newest dated completion even when an undated one was logged later", () => {
+    const state = buildGridCompletionState(squares, [
+      { id: "c1", squareId: "b", completedAt: new Date("2026-01-01T00:00:00Z") },
+      { id: "c2", squareId: "b", completedAt: new Date("2026-03-01T00:00:00Z") },
+      { id: "c3", squareId: "b", completedAt: null, loggedAt: new Date("2026-05-01") },
+    ]);
+
+    expect(state.latestCompletionDates).toEqual({ b: "2026-03-01T00:00:00.000Z" });
+    expect(state.counts).toEqual({ b: 3 });
   });
 });

@@ -106,7 +106,7 @@ export function computeExportVersion(
     completions: sorted.map((c) => ({
       id: c.id,
       squareId: c.squareId,
-      completedAt: c.completedAt.toISOString(),
+      completedAt: c.completedAt ? c.completedAt.toISOString() : null,
       note: c.note,
       photoPath: c.photoPath,
     })),

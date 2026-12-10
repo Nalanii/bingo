@@ -1,6 +1,8 @@
 import { ImageResponse } from "next/og";
 import { getOwnedCard } from "@/lib/cards/access";
 import { computeCardProgress, countCompletionsBySquare } from "@/lib/cards/progress";
+import { latestCompletedAt } from "@/lib/completion-order";
+import { NO_DATE_LABEL } from "@/lib/format-completion-date";
 import { getCompletions, type Completion } from "@/lib/firestore/completions";
 import type { Square } from "@/lib/firestore/cards";
 import { BingoGlyph, loadCardFonts } from "@/lib/cards/bingo-mark";
@@ -589,7 +591,7 @@ function ExportFootnoteTile({
             color: MUTED_FOREGROUND,
           }}
         >
-          {formatDate(completion.completedAt.toISOString())}
+          {completion.completedAt ? formatDate(completion.completedAt.toISOString()) : NO_DATE_LABEL}
         </div>
         {photoUrl && note && (
           <div
@@ -833,16 +835,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   const countsBySquareId = countCompletionsBySquare(completions);
-  const latestCompletionsBySquareId = completions.reduce<Record<string, Completion>>(
-    (latest, completion) => {
-      const existing = latest[completion.squareId];
-      if (!existing || completion.completedAt > existing.completedAt) {
-        latest[completion.squareId] = completion;
-      }
-      return latest;
-    },
-    {},
-  );
+  const completionsBySquareId: Record<string, Completion[]> = {};
+  for (const completion of completions) {
+    (completionsBySquareId[completion.squareId] ??= []).push(completion);
+  }
   const footnoteNumbers = footnoteNumberBySquareId(pages);
   const slots = boardSlots(card);
 
@@ -953,9 +949,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                 square={square}
                 count={countsBySquareId[square.id] ?? 0}
                 cellSize={cellSize}
-                latestCompletionDate={latestCompletionsBySquareId[
-                  square.id
-                ]?.completedAt.toISOString()}
+                latestCompletionDate={latestCompletedAt(completionsBySquareId[square.id] ?? [])}
                 footnoteNumber={footnoteNumbers[square.id]}
               />
             ) : (

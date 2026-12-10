@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
-import { Camera, Check, ImagePlus, Trash2, Undo2 } from "lucide-react";
+import { Camera, Check, ImagePlus, Trash2, Undo2, X } from "lucide-react";
 import type { Square } from "@/lib/firestore/cards";
 import {
   getSquareCompletionHistory,
@@ -12,12 +12,23 @@ import {
   type CompletionHistoryEntry,
 } from "@/app/dashboard/cards/[id]/play/actions";
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
-import { dateInputValueToIso, isoToDateInputValue, isValidDateInputValue } from "@/lib/date-input";
+import {
+  compareCompletionsNewestFirst,
+  compareCompletionsOldestFirst,
+} from "@/lib/completion-order";
+import {
+  dateInputValueToIso,
+  isoToDateInputValue,
+  isValidDateInputValue,
+  todayDateInputValue,
+} from "@/lib/date-input";
+import { NO_DATE_LABEL } from "@/lib/format-completion-date";
 import { photoTypeError, preparePhotoForUpload } from "@/lib/prepare-photo";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PhotoLightbox } from "@/components/photo-lightbox";
+import { DATE_CHIP_CLASS, DATE_CLEAR_BUTTON_CLASS } from "@/components/ui/date-chip";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
@@ -36,11 +47,9 @@ interface CompletionHistoryModalProps {
   onUndo?: () => void;
 }
 
-/** Returns a copy of `entries` ordered newest first, matching the server's order. */
-function sortNewestFirst(entries: CompletionHistoryEntry[]): CompletionHistoryEntry[] {
-  return [...entries].sort(
-    (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime(),
-  );
+/** The date-input value for an entry; `""` when it has no date. */
+function entryDateInputValue(entry: CompletionHistoryEntry): string {
+  return entry.completedAt === null ? "" : isoToDateInputValue(entry.completedAt);
 }
 
 /** Returns `record` without `key`, for clearing a per-entry error. */
@@ -65,6 +74,8 @@ export function CompletionHistoryModal({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [draftValues, setDraftValues] = useState<Record<string, string>>({});
+  /** Per-entry "has no date" state, driving the Today chip vs. clear button; updated before a save lands. */
+  const [draftNoDate, setDraftNoDate] = useState<Record<string, boolean>>({});
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [dateErrors, setDateErrors] = useState<Record<string, string>>({});
   const [noteErrors, setNoteErrors] = useState<Record<string, string>>({});
@@ -141,9 +152,10 @@ export function CompletionHistoryModal({
         savedNotesRef.current = { ...notes };
         setEntries(result.entries);
         setDraftValues(
-          Object.fromEntries(
-            result.entries.map((entry) => [entry.id, isoToDateInputValue(entry.completedAt)]),
-          ),
+          Object.fromEntries(result.entries.map((entry) => [entry.id, entryDateInputValue(entry)])),
+        );
+        setDraftNoDate(
+          Object.fromEntries(result.entries.map((entry) => [entry.id, entry.completedAt === null])),
         );
         setDraftNotes(notes);
         setDateErrors({});
@@ -172,14 +184,10 @@ export function CompletionHistoryModal({
     });
   }, [draftNotes]);
 
-  // `entries` itself stays in the server's newest-first order (bingo-grid.tsx
-  // relies on entries[0] being the most recent completion); this is just a
-  // display-order copy, oldest first, for the list below.
-  const entriesAscending = entries
-    ? [...entries].sort(
-        (a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime(),
-      )
-    : null;
+  // `entries` itself stays in the server's newest-first order (what
+  // `onEntriesChange` hands the grid); this is just a display-order copy,
+  // oldest first, for the list below.
+  const entriesAscending = entries ? [...entries].sort(compareCompletionsOldestFirst) : null;
 
   /**
    * Closes the modal, first finishing any note save that is still waiting on
@@ -213,47 +221,83 @@ export function CompletionHistoryModal({
   function handleDateChange(entry: CompletionHistoryEntry, value: string) {
     setDraftValues((prev) => ({ ...prev, [entry.id]: value }));
     // A cleared or half-typed date waits for a valid one; no save, no error.
-    if (!isValidDateInputValue(value)) return;
-    if (value === isoToDateInputValue(entry.completedAt)) {
+    if (!isValidDateInputValue(value)) {
+      const saved = entriesRef.current?.find((e) => e.id === entry.id);
+      if (saved) setDraftNoDate((prev) => ({ ...prev, [entry.id]: saved.completedAt === null }));
+      return;
+    }
+    setDraftNoDate((prev) => ({ ...prev, [entry.id]: false }));
+    if (value === entryDateInputValue(entry)) {
       setDateErrors((prev) => withoutKey(prev, entry.id));
       return;
     }
     void saveDate(entry.id, value);
   }
 
-  async function saveDate(entryId: string, value: string) {
+  /** Removes the entry's date (`noDate`), or sets it to today. */
+  function handleNoDateChange(entryId: string, noDate: boolean) {
+    const value = noDate ? "" : todayDateInputValue();
+    setDraftNoDate((prev) => ({ ...prev, [entryId]: noDate }));
+    setDraftValues((prev) => ({ ...prev, [entryId]: value }));
+    void saveDate(entryId, noDate ? null : value).then((ok) => {
+      if (ok) return;
+      // The save didn't go through, so restore the saved state.
+      const saved = entriesRef.current?.find((entry) => entry.id === entryId);
+      if (!saved) return;
+      setDraftNoDate((prev) => ({ ...prev, [entryId]: saved.completedAt === null }));
+      setDraftValues((prev) => ({ ...prev, [entryId]: entryDateInputValue(saved) }));
+    });
+  }
+
+  /**
+   * Saves a date-input value as the entry's date, or removes its date when
+   * `null`. Resolves `false` only when the update itself failed and no newer
+   * save for the entry has started since.
+   */
+  async function saveDate(entryId: string, value: string | null): Promise<boolean> {
     const seq = (dateSaveSeq.current[entryId] ?? 0) + 1;
     dateSaveSeq.current[entryId] = seq;
     const isLatest = () => dateSaveSeq.current[entryId] === seq;
-    const completedAt = dateInputValueToIso(value);
+    const completedAt = value === null ? null : dateInputValueToIso(value);
+    let updated = false;
 
     try {
       const result = await updateSquareCompletionDate(cardId, square.id, entryId, completedAt);
-      if (!isLatest()) return;
+      if (!isLatest()) return true;
       if (!result.ok) {
         setDateErrors((prev) => ({ ...prev, [entryId]: result.error }));
-        return;
+        return false;
       }
+      updated = true;
       setDateErrors((prev) => withoutKey(prev, entryId));
 
       const refreshed = await getSquareCompletionHistory(cardId, square.id);
-      if (!isLatest()) return;
+      if (!isLatest()) return true;
       // The date did save; if the refetch fails, apply it locally instead so
       // the row and the caller's "latest completion" still reflect it.
+      // Like the server, an entry losing its date keeps its old date as
+      // `loggedAt` if it had none, so it keeps its place in the order.
       const nextEntries = refreshed.ok
         ? refreshed.entries
-        : sortNewestFirst(
-            (entriesRef.current ?? []).map((entry) =>
-              entry.id === entryId ? { ...entry, completedAt } : entry,
-            ),
-          );
+        : (entriesRef.current ?? [])
+            .map((entry) =>
+              entry.id !== entryId
+                ? entry
+                : completedAt === null && !entry.loggedAt && entry.completedAt !== null
+                  ? { ...entry, completedAt, loggedAt: entry.completedAt }
+                  : { ...entry, completedAt },
+            )
+            .sort(compareCompletionsNewestFirst);
       entriesRef.current = nextEntries;
       setEntries(nextEntries);
       onEntriesChange?.(nextEntries);
       flashRowSaved(entryId);
+      return true;
     } catch (error) {
       console.error("saveDate: failed to update completion date", error);
-      if (isLatest()) setDateErrors((prev) => ({ ...prev, [entryId]: GENERIC_ERROR }));
+      if (!isLatest()) return true;
+      setDateErrors((prev) => ({ ...prev, [entryId]: GENERIC_ERROR }));
+      return updated;
     }
   }
 
@@ -461,7 +505,9 @@ export function CompletionHistoryModal({
           {!loading && !loadError && entriesAscending && entriesAscending.length > 0 && (
             <ul className="flex flex-col gap-3">
               {entriesAscending.map((entry, index) => {
-                const draftValue = draftValues[entry.id] ?? isoToDateInputValue(entry.completedAt);
+                const noDate = draftNoDate[entry.id] ?? entry.completedAt === null;
+                const draftValue = draftValues[entry.id] ?? entryDateInputValue(entry);
+                const entryLabel = `entry ${index + 1} of ${entriesAscending.length}`;
                 const draftNote = draftNotes[entry.id] ?? entry.note ?? "";
                 const dateError = dateErrors[entry.id];
                 const noteError = noteErrors[entry.id];
@@ -492,18 +538,40 @@ export function CompletionHistoryModal({
                         {index + 1}.
                       </span>
                       <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-none sm:shrink-0">
-                        <input
-                          type="date"
-                          aria-label={`Completion date, entry ${index + 1} of ${entriesAscending.length}`}
-                          className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-full max-w-[9rem] appearance-none rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:w-fit"
-                          value={draftValue}
-                          onChange={(event) => handleDateChange(entry, event.target.value)}
-                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="date"
+                            aria-label={`Completion date, ${entryLabel}`}
+                            className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-full max-w-[9rem] appearance-none rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:w-fit"
+                            value={draftValue}
+                            onChange={(event) => handleDateChange(entry, event.target.value)}
+                          />
+                          {noDate ? (
+                            <button
+                              type="button"
+                              aria-label={`Set date to today, ${entryLabel}`}
+                              className={DATE_CHIP_CLASS}
+                              onClick={() => handleNoDateChange(entry.id, false)}
+                            >
+                              Today
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={`Clear date, ${entryLabel}`}
+                              className={cn(DATE_CHIP_CLASS, DATE_CLEAR_BUTTON_CLASS)}
+                              onClick={() => handleNoDateChange(entry.id, true)}
+                            >
+                              <X className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
                         {dateError && (
                           <p role="alert" className="text-destructive text-xs">
                             {dateError}
                           </p>
                         )}
+                        {noDate && <p className="text-muted-foreground text-xs">{NO_DATE_LABEL}</p>}
                       </div>
                     </div>
                     <div className="flex min-w-0 flex-1 flex-col gap-1 pl-6 sm:pl-0">

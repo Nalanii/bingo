@@ -81,28 +81,89 @@ describe("LogCompletionDialog", () => {
     vi.restoreAllMocks();
   });
 
-  it("defaults the date to today and logs with two taps", async () => {
+  it("starts with an empty date and a Today chip", () => {
+    renderDialog();
+
+    expect(screen.getByLabelText("Date (optional)")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear date" })).not.toBeInTheDocument();
+  });
+
+  it("posts no completedAt when the date is left empty", async () => {
     const { onLogged } = renderDialog();
 
-    expect(screen.getByLabelText("Date")).toHaveValue(todayDateInputValue());
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Did it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
 
     await waitFor(() => expect(mockLog).toHaveBeenCalledTimes(1));
     expect(mockLog).toHaveBeenCalledWith(cardId, square.id, expect.any(FormData));
+    const formData = sentFormData();
+    expect(formData.has("completedAt")).toBe(false);
+    expect(formData.get("note")).toBe("Did it");
+    expect(screen.queryByText("Enter a valid date.")).not.toBeInTheDocument();
+    await waitFor(() => expect(onLogged).toHaveBeenCalledWith(loggedEntry));
+  });
+
+  it("fills in today when Today is tapped and posts it", async () => {
+    renderDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+
+    expect(screen.getByLabelText("Date (optional)")).toHaveValue(todayDateInputValue());
+    expect(screen.queryByRole("button", { name: "Today" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
+
+    await waitFor(() => expect(mockLog).toHaveBeenCalledTimes(1));
     const completedAt = sentFormData().get("completedAt") as string;
     expect(Math.abs(new Date(completedAt).getTime() - Date.now())).toBeLessThan(5000);
-    await waitFor(() => expect(onLogged).toHaveBeenCalledWith(loggedEntry));
+  });
+
+  it("empties the field when the clear button is tapped", async () => {
+    renderDialog();
+
+    fireEvent.change(screen.getByLabelText("Date (optional)"), { target: { value: "2026-11-28" } });
+    fireEvent.click(screen.getByRole("button", { name: "Clear date" }));
+
+    expect(screen.getByLabelText("Date (optional)")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
+
+    await waitFor(() => expect(mockLog).toHaveBeenCalledTimes(1));
+    expect(sentFormData().has("completedAt")).toBe(false);
+  });
+
+  it("shows an error and doesn't post when the date is half-typed", () => {
+    renderDialog();
+
+    const input = screen.getByLabelText("Date (optional)");
+    Object.defineProperty(input, "validity", { value: { badInput: true }, configurable: true });
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a valid date.");
+    expect(mockLog).not.toHaveBeenCalled();
+  });
+
+  it("closes without confirming when only the date was changed", async () => {
+    const { onClose } = renderDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear date" }));
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Discard this entry?")).not.toBeInTheDocument();
   });
 
   it("sends a past date at local midnight, the note and the photo", async () => {
     renderDialog();
 
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-11-28" } });
+    fireEvent.change(screen.getByLabelText("Date (optional)"), { target: { value: "2026-11-28" } });
     const photo = makeImageFile("photo.png", 1024);
     pickPhoto(photo);
     expect(await screen.findByAltText("Selected photo")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Finished it!" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
 
     await waitFor(() => expect(mockLog).toHaveBeenCalledTimes(1));
     const formData = sentFormData();
@@ -121,7 +182,7 @@ describe("LogCompletionDialog", () => {
     const original = makeImageFile("huge.png", MAX_PHOTO_SIZE_BYTES + 1);
     pickPhoto(original);
     expect(await screen.findByAltText("Selected photo")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
 
     await waitFor(() => expect(mockLog).toHaveBeenCalledTimes(1));
     expect(mockCompress).toHaveBeenCalledWith(original, MAX_PHOTO_SIZE_BYTES);
@@ -143,19 +204,19 @@ describe("LogCompletionDialog", () => {
     mockLog.mockResolvedValue({ ok: false, error: "Couldn't save the photo. Try again." });
     const { onLogged, onClose } = renderDialog();
 
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-11-28" } });
+    fireEvent.change(screen.getByLabelText("Date (optional)"), { target: { value: "2026-11-28" } });
     pickPhoto(makeImageFile("photo.png", 1024));
     expect(await screen.findByAltText("Selected photo")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Finished it!" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Couldn't save the photo. Try again.",
     );
     expect(screen.getByLabelText("Note")).toHaveValue("Finished it!");
-    expect(screen.getByLabelText("Date")).toHaveValue("2026-11-28");
+    expect(screen.getByLabelText("Date (optional)")).toHaveValue("2026-11-28");
     expect(screen.getByAltText("Selected photo")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add Completion" })).toBeEnabled();
     expect(onLogged).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -175,7 +236,7 @@ describe("LogCompletionDialog", () => {
   it("wraps Tab from the last control (Add) to the close button", () => {
     renderDialog();
 
-    const addButton = screen.getByRole("button", { name: "Add" });
+    const addButton = screen.getByRole("button", { name: "Add Completion" });
     addButton.focus();
     fireEvent.keyDown(addButton, { key: "Tab" });
 

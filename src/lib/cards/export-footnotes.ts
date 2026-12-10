@@ -1,3 +1,4 @@
+import { compareCompletionsOldestFirst } from "@/lib/completion-order";
 import type { Square } from "@/lib/firestore/cards";
 import type { Completion } from "@/lib/firestore/completions";
 
@@ -37,7 +38,7 @@ export function getFootnoteBlockCandidates(
     const all = completionsBySquareId[square.id] ?? [];
     const qualifying = all
       .filter((completion) => completion.note || completion.photoPath)
-      .sort((a, b) => a.completedAt.getTime() - b.completedAt.getTime());
+      .sort(compareCompletionsOldestFirst);
     if (qualifying.length > 0) {
       candidates.push({ square, completions: qualifying });
     }

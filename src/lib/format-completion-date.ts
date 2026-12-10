@@ -1,3 +1,6 @@
+/** Text shown for a completion that has no date. */
+export const NO_DATE_LABEL = "No date";
+
 /** Formats an ISO 8601 timestamp as a local date with a full month name, e.g. "January 1, 2026". */
 export function formatCompletionDate(completedAt: string): string {
   return new Date(completedAt).toLocaleDateString("en-US", {
