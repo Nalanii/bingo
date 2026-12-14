@@ -329,6 +329,31 @@ describe("CompletionHistoryModal", () => {
     });
   });
 
+  it("uses the log dialog's note placeholder", async () => {
+    renderModal();
+    const { noteTextarea } = await getControls();
+
+    expect(noteTextarea).toHaveAttribute("placeholder", "How did it go?");
+  });
+
+  it("shows Replace photo and Remove photo together only when the entry has a photo", async () => {
+    mockGetHistory.mockResolvedValue({
+      ok: true,
+      entries: [
+        { ...baseEntry, photoUrl: "https://storage.example/photo.png" },
+        { ...baseEntry, id: "entry-2" },
+      ],
+    });
+    renderModal();
+
+    const replace = await screen.findByRole("button", { name: "Replace photo" });
+    const remove = screen.getByRole("button", { name: "Remove photo" });
+    expect(screen.getAllByRole("button", { name: "Remove photo" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Add photo" })).toBeInTheDocument();
+    expect(remove.parentElement).toBe(replace.parentElement);
+    expect(screen.getAllByRole("button", { name: "Replace photo" })).toHaveLength(1);
+  });
+
   it("saves a note on blur", async () => {
     renderModal();
     const { noteTextarea } = await getControls();
@@ -756,7 +781,7 @@ describe("CompletionHistoryModal", () => {
     await getControls();
 
     expect(await screen.findByAltText("Photo for entry 1")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
 
     await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledWith(cardId, square.id, "entry-1"));
     await waitFor(() => expect(screen.queryByAltText("Photo for entry 1")).not.toBeInTheDocument());

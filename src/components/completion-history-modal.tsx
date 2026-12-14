@@ -503,7 +503,7 @@ export function CompletionHistoryModal({
           )}
 
           {!loading && !loadError && entriesAscending && entriesAscending.length > 0 && (
-            <ul className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-4">
               {entriesAscending.map((entry, index) => {
                 const noDate = draftNoDate[entry.id] ?? entry.completedAt === null;
                 const draftValue = draftValues[entry.id] ?? entryDateInputValue(entry);
@@ -518,135 +518,171 @@ export function CompletionHistoryModal({
                 return (
                   <li
                     key={entry.id}
-                    className="bg-muted flex w-full flex-col gap-2 rounded-[var(--radius-sm)] p-2 sm:flex-row sm:items-start"
+                    className="bg-muted flex w-full flex-col gap-3 rounded-[var(--radius-sm)] p-3 sm:p-4"
                   >
-                    {/* Grouped so the index+date pair can stack above the
-                        note on mobile (`sm:contents` below makes this div
-                        disappear as a box at sm+, so its children rejoin the
-                        row layout for the wider desktop version). Native
-                        `<input type="date">` rendering varies by platform —
-                        notably iOS Safari can ignore `max-width` on it,
-                        especially with larger system text sizes — so at
-                        mobile widths it no longer shares a row with the note
-                        field, avoiding the two ever competing for space and
-                        forcing horizontal scroll. */}
-                    <div className="flex items-start gap-2 sm:contents">
-                      <span
+                    <div className="flex min-h-5 items-center justify-between gap-2">
+                      <p
                         aria-hidden="true"
-                        className="text-muted-foreground w-4 shrink-0 pt-1.5 text-right text-xs font-semibold"
+                        className="text-muted-foreground text-xs font-bold tracking-wide uppercase"
                       >
-                        {index + 1}.
-                      </span>
-                      <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-none sm:shrink-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="date"
-                            aria-label={`Completion date, ${entryLabel}`}
-                            className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-full max-w-[9rem] appearance-none rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:w-fit"
-                            value={draftValue}
-                            onChange={(event) => handleDateChange(entry, event.target.value)}
-                          />
-                          {noDate ? (
-                            <button
-                              type="button"
-                              aria-label={`Set date to today, ${entryLabel}`}
-                              className={DATE_CHIP_CLASS}
-                              onClick={() => handleNoDateChange(entry.id, false)}
-                            >
-                              Today
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              aria-label={`Clear date, ${entryLabel}`}
-                              className={cn(DATE_CHIP_CLASS, DATE_CLEAR_BUTTON_CLASS)}
-                              onClick={() => handleNoDateChange(entry.id, true)}
-                            >
-                              <X className="h-3 w-3" aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
-                        {dateError && (
-                          <p role="alert" className="text-destructive text-xs">
-                            {dateError}
-                          </p>
-                        )}
-                        {noDate && <p className="text-muted-foreground text-xs">{NO_DATE_LABEL}</p>}
-                      </div>
-                    </div>
-                    <div className="flex min-w-0 flex-1 flex-col gap-1 pl-6 sm:pl-0">
-                      <textarea
-                        aria-label={`Note, entry ${index + 1} of ${entriesAscending.length}`}
-                        className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-full resize-none overflow-hidden rounded-[var(--radius-sm)] border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-                        placeholder="Add a note…"
-                        maxLength={MAX_NOTE_LENGTH}
-                        rows={1}
-                        data-autogrow
-                        value={draftNote}
-                        onChange={(event) => handleNoteChange(entry.id, event.target.value)}
-                        onBlur={() => void saveNote(entry.id)}
-                      />
-                      {noteError && (
-                        <p role="alert" className="text-destructive text-xs">
-                          {noteError}
-                        </p>
-                      )}
-                      {showCounter && (
-                        <span className="text-muted-foreground self-end text-xs">
-                          {draftNote.length}/{MAX_NOTE_LENGTH}
+                        Entry {index + 1}
+                      </p>
+                      {rowSaved[entry.id] && (
+                        <span
+                          role="status"
+                          className="text-muted-foreground flex [animation:fade-in_150ms_ease-out] items-center gap-1 text-xs"
+                        >
+                          <Check className="h-3 w-3" />
+                          Saved
                         </span>
                       )}
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
-                        {entry.photoUrl && (
+                    </div>
+
+                    {/* A fixed photo tile on the left — the thumbnail, or a
+                        dashed Add photo tile when there's none, so every entry
+                        has the same shape. Beside it: the date line (with the
+                        photo's Replace / Remove icons at its end) and the note
+                        under it, together as tall as the tile. On narrow
+                        screens the icons wrap under the date. Native `<input
+                        type="date">` rendering varies by platform — notably iOS
+                        Safari can ignore `max-width` on it, especially with
+                        larger system text sizes — so it keeps its own snug
+                        width but may shrink (`min-w-0`); the dialog's
+                        `overflow-x-hidden` catches anything that still
+                        overflows. */}
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-start gap-3">
+                        {entry.photoUrl ? (
                           <button
                             type="button"
-                            aria-label={`View photo, entry ${index + 1} of ${entriesAscending.length}`}
-                            className="border-control-border focus-visible:ring-ring focus-visible:ring-offset-background overflow-hidden rounded-[var(--radius-sm)] border focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+                            aria-label={`View photo, ${entryLabel}`}
+                            className="border-control-border hover:border-secondary focus-visible:ring-ring focus-visible:ring-offset-background h-21 w-21 shrink-0 cursor-pointer overflow-hidden rounded-[var(--radius-sm)] border-2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                             onClick={() => setLightboxUrl(entry.photoUrl ?? null)}
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element -- signed Firebase Storage URL, not a static asset next/image's optimizer would help with. */}
                             <img
                               src={entry.photoUrl}
                               alt={`Photo for entry ${index + 1}`}
-                              className="h-12 w-12 object-cover"
+                              className="h-full w-full object-cover"
                             />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          className="border-control-border bg-card text-card-foreground hover:border-secondary focus-visible:ring-ring focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
-                          disabled={photoUploading[entry.id]}
-                          onClick={() => openFilePicker(entry.id)}
-                        >
-                          {photoUploading[entry.id] ? (
-                            <Spinner className="h-3 w-3" />
-                          ) : entry.photoUrl ? (
-                            <ImagePlus className="h-3 w-3" />
-                          ) : (
-                            <Camera className="h-3 w-3" />
-                          )}
-                          {entry.photoUrl ? "Replace photo" : "Add photo"}
-                        </button>
-                        {entry.photoUrl && (
+                        ) : (
                           <button
                             type="button"
-                            className="text-destructive focus-visible:ring-ring focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+                            className="border-control-border text-muted-foreground hover:border-secondary hover:text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background flex h-21 w-21 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] border-2 border-dashed text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
                             disabled={photoUploading[entry.id]}
-                            onClick={() => handleRemovePhoto(entry.id)}
+                            onClick={() => openFilePicker(entry.id)}
                           >
-                            <Trash2 className="h-3 w-3" />
-                            Remove
+                            {photoUploading[entry.id] ? (
+                              <Spinner className="h-5 w-5" />
+                            ) : (
+                              <Camera className="h-5 w-5" />
+                            )}
+                            Add photo
                           </button>
                         )}
-                        {rowSaved[entry.id] && (
-                          <span
-                            role="status"
-                            className="text-muted-foreground flex [animation:fade-in_150ms_ease-out] items-center gap-1 text-xs"
-                          >
-                            <Check className="h-3 w-3" />
-                            Saved
-                          </span>
-                        )}
+
+                        <div className="flex min-w-0 flex-1 flex-col gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {/* `max` also keeps the box snug: without it Chrome
+                                sizes the year field for six digits (years run
+                                to 275760), leaving a gap before the calendar
+                                icon. Future dates are refused on save anyway. */}
+                            <input
+                              type="date"
+                              aria-label={`Completion date, ${entryLabel}`}
+                              max={todayDateInputValue()}
+                              className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-auto max-w-full min-w-0 appearance-none rounded-[var(--radius-sm)] border-2 px-2 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                              value={draftValue}
+                              onChange={(event) => handleDateChange(entry, event.target.value)}
+                            />
+                            {noDate ? (
+                              <button
+                                type="button"
+                                aria-label={`Set date to today, ${entryLabel}`}
+                                className={cn(DATE_CHIP_CLASS, "shrink-0 px-3 py-1.5 text-sm")}
+                                onClick={() => handleNoDateChange(entry.id, false)}
+                              >
+                                Today
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                aria-label={`Clear date, ${entryLabel}`}
+                                className={cn(
+                                  DATE_CHIP_CLASS,
+                                  DATE_CLEAR_BUTTON_CLASS,
+                                  "h-8 w-8 shrink-0",
+                                )}
+                                onClick={() => handleNoDateChange(entry.id, true)}
+                              >
+                                <X className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            )}
+
+                            {/* Icon-only, with their text kept as the accessible
+                                name and a hover tooltip. `after:` stretches each
+                                36px button's tap target to 44px tall. */}
+                            {entry.photoUrl && (
+                              <div className="ml-auto flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  title="Replace photo"
+                                  className="text-muted-foreground hover:bg-card hover:text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] transition-colors after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+                                  disabled={photoUploading[entry.id]}
+                                  onClick={() => openFilePicker(entry.id)}
+                                >
+                                  {photoUploading[entry.id] ? (
+                                    <Spinner className="h-4 w-4" />
+                                  ) : (
+                                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                                  )}
+                                  <span className="sr-only">Replace photo</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Remove photo"
+                                  className="text-destructive hover:bg-card focus-visible:ring-ring focus-visible:ring-offset-background relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] transition-colors after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+                                  disabled={photoUploading[entry.id]}
+                                  onClick={() => handleRemovePhoto(entry.id)}
+                                >
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                  <span className="sr-only">Remove photo</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          {dateError && (
+                            <p role="alert" className="text-destructive text-xs">
+                              {dateError}
+                            </p>
+                          )}
+                          {noDate && (
+                            <p className="text-muted-foreground text-xs">{NO_DATE_LABEL}</p>
+                          )}
+
+                          <textarea
+                            aria-label={`Note, ${entryLabel}`}
+                            className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-full resize-none overflow-hidden rounded-[var(--radius-sm)] border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+                            placeholder="How did it go?"
+                            maxLength={MAX_NOTE_LENGTH}
+                            rows={1}
+                            data-autogrow
+                            value={draftNote}
+                            onChange={(event) => handleNoteChange(entry.id, event.target.value)}
+                            onBlur={() => void saveNote(entry.id)}
+                          />
+                          {noteError && (
+                            <p role="alert" className="text-destructive text-xs">
+                              {noteError}
+                            </p>
+                          )}
+                          {showCounter && (
+                            <span className="text-muted-foreground self-end text-xs">
+                              {draftNote.length}/{MAX_NOTE_LENGTH}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       {photoErrors[entry.id] && (
                         <p role="alert" className="text-destructive text-xs">

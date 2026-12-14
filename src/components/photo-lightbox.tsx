@@ -31,11 +31,15 @@ export function PhotoLightbox({ photoUrl, onClose }: PhotoLightboxProps) {
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
+        {/* Capped to the viewport (less the overlay's p-4) rather than `max-h-full`:
+            this wrapper has no set height, so a percentage cap wouldn't hold
+            and a tall photo would overflow and scroll. `dvh` tracks mobile
+            browser toolbars. */}
         {/* eslint-disable-next-line @next/next/no-img-element -- signed Firebase Storage URL, not a static asset next/image's optimizer would help with. */}
         <img
           src={photoUrl}
           alt="Completion photo"
-          className="max-h-full max-w-full rounded-[var(--radius-sm)]"
+          className="block max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] rounded-[var(--radius-sm)] object-contain"
         />
         <button
           type="button"
