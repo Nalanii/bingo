@@ -249,7 +249,7 @@ export function LogCompletionDialog({
                     id={dateId}
                     type="date"
                     max={today}
-                    className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-40 appearance-none rounded-[var(--radius-sm)] border-2 px-3 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    className="border-control-border bg-card text-card-foreground focus-visible:ring-ring focus-visible:ring-offset-background w-auto max-w-full min-w-0 appearance-none rounded-[var(--radius-sm)] border-2 px-2 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
                     value={dateValue}
                     onChange={(event) => {
                       setDateValue(event.target.value);
