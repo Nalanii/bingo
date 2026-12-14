@@ -23,8 +23,55 @@ interface DialogEntry {
  */
 const dialogStack: DialogEntry[] = [];
 
+interface SavedScrollStyles {
+  htmlOverflow: string;
+  bodyOverflow: string;
+  bodyPaddingRight: string;
+}
+
+/** Inline styles captured when the page scroll was locked; null when unlocked. */
+let savedScrollStyles: SavedScrollStyles | null = null;
+
 /**
- * Standard dialog keyboard behavior: on mount, moves focus to the first
+ * Stops the page behind the dialogs from scrolling. Sets `overflow: hidden`
+ * on both `html` and `body` (iOS Safari doesn't reliably honor it on `body`
+ * alone) and pads `body` by the scrollbar width so desktop layouts don't
+ * shift sideways when the scrollbar disappears. Idempotent.
+ */
+function lockPageScroll() {
+  if (savedScrollStyles) return;
+  const html = document.documentElement;
+  const body = document.body;
+  savedScrollStyles = {
+    htmlOverflow: html.style.overflow,
+    bodyOverflow: body.style.overflow,
+    bodyPaddingRight: body.style.paddingRight,
+  };
+
+  const scrollbarWidth = window.innerWidth - html.clientWidth;
+  if (scrollbarWidth > 0) {
+    const currentPadding = parseFloat(window.getComputedStyle(body).paddingRight) || 0;
+    body.style.paddingRight = `${currentPadding + scrollbarWidth}px`;
+  }
+  html.style.overflow = "hidden";
+  body.style.overflow = "hidden";
+}
+
+/** Restores the inline styles `lockPageScroll` replaced. Idempotent. */
+function unlockPageScroll() {
+  if (!savedScrollStyles) return;
+  const html = document.documentElement;
+  const body = document.body;
+  html.style.overflow = savedScrollStyles.htmlOverflow;
+  body.style.overflow = savedScrollStyles.bodyOverflow;
+  body.style.paddingRight = savedScrollStyles.bodyPaddingRight;
+  savedScrollStyles = null;
+}
+
+/**
+ * Standard dialog behavior: while any dialog is mounted, the page behind it
+ * can't scroll (the lock is released when the last dialog unmounts). On
+ * mount, moves focus to the first
  * focusable element inside `containerRef` and remembers what was focused
  * before; while mounted, traps Tab/Shift+Tab within the container and calls
  * `onClose` on Escape; on unmount, restores focus to the remembered element.
@@ -63,6 +110,7 @@ export function useDialogA11y(containerRef: RefObject<HTMLElement | null>, onClo
     initialTarget.focus();
 
     const token: DialogEntry = { container };
+    if (dialogStack.length === 0) lockPageScroll();
     dialogStack.push(token);
 
     function handleKeyDown(event: KeyboardEvent) {
@@ -102,6 +150,7 @@ export function useDialogA11y(containerRef: RefObject<HTMLElement | null>, onClo
       document.removeEventListener("keydown", handleKeyDown);
       const index = dialogStack.indexOf(token);
       if (index !== -1) dialogStack.splice(index, 1);
+      if (dialogStack.length === 0) unlockPageScroll();
 
       const restoreTarget =
         previouslyFocused?.isConnected && previouslyFocused !== document.body

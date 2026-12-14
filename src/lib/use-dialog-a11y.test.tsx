@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { render, screen } from "@testing-library/react";
 import { fireEvent } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useDialogA11y } from "./use-dialog-a11y";
 
 function Harness({ onClose }: { onClose: () => void }) {
@@ -213,6 +213,75 @@ describe("useDialogA11y", () => {
       screen.getByText("Last").focus();
       fireEvent.keyDown(document, { key: "Tab" });
       expect(screen.getByText("First")).toHaveFocus();
+    });
+  });
+
+  describe("page scroll lock", () => {
+    afterEach(() => {
+      document.documentElement.style.overflow = "";
+      document.body.style.overflow = "";
+      document.body.style.paddingRight = "";
+    });
+
+    function NestedPair({ showParent, showChild }: { showParent: boolean; showChild: boolean }) {
+      return (
+        <>
+          {showParent && <Harness onClose={vi.fn()} />}
+          {showParent && showChild && <SecondDialog />}
+        </>
+      );
+    }
+
+    function SecondDialog() {
+      const ref = useRef<HTMLDivElement>(null);
+      useDialogA11y(ref, vi.fn());
+      return (
+        <div ref={ref} role="dialog" aria-label="Second dialog" tabIndex={-1}>
+          <button type="button">Second</button>
+        </div>
+      );
+    }
+
+    it("locks html and body overflow while a dialog is mounted", () => {
+      render(<Harness onClose={vi.fn()} />);
+      expect(document.documentElement.style.overflow).toBe("hidden");
+      expect(document.body.style.overflow).toBe("hidden");
+    });
+
+    it("restores the original inline overflow values on unmount", () => {
+      document.documentElement.style.overflow = "auto";
+      document.body.style.overflow = "scroll";
+      const { unmount } = render(<Harness onClose={vi.fn()} />);
+      expect(document.documentElement.style.overflow).toBe("hidden");
+      unmount();
+      expect(document.documentElement.style.overflow).toBe("auto");
+      expect(document.body.style.overflow).toBe("scroll");
+    });
+
+    it("keeps the lock when a nested child closes and releases it when the parent closes", () => {
+      const { rerender } = render(<NestedPair showParent={true} showChild={false} />);
+      rerender(<NestedPair showParent={true} showChild={true} />);
+      expect(document.body.style.overflow).toBe("hidden");
+
+      rerender(<NestedPair showParent={true} showChild={false} />);
+      expect(document.documentElement.style.overflow).toBe("hidden");
+      expect(document.body.style.overflow).toBe("hidden");
+
+      rerender(<NestedPair showParent={false} showChild={false} />);
+      expect(document.documentElement.style.overflow).toBe("");
+      expect(document.body.style.overflow).toBe("");
+    });
+
+    it("pads body by the scrollbar width while locked and restores it after", () => {
+      const clientWidth = vi
+        .spyOn(document.documentElement, "clientWidth", "get")
+        .mockReturnValue(window.innerWidth - 15);
+      document.body.style.paddingRight = "4px";
+      const { unmount } = render(<Harness onClose={vi.fn()} />);
+      expect(document.body.style.paddingRight).toBe("19px");
+      unmount();
+      expect(document.body.style.paddingRight).toBe("4px");
+      clientWidth.mockRestore();
     });
   });
 

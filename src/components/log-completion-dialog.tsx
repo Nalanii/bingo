@@ -235,7 +235,7 @@ export function LogCompletionDialog({
         </div>
 
         {/* -m-1 p-1: room inside the scroll area for focus rings, which overflow clipping would otherwise cut off. */}
-        <div className="-m-1 flex flex-1 flex-col gap-4 overflow-y-auto p-1">
+        <div className="-m-1 flex flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-1">
           {/* Date and photo share a row, wrapping the photo below on narrow screens. */}
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">

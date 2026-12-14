@@ -110,7 +110,7 @@ export function CompletionHistoryViewModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto overscroll-contain">
           <p role="status" className="sr-only">
             {loading ? "Loading completion history…" : ""}
           </p>
