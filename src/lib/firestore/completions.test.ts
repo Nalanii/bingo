@@ -13,8 +13,18 @@ const { db, docRef } = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/firebase/admin", () => ({ db }));
+// Calls straight through, so the tally itself runs.
+vi.mock("next/cache", () => ({
+  unstable_cache: vi.fn((fn: (...args: unknown[]) => unknown) => fn),
+}));
 
-import { getSortedCompletionDocs, updateCompletionDate } from "./completions";
+import { unstable_cache } from "next/cache";
+import {
+  completionCountsTag,
+  getCompletionCountsBySquare,
+  getSortedCompletionDocs,
+  updateCompletionDate,
+} from "./completions";
 
 const timestamp = (iso: string) => ({ toDate: () => new Date(iso) });
 
@@ -50,6 +60,50 @@ describe("getSortedCompletionDocs", () => {
     const sorted = await getSortedCompletionDocs("card-1", "sq-1");
 
     expect(sorted.map((doc) => doc.id)).toEqual(["undated", "dated-a", "dated-b", "legacy"]);
+  });
+});
+
+describe("completionCountsTag", () => {
+  it("scopes the tag to the card", () => {
+    expect(completionCountsTag("card-1")).toBe("completion-counts:card-1");
+  });
+});
+
+describe("getCompletionCountsBySquare", () => {
+  function mockCompletionDocs(squareIds: string[]) {
+    const get = vi.fn().mockResolvedValue({
+      docs: squareIds.map((squareId) => ({ data: () => ({ squareId }) })),
+    });
+    const select = vi.fn(() => ({ get }));
+    const doc = vi.fn(() => ({ collection: vi.fn(() => ({ select })) }));
+    db.collection.mockReturnValueOnce({ doc } as never);
+    return { doc, select };
+  }
+
+  it("tallies completions per square, reading only squareId", async () => {
+    const { doc, select } = mockCompletionDocs(["sq-1", "sq-2", "sq-1", "sq-1"]);
+
+    const counts = await getCompletionCountsBySquare("card-1");
+
+    expect(counts).toEqual({ "sq-1": 3, "sq-2": 1 });
+    expect(doc).toHaveBeenCalledWith("card-1");
+    expect(select).toHaveBeenCalledWith("squareId");
+  });
+
+  it("returns an empty record for a card with no completions", async () => {
+    mockCompletionDocs([]);
+
+    expect(await getCompletionCountsBySquare("card-1")).toEqual({});
+  });
+
+  it("tags the cache entry with the card's counts tag", async () => {
+    mockCompletionDocs([]);
+
+    await getCompletionCountsBySquare("card-1");
+
+    expect(unstable_cache).toHaveBeenCalledWith(expect.any(Function), expect.any(Array), {
+      tags: ["completion-counts:card-1"],
+    });
   });
 });
 

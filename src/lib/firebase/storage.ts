@@ -6,7 +6,7 @@ import { ALLOWED_PHOTO_TYPES } from "@/lib/completion-photos";
 /** The app's default Storage bucket — server-only. */
 const bucket = getStorage(adminApp).bucket();
 
-/** Signed URLs are regenerated on every completion-history fetch, so a short window is fine. */
+/** How long a signed photo URL stays valid; see `dailySignedUrlExpiry` for how it's applied. */
 const SIGNED_URL_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -18,10 +18,10 @@ const PROFILE_PHOTO_SIZE = 512;
 export const PROFILE_PHOTO_CONTENT_TYPE = "image/webp";
 
 /**
- * Lets browsers reuse a downloaded picture for a day — the same window in
- * which `getProfilePhotoSignedUrl` returns the same URL for an object.
+ * Lets browsers reuse a downloaded photo for a day — the same window in which
+ * the profile and completion signed-URL getters return the same URL for an object.
  */
-const PROFILE_PHOTO_CACHE_CONTROL = "private, max-age=86400";
+const SIGNED_PHOTO_CACHE_CONTROL = "private, max-age=86400";
 
 /**
  * Objects younger than this are left alone by `deleteProfilePhotosExcept`:
@@ -85,12 +85,12 @@ async function signObjectUrl(path: string, expires: number): Promise<string> {
 }
 
 /**
- * The expiry for a profile picture's signed URL: the start of the current UTC
- * day plus the usual TTL. Signing is deterministic, so every request on the
- * same day gets the same URL and browsers can cache the image, while the URL
- * still stays valid for at least six days.
+ * The expiry for a photo's signed URL (profile or completion): the start of the
+ * current UTC day plus the usual TTL. Signing is deterministic, so every
+ * request on the same day gets the same URL and browsers can cache the image,
+ * while the URL still stays valid for at least six days.
  */
-export function profilePhotoUrlExpiry(now: number): number {
+export function dailySignedUrlExpiry(now: number): number {
   return Math.floor(now / DAY_MS) * DAY_MS + SIGNED_URL_TTL_MS;
 }
 
@@ -111,13 +111,16 @@ export async function normalizeCompletionPhoto(buffer: Buffer): Promise<Buffer> 
     .toBuffer();
 }
 
-/** Uploads (or overwrites) a completion photo at the given path. */
+/**
+ * Uploads (or overwrites) a completion photo at the given path, with a cache
+ * header so browsers can reuse it while its signed URL is stable.
+ */
 export async function uploadCompletionPhoto(
   path: string,
   buffer: Buffer,
   contentType: string,
 ): Promise<void> {
-  await saveObject(path, buffer, contentType);
+  await saveObject(path, buffer, contentType, SIGNED_PHOTO_CACHE_CONTROL);
 }
 
 /** Deletes a completion photo, silently succeeding if it's already gone. */
@@ -138,9 +141,12 @@ export async function deleteAllCompletionPhotos(cardId: string): Promise<void> {
   await bucket.deleteFiles({ prefix: `completion-photos/${cardId}/` });
 }
 
-/** Generates a time-limited signed URL for reading a completion photo. */
+/**
+ * Generates a signed URL for reading a completion photo. The URL is the same
+ * for the whole UTC day (see `dailySignedUrlExpiry`) so browsers can cache it.
+ */
 export async function getCompletionPhotoSignedUrl(path: string): Promise<string> {
-  return signObjectUrl(path, Date.now() + SIGNED_URL_TTL_MS);
+  return signObjectUrl(path, dailySignedUrlExpiry(Date.now()));
 }
 
 /**
@@ -162,7 +168,7 @@ export async function normalizeProfilePhoto(buffer: Buffer): Promise<Buffer> {
  * a cache header so browsers can reuse it while its signed URL is stable.
  */
 export async function uploadProfilePhoto(path: string, webp: Buffer): Promise<void> {
-  await saveObject(path, webp, PROFILE_PHOTO_CONTENT_TYPE, PROFILE_PHOTO_CACHE_CONTROL);
+  await saveObject(path, webp, PROFILE_PHOTO_CONTENT_TYPE, SIGNED_PHOTO_CACHE_CONTROL);
 }
 
 /** Deletes a profile picture, silently succeeding if it's already gone. */
@@ -172,10 +178,10 @@ export async function deleteProfilePhoto(path: string): Promise<void> {
 
 /**
  * Generates a signed URL for reading a profile picture. The URL is the same
- * for the whole UTC day (see `profilePhotoUrlExpiry`) so browsers can cache it.
+ * for the whole UTC day (see `dailySignedUrlExpiry`) so browsers can cache it.
  */
 export async function getProfilePhotoSignedUrl(path: string): Promise<string> {
-  return signObjectUrl(path, profilePhotoUrlExpiry(Date.now()));
+  return signObjectUrl(path, dailySignedUrlExpiry(Date.now()));
 }
 
 /**

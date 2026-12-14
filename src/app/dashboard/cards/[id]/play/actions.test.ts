@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth", () => ({ getUser: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ getUser: vi.fn(), getUserCheckingRevocation: vi.fn() }));
 vi.mock("@/lib/firestore/cards", () => ({ getCard: vi.fn() }));
 vi.mock("@/lib/firestore/completions", () => ({
+  completionCountsTag: (cardId: string) => `completion-counts:${cardId}`,
   createCompletion: vi.fn(),
   deleteCompletion: vi.fn(),
   getCompletionCount: vi.fn(),
@@ -23,7 +25,8 @@ vi.mock("@/lib/firebase/storage", () => ({
   uploadCompletionPhoto: vi.fn(),
 }));
 
-import { getUser } from "@/lib/auth";
+import { revalidateTag } from "next/cache";
+import { getUserCheckingRevocation } from "@/lib/auth";
 import { getCard, type Card } from "@/lib/firestore/cards";
 import {
   createCompletion,
@@ -33,6 +36,7 @@ import {
   getSortedCompletionDocs,
   removeLatestCompletion,
   updateCompletionDate,
+  updateCompletionNote,
   updateCompletionPhoto,
 } from "@/lib/firestore/completions";
 import {
@@ -45,12 +49,15 @@ import {
 import {
   decrementSquareProgress,
   logSquareCompletion,
+  removeSquareCompletionPhoto,
   undoSquareCompletion,
   updateSquareCompletionDate,
+  updateSquareCompletionNote,
   uploadSquareCompletionPhoto,
 } from "./actions";
 
 const CARD_ID = "card-1";
+const COUNTS_TAG = "completion-counts:card-1";
 const PHOTO_PATH = "completion-photos/card-1/new-id-abc.webp";
 const WEBP = Buffer.from("normalized-webp");
 const UNREADABLE_PHOTO_ERROR = "We couldn't read that photo. Try a different one.";
@@ -89,7 +96,9 @@ const PAST = "2026-11-28T08:00:00.000Z";
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(getUser).mockResolvedValue({ uid: "user-1" } as Awaited<ReturnType<typeof getUser>>);
+  vi.mocked(getUserCheckingRevocation).mockResolvedValue({ uid: "user-1" } as Awaited<
+    ReturnType<typeof getUserCheckingRevocation>
+  >);
   vi.mocked(getCard).mockResolvedValue(card);
   vi.mocked(getCompletionCount).mockResolvedValue(0);
   vi.mocked(createCompletion).mockResolvedValue("new-id");
@@ -116,6 +125,7 @@ describe("logSquareCompletion", () => {
       entry: { id: "new-id", completedAt: PAST, loggedAt: expect.any(String), note: "Done!" },
     });
     expect(uploadCompletionPhoto).not.toHaveBeenCalled();
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith(COUNTS_TAG, { expire: 1 });
   });
 
   it("logs an undated completion when the date field is absent", async () => {
@@ -204,6 +214,12 @@ describe("logSquareCompletion", () => {
     expect(deleteCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH);
     expect(updateCompletionPhoto).not.toHaveBeenCalled();
     expect(result).toEqual({ ok: false, error: "Couldn't save the photo. Try again." });
+    // Once for the create, once for the rollback's delete.
+    expect(revalidateTag).toHaveBeenCalledTimes(2);
+    expect(revalidateTag).toHaveBeenLastCalledWith(COUNTS_TAG, { expire: 1 });
+    expect(vi.mocked(revalidateTag).mock.invocationCallOrder[1]).toBeGreaterThan(
+      vi.mocked(deleteCompletion).mock.invocationCallOrder[0],
+    );
   });
 
   it("still reports the photo error when the photo cleanup fails too", async () => {
@@ -229,6 +245,7 @@ describe("logSquareCompletion", () => {
 
     expect(result).toEqual({ ok: false, error: "Already completed." });
     expect(createCompletion).not.toHaveBeenCalled();
+    expect(revalidateTag).not.toHaveBeenCalled();
   });
 
   it("refuses a counter at its goal", async () => {
@@ -273,6 +290,7 @@ describe("logSquareCompletion", () => {
     const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST }));
 
     expect(result).toEqual({ ok: false, error: "Something went wrong. Try again." });
+    expect(revalidateTag).not.toHaveBeenCalled();
   });
 });
 
@@ -288,6 +306,8 @@ describe("updateSquareCompletionDate", () => {
 
     expect(updateCompletionDate).toHaveBeenCalledWith(CARD_ID, "comp-1", new Date(PAST));
     expect(result).toEqual({ ok: true });
+    // A date edit doesn't change any count.
+    expect(revalidateTag).not.toHaveBeenCalled();
   });
 
   it("clears the date when given null, skipping date validation", async () => {
@@ -312,6 +332,35 @@ describe("updateSquareCompletionDate", () => {
   });
 });
 
+describe("updateSquareCompletionNote", () => {
+  it("updates the note without invalidating the counts", async () => {
+    vi.mocked(getCompletionsForSquare).mockResolvedValue([
+      { id: "comp-1", squareId: "sq-check", completedAt: new Date(PAST) },
+    ]);
+
+    const result = await updateSquareCompletionNote(CARD_ID, "sq-check", "comp-1", "  Nice  ");
+
+    expect(updateCompletionNote).toHaveBeenCalledWith(CARD_ID, "comp-1", "Nice");
+    expect(result).toEqual({ ok: true });
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+});
+
+describe("removeSquareCompletionPhoto", () => {
+  it("removes the photo without invalidating the counts", async () => {
+    vi.mocked(getCompletionsForSquare).mockResolvedValue([
+      { id: "comp-1", squareId: "sq-check", completedAt: new Date(PAST), photoPath: PHOTO_PATH },
+    ]);
+
+    const result = await removeSquareCompletionPhoto(CARD_ID, "sq-check", "comp-1");
+
+    expect(deleteCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH);
+    expect(updateCompletionPhoto).toHaveBeenCalledWith(CARD_ID, "comp-1", null);
+    expect(result).toEqual({ ok: true });
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+});
+
 describe("decrementSquareProgress", () => {
   it("removes the first doc of the sorted list", async () => {
     const sorted = [
@@ -326,6 +375,30 @@ describe("decrementSquareProgress", () => {
     expect(removeLatestCompletion).toHaveBeenCalledWith(sorted);
     expect(deleteCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH);
     expect(result).toEqual({ ok: true, count: 1 });
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith(COUNTS_TAG, { expire: 1 });
+  });
+
+  it("still invalidates the counts when the photo cleanup fails after the delete", async () => {
+    vi.mocked(getSortedCompletionDocs).mockResolvedValue([
+      { data: () => ({ photoPath: PHOTO_PATH }) },
+    ] as unknown as Awaited<ReturnType<typeof getSortedCompletionDocs>>);
+    vi.mocked(removeLatestCompletion).mockResolvedValue(0);
+    vi.mocked(deleteCompletionPhoto).mockRejectedValue(new Error("storage down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await decrementSquareProgress(CARD_ID, "sq-count");
+
+    expect(result).toEqual({ ok: false, error: "Something went wrong. Try again." });
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith(COUNTS_TAG, { expire: 1 });
+  });
+
+  it("doesn't invalidate when there's nothing to remove", async () => {
+    vi.mocked(getSortedCompletionDocs).mockResolvedValue([]);
+
+    const result = await decrementSquareProgress(CARD_ID, "sq-count");
+
+    expect(result).toEqual({ ok: false, error: "No progress to remove yet." });
+    expect(revalidateTag).not.toHaveBeenCalled();
   });
 });
 
@@ -340,6 +413,20 @@ describe("undoSquareCompletion", () => {
     expect(deleteCompletion).toHaveBeenCalledWith(CARD_ID, "comp-1");
     expect(deleteCompletionPhoto).toHaveBeenCalledWith(PHOTO_PATH);
     expect(result).toEqual({ ok: true });
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith(COUNTS_TAG, { expire: 1 });
+  });
+
+  it("still invalidates the counts when the photo cleanup fails after the delete", async () => {
+    vi.mocked(getCompletionsForSquare).mockResolvedValue([
+      { id: "comp-1", squareId: "sq-check", completedAt: new Date(PAST), photoPath: PHOTO_PATH },
+    ]);
+    vi.mocked(deleteCompletionPhoto).mockRejectedValue(new Error("storage down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await undoSquareCompletion(CARD_ID, "sq-check");
+
+    expect(result).toEqual({ ok: false, error: "Something went wrong. Try again." });
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith(COUNTS_TAG, { expire: 1 });
   });
 
   it("refuses a counter square", async () => {
@@ -347,6 +434,7 @@ describe("undoSquareCompletion", () => {
 
     expect(result).toEqual({ ok: false, error: "Only check squares can be undone this way." });
     expect(deleteCompletion).not.toHaveBeenCalled();
+    expect(revalidateTag).not.toHaveBeenCalled();
   });
 
   it("returns a generic error instead of throwing when the delete fails", async () => {
@@ -359,6 +447,7 @@ describe("undoSquareCompletion", () => {
     const result = await undoSquareCompletion(CARD_ID, "sq-check");
 
     expect(result).toEqual({ ok: false, error: "Something went wrong. Try again." });
+    expect(revalidateTag).not.toHaveBeenCalled();
   });
 });
 
@@ -393,6 +482,8 @@ describe("uploadSquareCompletionPhoto", () => {
     expect(updateCompletionPhoto).toHaveBeenCalledWith(CARD_ID, "comp-1", PHOTO_PATH);
     expect(deleteCompletionPhoto).toHaveBeenCalledWith(OLD_PATH);
     expect(result).toEqual({ ok: true, photoUrl: "https://signed" });
+    // A photo edit doesn't change any count.
+    expect(revalidateTag).not.toHaveBeenCalled();
   });
 
   it("rejects an unreadable photo without uploading or touching the old one", async () => {

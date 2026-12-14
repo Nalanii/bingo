@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { getUser } from "@/lib/auth";
+import { getUser, getUserCheckingRevocation } from "@/lib/auth";
 import { getCard, type Card } from "@/lib/firestore/cards";
 import { areFriends } from "@/lib/firestore/friends";
 
@@ -35,6 +35,24 @@ export function canViewCard(
 }
 
 /**
+ * Reads the card and the viewer's friendship with `friendUid` together.
+ * `friendUid` comes from the URL, so it's known before the card loads and the
+ * two reads don't need to wait on each other. The friendship only counts if
+ * the card really belongs to `friendUid`, which callers check first. Skipped
+ * (false) for the viewer's own uid: the owner needs no friendship.
+ */
+function loadCardAndFriendship(
+  viewerUid: string,
+  friendUid: string,
+  cardId: string,
+): Promise<[Card | null, boolean]> {
+  return Promise.all([
+    getCard(cardId),
+    friendUid === viewerUid ? false : areFriends(viewerUid, friendUid),
+  ]);
+}
+
+/**
  * Resolves a friend's card for the read-only view page, or redirects/404s.
  * `friendUid` comes from the URL, so the card must actually belong to them.
  * A missing card, a card that isn't theirs, a non-friend, and a card hidden
@@ -42,12 +60,12 @@ export function canViewCard(
  * The owner is sent to their own (editable) play view instead.
  */
 export async function getFriendCardOrNotFound(friendUid: string, cardId: string): Promise<Card> {
-  const [user, card] = await Promise.all([getUser(), getCard(cardId)]);
+  const user = await getUser();
   if (!user) redirect("/");
+
+  const [card, isFriend] = await loadCardAndFriendship(user.uid, friendUid, cardId);
   if (!card || card.ownerId !== friendUid) notFound();
   if (card.ownerId === user.uid) redirect(`/dashboard/cards/${card.id}/play`);
-
-  const isFriend = await areFriends(user.uid, card.ownerId);
   if (!canViewCard(card, user.uid, isFriend)) notFound();
 
   return card;
@@ -58,11 +76,14 @@ export type OwnedCardResult = CardAccessResult;
 
 /**
  * Resolves the current user's owned card for a Server Action, or an error
- * the caller can branch on. `getUser` and `getCard` don't depend on each
- * other, so they run concurrently rather than as two sequential round-trips.
+ * the caller can branch on. Used by the Server Actions that write and by the
+ * read-only export-image GET route, so it checks the session hasn't been
+ * revoked (a Firebase Auth round trip, even for the route). The user lookup and `getCard`
+ * don't depend on each other, so they run concurrently rather than as two
+ * sequential round-trips.
  */
 export async function getOwnedCard(cardId: string): Promise<OwnedCardResult> {
-  const [user, card] = await Promise.all([getUser(), getCard(cardId)]);
+  const [user, card] = await Promise.all([getUserCheckingRevocation(), getCard(cardId)]);
   if (!user) {
     return { ok: false, error: "You need to sign in to do that." };
   }
@@ -84,11 +105,11 @@ export async function getOwnedCard(cardId: string): Promise<OwnedCardResult> {
 export async function getFriendCard(friendUid: string, cardId: string): Promise<CardAccessResult> {
   const notFound = { ok: false, error: "Card not found." } as const;
 
-  const [user, card] = await Promise.all([getUser(), getCard(cardId)]);
+  const user = await getUser();
   if (!user) return notFound;
-  if (!card || card.ownerId !== friendUid) return notFound;
 
-  const isFriend = card.ownerId === user.uid ? false : await areFriends(user.uid, card.ownerId);
+  const [card, isFriend] = await loadCardAndFriendship(user.uid, friendUid, cardId);
+  if (!card || card.ownerId !== friendUid) return notFound;
   if (!canViewCard(card, user.uid, isFriend)) return notFound;
 
   return { ok: true, card };

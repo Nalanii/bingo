@@ -4,6 +4,7 @@ import type { Completion } from "@/lib/firestore/completions";
 import {
   buildGridCompletionState,
   computeCardProgress,
+  computeCardProgressFromCounts,
   countCompletionsBySquare,
   getBingoLines,
 } from "./progress";
@@ -158,6 +159,61 @@ describe("computeCardProgress", () => {
       Array.from({ length: 10 }, () => completion("a")),
     );
     expect(atGoal.isBlackout).toBe(true);
+  });
+});
+
+describe("computeCardProgressFromCounts", () => {
+  it("treats squares missing from the counts as not started", () => {
+    const squares = [
+      square({ id: "a", position: 0, kind: "CHECK" }),
+      square({ id: "b", position: 1, kind: "CHECK" }),
+    ];
+    expect(computeCardProgressFromCounts(2, squares, {})).toEqual({
+      completedCount: 0,
+      totalCount: 2,
+      hasBingo: false,
+      isBlackout: false,
+    });
+  });
+
+  it("gives fractional COUNTER credit and skips the free space", () => {
+    const squares = [
+      square({ id: "free", position: 0, isFreeSpace: true }),
+      square({ id: "a", position: 1, kind: "COUNTER", goal: 4 }),
+    ];
+    const result = computeCardProgressFromCounts(2, squares, { a: 3 });
+    expect(result).toMatchObject({ completedCount: 0.75, totalCount: 1, isBlackout: false });
+  });
+
+  it("detects a bingo line through the free space and a blackout", () => {
+    // 2x2 grid: free space + three done squares fills every line.
+    const squares = [
+      square({ id: "free", position: 0, isFreeSpace: true }),
+      square({ id: "a", position: 1, kind: "COUNTER", goal: 2 }),
+      square({ id: "b", position: 2 }),
+      square({ id: "c", position: 3 }),
+    ];
+    const result = computeCardProgressFromCounts(2, squares, { a: 2, b: 1, c: 1 });
+    expect(result).toEqual({ completedCount: 3, totalCount: 3, hasBingo: true, isBlackout: true });
+  });
+
+  it("ignores counts for squares no longer on the card", () => {
+    const squares = [square({ id: "a", position: 0 })];
+    const result = computeCardProgressFromCounts(1, squares, { removed: 5 });
+    expect(result).toMatchObject({ completedCount: 0, totalCount: 1, hasBingo: false });
+  });
+
+  it("matches computeCardProgress for the same completions", () => {
+    const squares = [
+      square({ id: "a", position: 0, kind: "COUNTER", goal: 3 }),
+      square({ id: "b", position: 1 }),
+      square({ id: "c", position: 2 }),
+      square({ id: "d", position: 3 }),
+    ];
+    const completions = [completion("a"), completion("a"), completion("b"), completion("d")];
+    expect(
+      computeCardProgressFromCounts(2, squares, countCompletionsBySquare(completions)),
+    ).toEqual(computeCardProgress(2, squares, completions));
   });
 });
 

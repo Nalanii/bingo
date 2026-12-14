@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DELETE_CONFIRMATION_WORD } from "@/lib/account-deletion";
-import { SESSION_COOKIE_NAME, getUser } from "@/lib/auth";
+import { SESSION_COOKIE_NAME, getUserCheckingRevocation } from "@/lib/auth";
 import { deleteAccount } from "@/lib/firestore/account";
 import { isRecentSignIn } from "@/lib/recent-sign-in";
 
@@ -18,7 +18,7 @@ export type DeleteAccountResult = { ok: false; needsReauth: boolean; error: stri
  * Firebase client SDK out.
  */
 export async function deleteAccountAction(confirmation: string): Promise<DeleteAccountResult> {
-  const user = await getUser();
+  const user = await getUserCheckingRevocation();
   if (!user) {
     // Also reached on a retry after an earlier run revoked the session but
     // failed before deleting the Auth user: a fresh sign-in lets it finish.

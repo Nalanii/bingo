@@ -25,12 +25,15 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 // The real module initializes the Firebase Admin SDK on import, so stub it.
-vi.mock("@/lib/auth", () => ({ getUser: vi.fn(), SESSION_COOKIE_NAME: "session" }));
+vi.mock("@/lib/auth", () => ({
+  getUserCheckingRevocation: vi.fn(),
+  SESSION_COOKIE_NAME: "session",
+}));
 vi.mock("@/lib/firestore/account", () => ({ deleteAccount: vi.fn() }));
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getUser } from "@/lib/auth";
+import { getUserCheckingRevocation } from "@/lib/auth";
 import { deleteAccount } from "@/lib/firestore/account";
 import { deleteAccountAction } from "./account-actions";
 
@@ -39,7 +42,11 @@ const NOW_SECONDS = NOW_MS / 1000;
 const ME = "user-1";
 
 function signedIn(authTime: number) {
-  vi.mocked(getUser).mockResolvedValue({ uid: ME, email: "a@example.com", authTime });
+  vi.mocked(getUserCheckingRevocation).mockResolvedValue({
+    uid: ME,
+    email: "a@example.com",
+    authTime,
+  });
 }
 
 beforeEach(() => {
@@ -58,7 +65,7 @@ describe("deleteAccountAction", () => {
   it("asks a signed-out caller to sign in again", async () => {
     // E.g. a retry after an earlier run revoked the session but failed to
     // delete the Auth user: signing in again is the way forward.
-    vi.mocked(getUser).mockResolvedValue(null);
+    vi.mocked(getUserCheckingRevocation).mockResolvedValue(null);
 
     expect(await deleteAccountAction("DELETE")).toEqual({
       ok: false,

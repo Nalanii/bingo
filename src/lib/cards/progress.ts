@@ -110,8 +110,15 @@ export function computeCardProgress(
   squares: Square[],
   completions: Completion[],
 ): CardProgress {
-  const countsBySquareId = countCompletionsBySquare(completions);
+  return computeCardProgressFromCounts(gridSize, squares, countCompletionsBySquare(completions));
+}
 
+/** `computeCardProgress` from per-square completion counts, for callers that never load the completion docs. */
+export function computeCardProgressFromCounts(
+  gridSize: number,
+  squares: Square[],
+  countsBySquareId: Record<string, number>,
+): CardProgress {
   const doneByPosition = new Map<number, boolean>();
   let completedCount = 0;
   let totalCount = 0;

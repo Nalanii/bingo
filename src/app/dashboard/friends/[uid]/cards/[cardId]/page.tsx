@@ -14,12 +14,14 @@ export default async function FriendCardPage({
   params: Promise<{ uid: string; cardId: string }>;
 }) {
   const { uid, cardId } = await params;
-  const card = await getFriendCardOrNotFound(uid, cardId);
+  // The profile doesn't depend on the card, so it loads alongside the access
+  // check. The no-op catch keeps a rejection from going unhandled if the check
+  // redirects or 404s first; awaiting the original promise still surfaces it.
+  const profilePromise = getPublicProfile(uid);
+  profilePromise.catch(() => {});
 
-  const [completions, profile] = await Promise.all([
-    getCompletions(card.id),
-    getPublicProfile(uid),
-  ]);
+  const card = await getFriendCardOrNotFound(uid, cardId);
+  const [completions, profile] = await Promise.all([getCompletions(card.id), profilePromise]);
   const { completedSquareIds, counts, latestCompletionDates } = buildGridCompletionState(
     card.squares,
     completions,

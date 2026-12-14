@@ -109,6 +109,64 @@ describe("CompletionHistoryViewModal", () => {
     expect(alert.textContent).toBe("Something went wrong. Try again.");
   });
 
+  it("shows initialEntries at once without loading or calling loadHistory", () => {
+    const loadHistory = vi.fn(() =>
+      Promise.resolve<CompletionHistoryResult>({ ok: true, entries: [] }),
+    );
+    render(
+      <CompletionHistoryViewModal
+        square={square}
+        loadHistory={loadHistory}
+        onClose={vi.fn()}
+        initialEntries={[older, newer]}
+      />,
+    );
+    expect(screen.queryByText("Loading…")).toBeNull();
+    expect(screen.getByText("August 1, 2026")).toBeTruthy();
+    expect(screen.getByText("June 10, 2026")).toBeTruthy();
+    expect(loadHistory).not.toHaveBeenCalled();
+  });
+
+  it("reports a successful load through onLoaded", async () => {
+    const onLoaded = vi.fn();
+    render(
+      <CompletionHistoryViewModal
+        square={square}
+        loadHistory={() => Promise.resolve({ ok: true, entries: [older, newer] })}
+        onClose={vi.fn()}
+        onLoaded={onLoaded}
+      />,
+    );
+    await screen.findByText("August 1, 2026");
+    expect(onLoaded).toHaveBeenCalledTimes(1);
+    expect(onLoaded).toHaveBeenCalledWith([newer, older]);
+  });
+
+  it("does not call onLoaded when loading fails or throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onLoaded = vi.fn();
+    const { unmount } = render(
+      <CompletionHistoryViewModal
+        square={square}
+        loadHistory={() => Promise.resolve({ ok: false, error: "Card not found." })}
+        onClose={vi.fn()}
+        onLoaded={onLoaded}
+      />,
+    );
+    await screen.findByRole("alert");
+    unmount();
+    render(
+      <CompletionHistoryViewModal
+        square={square}
+        loadHistory={() => Promise.reject(new Error("boom"))}
+        onClose={vi.fn()}
+        onLoaded={onLoaded}
+      />,
+    );
+    await screen.findByRole("alert");
+    expect(onLoaded).not.toHaveBeenCalled();
+  });
+
   it("opens the photo in a lightbox and closes it again", async () => {
     renderModal({ ok: true, entries: [older] });
     fireEvent.click(await screen.findByRole("button", { name: "View photo, entry 1 of 1" }));

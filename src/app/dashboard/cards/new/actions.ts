@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getUser } from "@/lib/auth";
+import { getUserCheckingRevocation } from "@/lib/auth";
 import { freeSpacePosition, isValidGridSize, squareCount } from "@/lib/cards/grid";
 import { createCard, type Square } from "@/lib/firestore/cards";
 import type { PositionedSquareDraft } from "../_builder/positions";
@@ -16,7 +16,7 @@ export async function saveCard(
   settings: CardSettings,
   squares: PositionedSquareDraft[],
 ): Promise<SaveCardResult> {
-  const user = await getUser();
+  const user = await getUserCheckingRevocation();
   if (!user) {
     return { ok: false, error: "You need to sign in to save a card." };
   }

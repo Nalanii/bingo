@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ getUser: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ getUserCheckingRevocation: vi.fn() }));
 vi.mock("@/lib/firestore/friends", () => ({
   addFriendship: vi.fn(),
   areFriends: vi.fn(),
@@ -10,7 +10,7 @@ vi.mock("@/lib/firestore/friends", () => ({
   removeFriendship: vi.fn(),
 }));
 
-import { getUser } from "@/lib/auth";
+import { getUserCheckingRevocation } from "@/lib/auth";
 import {
   addFriendship,
   areFriends,
@@ -24,7 +24,9 @@ const FRIEND = "user-2";
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(getUser).mockResolvedValue({ uid: ME } as Awaited<ReturnType<typeof getUser>>);
+  vi.mocked(getUserCheckingRevocation).mockResolvedValue({ uid: ME } as Awaited<
+    ReturnType<typeof getUserCheckingRevocation>
+  >);
   vi.mocked(getUidForFriendCode).mockResolvedValue(FRIEND);
   vi.mocked(addFriendship).mockResolvedValue(true);
   vi.mocked(areFriends).mockResolvedValue(true);
@@ -71,7 +73,7 @@ describe("addFriend", () => {
   });
 
   it("requires sign-in", async () => {
-    vi.mocked(getUser).mockResolvedValue(null);
+    vi.mocked(getUserCheckingRevocation).mockResolvedValue(null);
     const result = await addFriend("ABCD2345");
     expect(result.ok).toBe(false);
     expect(getUidForFriendCode).not.toHaveBeenCalled();

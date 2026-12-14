@@ -18,6 +18,10 @@ interface CompletionHistoryViewModalProps {
   /** Fetches the square's entries; the caller binds it to the right (friend) action. */
   loadHistory: () => Promise<CompletionHistoryResult>;
   onClose: () => void;
+  /** Entries already loaded earlier; shown at once, skipping `loadHistory`. */
+  initialEntries?: CompletionHistoryEntry[];
+  /** Called with the entries after a successful load, so the caller can cache them. */
+  onLoaded?: (entries: CompletionHistoryEntry[]) => void;
 }
 
 /**
@@ -28,21 +32,30 @@ export function CompletionHistoryViewModal({
   square,
   loadHistory,
   onClose,
+  initialEntries,
+  onLoaded,
 }: CompletionHistoryViewModalProps) {
-  const [entries, setEntries] = useState<CompletionHistoryEntry[] | null>(null);
+  // Decided once at mount: caching `onLoaded` data must not skip or redo this open's fetch.
+  const [hasInitial] = useState(initialEntries !== undefined);
+  const [entries, setEntries] = useState<CompletionHistoryEntry[] | null>(
+    initialEntries ? [...initialEntries].sort(compareCompletionsNewestFirst) : null,
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!hasInitial);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const { state, requestClose } = useExitAnimation();
   const dialogRef = useRef<HTMLDivElement>(null);
   // Held in a ref so an inline `loadHistory` closure doesn't refetch on every render.
   const loadHistoryRef = useRef(loadHistory);
+  const onLoadedRef = useRef(onLoaded);
 
   useEffect(() => {
     loadHistoryRef.current = loadHistory;
-  }, [loadHistory]);
+    onLoadedRef.current = onLoaded;
+  }, [loadHistory, onLoaded]);
 
   useEffect(() => {
+    if (hasInitial) return;
     let cancelled = false;
 
     async function load() {
@@ -50,7 +63,9 @@ export function CompletionHistoryViewModal({
         const result = await loadHistoryRef.current();
         if (cancelled) return;
         if (result.ok) {
-          setEntries([...result.entries].sort(compareCompletionsNewestFirst));
+          const sorted = [...result.entries].sort(compareCompletionsNewestFirst);
+          setEntries(sorted);
+          onLoadedRef.current?.(sorted);
         } else {
           setLoadError(result.error);
         }
@@ -65,7 +80,7 @@ export function CompletionHistoryViewModal({
     return () => {
       cancelled = true;
     };
-  }, [square.id]);
+  }, [square.id, hasInitial]);
 
   const close = () => requestClose(onClose);
   useDialogA11y(dialogRef, close);

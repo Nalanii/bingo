@@ -34,7 +34,8 @@ import {
   normalizeCompletionPhoto,
   normalizeProfilePhoto,
   profilePhotoPath,
-  profilePhotoUrlExpiry,
+  dailySignedUrlExpiry,
+  uploadCompletionPhoto,
   uploadProfilePhoto,
 } from "./storage";
 
@@ -152,21 +153,34 @@ describe("uploadProfilePhoto", () => {
   });
 });
 
-describe("profilePhotoUrlExpiry", () => {
+describe("uploadCompletionPhoto", () => {
+  it("saves the photo with its content type and a one-day private cache header", async () => {
+    const webp = Buffer.from("webp");
+    await uploadCompletionPhoto("completion-photos/c1/x.webp", webp, "image/webp");
+
+    expect(bucket.file).toHaveBeenCalledWith("completion-photos/c1/x.webp");
+    expect(file.save).toHaveBeenCalledWith(webp, {
+      contentType: "image/webp",
+      metadata: { cacheControl: "private, max-age=86400" },
+    });
+  });
+});
+
+describe("dailySignedUrlExpiry", () => {
   it("is the start of the UTC day plus seven days", () => {
-    expect(profilePhotoUrlExpiry(NOW.getTime())).toBe(Date.parse("2026-03-17T00:00:00Z"));
+    expect(dailySignedUrlExpiry(NOW.getTime())).toBe(Date.parse("2026-03-17T00:00:00Z"));
   });
 
   it("is the same all day, so the signed URL is stable", () => {
     const morning = Date.parse("2026-03-10T00:00:00Z");
     const night = Date.parse("2026-03-10T23:59:59.999Z");
-    expect(profilePhotoUrlExpiry(morning)).toBe(profilePhotoUrlExpiry(night));
-    expect(profilePhotoUrlExpiry(night + 1)).toBe(profilePhotoUrlExpiry(night) + DAY_MS);
+    expect(dailySignedUrlExpiry(morning)).toBe(dailySignedUrlExpiry(night));
+    expect(dailySignedUrlExpiry(night + 1)).toBe(dailySignedUrlExpiry(night) + DAY_MS);
   });
 
   it("always leaves at least six days of validity", () => {
     const night = Date.parse("2026-03-10T23:59:59.999Z");
-    expect(profilePhotoUrlExpiry(night) - night).toBeGreaterThan(6 * DAY_MS);
+    expect(dailySignedUrlExpiry(night) - night).toBeGreaterThan(6 * DAY_MS);
   });
 });
 
@@ -183,16 +197,16 @@ describe("signed URLs", () => {
     });
   });
 
-  it("sign completion photos for seven days from now, unchanged", async () => {
+  it("sign completion photos with the day-stable expiry, the same all day", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-
+    await getCompletionPhotoSignedUrl("completion-photos/c1/x.png");
+    vi.setSystemTime(new Date("2026-03-10T23:00:00Z"));
     await getCompletionPhotoSignedUrl("completion-photos/c1/x.png");
 
-    expect(file.getSignedUrl).toHaveBeenCalledWith({
-      action: "read",
-      expires: NOW.getTime() + 7 * DAY_MS,
-    });
+    const expected = { action: "read", expires: Date.parse("2026-03-17T00:00:00Z") };
+    expect(file.getSignedUrl).toHaveBeenNthCalledWith(1, expected);
+    expect(file.getSignedUrl).toHaveBeenNthCalledWith(2, expected);
   });
 });
 

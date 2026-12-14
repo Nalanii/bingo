@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${path}`);
   }),
 }));
-vi.mock("@/lib/auth", () => ({ getUser: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ getUser: vi.fn(), getUserCheckingRevocation: vi.fn() }));
 vi.mock("@/lib/firestore/cards", () => ({ getCard: vi.fn() }));
 vi.mock("@/lib/firestore/friends", () => ({ areFriends: vi.fn() }));
 
@@ -82,6 +82,20 @@ describe("getFriendCardOrNotFound", () => {
     await expect(getFriendCardOrNotFound("someone-else", card.id)).rejects.toThrow(
       "NEXT_NOT_FOUND",
     );
+    // Friendship is read speculatively, but it never grants access to a card
+    // owned by someone else.
+    expect(areFriends).toHaveBeenCalledWith(VIEWER, "someone-else");
+  });
+
+  it("starts the friendship check before the card read resolves", async () => {
+    vi.mocked(getCard).mockReturnValue(new Promise(() => {}));
+    void getFriendCardOrNotFound(OWNER, card.id);
+    await vi.waitFor(() => expect(areFriends).toHaveBeenCalledWith(VIEWER, OWNER));
+  });
+
+  it("doesn't look up friendship for the owner", async () => {
+    vi.mocked(getUser).mockResolvedValue({ uid: OWNER } as Awaited<ReturnType<typeof getUser>>);
+    await expect(getFriendCardOrNotFound(OWNER, card.id)).rejects.toThrow("NEXT_REDIRECT");
     expect(areFriends).not.toHaveBeenCalled();
   });
 
@@ -131,7 +145,12 @@ describe("getFriendCard", () => {
 
   it("returns a generic error when the card isn't the given friend's", async () => {
     await expect(getFriendCard("someone-else", card.id)).resolves.toEqual(notFound);
-    expect(areFriends).not.toHaveBeenCalled();
+  });
+
+  it("starts the friendship check before the card read resolves", async () => {
+    vi.mocked(getCard).mockReturnValue(new Promise(() => {}));
+    void getFriendCard(OWNER, card.id);
+    await vi.waitFor(() => expect(areFriends).toHaveBeenCalledWith(VIEWER, OWNER));
   });
 
   it("returns a generic error for a missing card", async () => {

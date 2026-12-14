@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { BackLink } from "@/components/back-link";
-import { computeCardProgress, countCompletionsBySquare } from "@/lib/cards/progress";
+import { computeCardProgressFromCounts } from "@/lib/cards/progress";
 import { listCardsByOwner } from "@/lib/firestore/cards";
-import { getCompletions } from "@/lib/firestore/completions";
+import { getCompletionCountsBySquare } from "@/lib/firestore/completions";
 import { areFriends, getPublicProfile } from "@/lib/firestore/friends";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
@@ -20,19 +20,25 @@ export default async function FriendCardsPage({ params }: { params: Promise<{ ui
   if (!user) redirect("/");
   if (uid === user.uid) redirect("/dashboard");
 
-  const [isFriend, profile] = await Promise.all([areFriends(user.uid, uid), getPublicProfile(uid)]);
+  // The card list is fetched alongside the friendship check to save a round
+  // trip; it's discarded unseen if the check fails.
+  const [isFriend, profile, ownedCards] = await Promise.all([
+    areFriends(user.uid, uid),
+    getPublicProfile(uid),
+    listCardsByOwner(uid),
+  ]);
   // Not friends (or never were) 404s like a missing user, so a uid can't be probed.
   if (!isFriend || !profile) notFound();
 
   const name = friendName(profile);
-  const cards = (await listCardsByOwner(uid)).filter((card) => card.visibleToFriends);
+  const cards = ownedCards.filter((card) => card.visibleToFriends);
   const ranked = (
     await Promise.all(
       cards.map(async (card) => {
-        const completions = await getCompletions(card.id);
-        const progress = computeCardProgress(card.gridSize, card.squares, completions);
+        const counts = await getCompletionCountsBySquare(card.id);
+        const progress = computeCardProgressFromCounts(card.gridSize, card.squares, counts);
         const ratio = progress.totalCount === 0 ? 0 : progress.completedCount / progress.totalCount;
-        return { card, progress, ratio, counts: countCompletionsBySquare(completions) };
+        return { card, progress, ratio, counts };
       }),
     )
   ).sort((a, b) => b.ratio - a.ratio || Number(b.progress.hasBingo) - Number(a.progress.hasBingo));

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getUser } from "@/lib/auth";
+import { getUserCheckingRevocation } from "@/lib/auth";
 import { normalizeFriendCode } from "@/lib/friends/code";
 import {
   addFriendship,
@@ -22,7 +22,7 @@ export type RemoveFriendResult = { ok: true } | { ok: false; error: string };
  * anything, so a double-tap or a reused invite link is harmless.
  */
 export async function addFriend(rawCode: string): Promise<AddFriendResult> {
-  const user = await getUser();
+  const user = await getUserCheckingRevocation();
   if (!user) {
     return { ok: false, error: "You need to sign in to add a friend." };
   }
@@ -52,7 +52,7 @@ export async function addFriend(rawCode: string): Promise<AddFriendResult> {
 
 /** Ends a friendship on both sides; neither person sees the other's cards afterward. */
 export async function removeFriend(friendUid: string): Promise<RemoveFriendResult> {
-  const user = await getUser();
+  const user = await getUserCheckingRevocation();
   if (!user) {
     return { ok: false, error: "You need to sign in to do that." };
   }

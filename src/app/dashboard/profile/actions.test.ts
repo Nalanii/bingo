@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ getUser: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ getUserCheckingRevocation: vi.fn() }));
 vi.mock("@/lib/firestore/profiles", () => ({
   clearAvatar: vi.fn(),
   setCustomAvatarPath: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock("@/lib/firebase/storage", () => ({
   uploadProfilePhoto: vi.fn(),
 }));
 
-import { getUser } from "@/lib/auth";
+import { getUserCheckingRevocation } from "@/lib/auth";
 import { MAX_PHOTO_SIZE_BYTES } from "@/lib/completion-photos";
 import { clearAvatar, setCustomAvatarPath, setDisplayName } from "@/lib/firestore/profiles";
 import {
@@ -48,7 +48,9 @@ const jpeg = () => new File(["pixels"], "me.jpg", { type: "image/jpeg" });
 beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.mocked(getUser).mockResolvedValue({ uid: ME } as Awaited<ReturnType<typeof getUser>>);
+  vi.mocked(getUserCheckingRevocation).mockResolvedValue({ uid: ME } as Awaited<
+    ReturnType<typeof getUserCheckingRevocation>
+  >);
   vi.mocked(profilePhotoPath).mockReturnValue(NEW_PATH);
   vi.mocked(normalizeProfilePhoto).mockResolvedValue(WEBP);
   vi.mocked(getProfilePhotoSignedUrl).mockResolvedValue("https://signed.example/new.webp");
@@ -58,7 +60,7 @@ beforeEach(() => {
 
 describe("signed-out callers", () => {
   beforeEach(() => {
-    vi.mocked(getUser).mockResolvedValue(null);
+    vi.mocked(getUserCheckingRevocation).mockResolvedValue(null);
   });
 
   it("are refused by updateDisplayName", async () => {

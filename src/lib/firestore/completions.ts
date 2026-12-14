@@ -1,4 +1,5 @@
 import { FieldValue, type QueryDocumentSnapshot, type Timestamp } from "firebase-admin/firestore";
+import { unstable_cache } from "next/cache";
 import { compareCompletionsNewestFirst } from "@/lib/completion-order";
 import { db } from "@/lib/firebase/admin";
 
@@ -52,6 +53,38 @@ export async function getSortedCompletionDocs(
 export async function getCompletions(cardId: string): Promise<Completion[]> {
   const snapshot = await db.collection("cards").doc(cardId).collection("completions").get();
   return snapshot.docs.map(toCompletion);
+}
+
+/** Cache tag for a card's per-square completion counts. */
+export function completionCountsTag(cardId: string): string {
+  return `completion-counts:${cardId}`;
+}
+
+/** Tallies a card's completions per square, reading only each doc's `squareId`. */
+async function tallyCompletionsBySquare(cardId: string): Promise<Record<string, number>> {
+  const snapshot = await db
+    .collection("cards")
+    .doc(cardId)
+    .collection("completions")
+    .select("squareId")
+    .get();
+  const counts: Record<string, number> = {};
+  for (const doc of snapshot.docs) {
+    const { squareId } = doc.data() as { squareId: string };
+    counts[squareId] = (counts[squareId] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * A card's completion count per square id. Cached across requests until a
+ * completion is added or removed (see `invalidateCompletionCounts` in the
+ * play actions). Performs no access check — callers authorize first.
+ */
+export function getCompletionCountsBySquare(cardId: string): Promise<Record<string, number>> {
+  return unstable_cache(tallyCompletionsBySquare, ["completion-counts"], {
+    tags: [completionCountsTag(cardId)],
+  })(cardId);
 }
 
 /** Counts a single square's completions without downloading the docs. */

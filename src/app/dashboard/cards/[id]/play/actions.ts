@@ -1,6 +1,7 @@
 "use server";
 
-import { getUser } from "@/lib/auth";
+import { revalidateTag } from "next/cache";
+import { getUser, getUserCheckingRevocation } from "@/lib/auth";
 import { parseLogCompletionForm } from "@/lib/completion-log";
 import { readCompletionHistory, type CompletionHistoryEntry } from "@/lib/completion-history";
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/completion-photos";
 import { getCard, type Square } from "@/lib/firestore/cards";
 import {
+  completionCountsTag,
   createCompletion,
   deleteCompletion,
   getCompletionCount,
@@ -32,6 +34,11 @@ import {
 } from "@/lib/firebase/storage";
 
 const UNREADABLE_PHOTO_ERROR = "We couldn't read that photo. Try a different one.";
+
+/** `{ expire: 1 }`, not `updateTag`: a nonzero expire skips re-rendering the play route on every tap. */
+function invalidateCompletionCounts(cardId: string): void {
+  revalidateTag(completionCountsTag(cardId), { expire: 1 });
+}
 
 /**
  * Re-encodes an uploaded photo for storage (strips EXIF/GPS metadata, applies
@@ -67,14 +74,17 @@ export type UndoCompletionResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Resolves and validates a square on a card the current user owns, or an
- * error. `getUser` and `getCard` don't depend on each other, so they run
- * concurrently rather than as two sequential round-trips.
+ * error. Writes check the session hasn't been revoked; the read-only history
+ * lookup passes `getUser` to skip that round trip. The user lookup and
+ * `getCard` don't depend on each other, so they run concurrently rather than
+ * as two sequential round-trips.
  */
 async function getOwnedSquare(
   cardId: string,
   squareId: string,
+  lookupUser: typeof getUser = getUserCheckingRevocation,
 ): Promise<{ ok: true; square: Square } | { ok: false; error: string }> {
-  const [user, card] = await Promise.all([getUser(), getCard(cardId)]);
+  const [user, card] = await Promise.all([lookupUser(), getCard(cardId)]);
 
   if (!user) {
     return { ok: false, error: "You need to sign in to update a card." };
@@ -136,6 +146,7 @@ export async function logSquareCompletion(
       note,
       loggedAt: now,
     });
+    invalidateCompletionCounts(cardId);
     const entry: CompletionHistoryEntry = {
       id: completionId,
       completedAt: completedAt ? completedAt.toISOString() : null,
@@ -153,6 +164,7 @@ export async function logSquareCompletion(
     } catch (error) {
       console.error("logSquareCompletion: failed to save photo, rolling back", error);
       await deleteCompletion(cardId, completionId);
+      invalidateCompletionCounts(cardId);
       try {
         await deleteCompletionPhoto(path);
       } catch (cleanupError) {
@@ -185,6 +197,8 @@ export async function undoSquareCompletion(
     await Promise.all(
       completions.map(async (completion) => {
         await deleteCompletion(cardId, completion.id);
+        // Invalidated per delete, so a later failure can't leave a stale count behind.
+        invalidateCompletionCounts(cardId);
         if (completion.photoPath) {
           await deleteCompletionPhoto(completion.photoPath);
         }
@@ -228,6 +242,7 @@ export async function decrementSquareProgress(
 
     const removedPhotoPath = sorted[0].data().photoPath as string | undefined;
     const count = await removeLatestCompletion(sorted);
+    invalidateCompletionCounts(cardId);
 
     if (removedPhotoPath) {
       await deleteCompletionPhoto(removedPhotoPath);
@@ -245,7 +260,7 @@ export async function getSquareCompletionHistory(
   cardId: string,
   squareId: string,
 ): Promise<CompletionHistoryResult> {
-  const resolved = await getOwnedSquare(cardId, squareId);
+  const resolved = await getOwnedSquare(cardId, squareId, getUser);
   if (!resolved.ok) return resolved;
 
   try {

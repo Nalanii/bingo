@@ -102,6 +102,12 @@ export function BingoGrid({
   const [pendingSquareIds, setPendingSquareIds] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [historySquare, setHistorySquare] = useState<Square | null>(null);
+  // A friend's loaded history by square id, so reopening a square is instant. Only
+  // successful loads are stored; a failure retries on the next open. Lives in state
+  // (not a ref) because it is read during render to seed the modal.
+  const [friendHistoryCache, setFriendHistoryCache] = useState<
+    Record<string, CompletionHistoryEntry[]>
+  >({});
   const [logSquare, setLogSquare] = useState<Square | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
 
@@ -404,6 +410,10 @@ export function BingoGrid({
         <CompletionHistoryViewModal
           square={historySquare}
           loadHistory={() => getFriendSquareCompletionHistory(friendUid, cardId, historySquare.id)}
+          initialEntries={friendHistoryCache[historySquare.id]}
+          onLoaded={(entries) =>
+            setFriendHistoryCache((prev) => ({ ...prev, [historySquare.id]: entries }))
+          }
           onClose={() => setHistorySquare(null)}
         />
       )}

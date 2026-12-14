@@ -6,9 +6,9 @@ import { saveCard } from "./actions";
 
 export default async function NewCardPage() {
   const user = await getUser();
-  // getUser() is guaranteed by middleware, but the proxy's revocation check is
-  // weaker than getUser()'s, so a revoked-but-unexpired cookie can still reach
-  // here. Redirect defensively instead of silently rendering an empty state.
+  // The proxy only gates /dashboard paths by cookie validity, so this keeps the
+  // page safe if it's reached another way. Redirect defensively instead of
+  // silently rendering an empty state.
   if (!user) redirect("/");
 
   return (

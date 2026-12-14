@@ -15,6 +15,8 @@ export default async function FriendsPage() {
   if (!user) redirect("/");
 
   const [code, friends] = await Promise.all([ensureFriendCode(user.uid), listFriends(user.uid)]);
+  // No profile doc means the account was deleted; its session cookie is stale.
+  if (!code) redirect("/");
 
   return (
     <div className="page-column flex flex-col gap-6">

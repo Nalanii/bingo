@@ -18,6 +18,9 @@ export interface Friend extends PublicProfile {
 /** How many fresh codes to try before giving up; a clash at 31^8 is already vanishingly rare. */
 const MAX_CODE_ATTEMPTS = 5;
 
+/** Transaction result meaning "no profile doc", as distinct from null, which means "code taken, retry". */
+const NO_PROFILE = Symbol("no-profile");
+
 function profileRef(uid: string) {
   return db.collection("profiles").doc(uid);
 }
@@ -35,8 +38,12 @@ function friendCodeRef(code: string) {
  * `profiles/{uid}.friendCode`, with a `friendCodes/{code}` lookup doc pointing
  * back at the uid. Both are written in one transaction that first checks the
  * lookup doc is free, so two users can never share a code.
+ *
+ * Returns null, writing nothing, when the profile doc doesn't exist. Pages call
+ * this under the cheap `getUser` verify, so a deleted account's still-unexpired
+ * session must not be able to recreate its profile or claim a code.
  */
-export async function ensureFriendCode(uid: string): Promise<string> {
+export async function ensureFriendCode(uid: string): Promise<string | null> {
   const existing = (await profileRef(uid).get()).get("friendCode");
   if (typeof existing === "string") return existing;
 
@@ -47,6 +54,7 @@ export async function ensureFriendCode(uid: string): Promise<string> {
         profileRef(uid),
         friendCodeRef(candidate),
       );
+      if (!profile.exists) return NO_PROFILE;
       // A concurrent request (e.g. two tabs) may have minted one already.
       const current = profile.get("friendCode");
       if (typeof current === "string") return current;
@@ -56,6 +64,7 @@ export async function ensureFriendCode(uid: string): Promise<string> {
       transaction.set(profileRef(uid), { friendCode: candidate }, { merge: true });
       return candidate;
     });
+    if (code === NO_PROFILE) return null;
     if (code) return code;
   }
 

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getUser } from "@/lib/auth";
+import { getUserCheckingRevocation } from "@/lib/auth";
 import {
   ALLOWED_PHOTO_TYPES_LABEL,
   MAX_PHOTO_SIZE_BYTES,
@@ -42,7 +42,7 @@ async function deletePhotoQuietly(path: string, context: string): Promise<void> 
 
 /** Saves the current user's display name; a blank name clears it. */
 export async function updateDisplayName(raw: string): Promise<UpdateDisplayNameResult> {
-  const user = await getUser();
+  const user = await getUserCheckingRevocation();
   if (!user) {
     return { ok: false, error: SIGN_IN_ERROR };
   }
@@ -64,7 +64,7 @@ export async function updateDisplayName(raw: string): Promise<UpdateDisplayNameR
 
 /** Uploads (or replaces) the current user's profile picture. */
 export async function uploadProfilePhoto(formData: FormData): Promise<UploadProfilePhotoResult> {
-  const user = await getUser();
+  const user = await getUserCheckingRevocation();
   if (!user) {
     return { ok: false, error: SIGN_IN_ERROR };
   }
@@ -122,7 +122,7 @@ export async function uploadProfilePhoto(formData: FormData): Promise<UploadProf
 
 /** Removes the current user's profile picture (custom and provider), falling back to the initial avatar. */
 export async function removeProfilePhoto(): Promise<RemoveProfilePhotoResult> {
-  const user = await getUser();
+  const user = await getUserCheckingRevocation();
   if (!user) {
     return { ok: false, error: SIGN_IN_ERROR };
   }
