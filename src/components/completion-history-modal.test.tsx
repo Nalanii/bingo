@@ -771,20 +771,101 @@ describe("CompletionHistoryModal", () => {
     expect(mockUploadPhoto).not.toHaveBeenCalled();
   });
 
-  it("shows a remove button once a photo exists, and removes it on click", async () => {
-    mockGetHistory.mockResolvedValue({
-      ok: true,
-      entries: [{ ...baseEntry, photoUrl: "https://storage.example/photo.png" }],
+  describe("removing a photo", () => {
+    const photoEntry: CompletionHistoryEntry = {
+      ...baseEntry,
+      photoUrl: "https://storage.example/photo.png",
+    };
+
+    async function openRemoveConfirm(entry: CompletionHistoryEntry = photoEntry) {
+      mockGetHistory.mockResolvedValue({ ok: true, entries: [entry] });
+      mockRemovePhoto.mockResolvedValue({ ok: true });
+      renderModal();
+      await getControls();
+      expect(await screen.findByAltText("Photo for entry 1")).toBeInTheDocument();
+      const removeButton = screen.getByRole("button", { name: "Remove photo" });
+      // fireEvent.click doesn't move focus like a real tap does, so do it explicitly.
+      removeButton.focus();
+      fireEvent.click(removeButton);
+      return { removeButton };
+    }
+
+    it("asks first, naming the square and the entry date, without removing yet", async () => {
+      await openRemoveConfirm();
+
+      const confirm = screen.getByRole("alertdialog", { name: "Remove photo?" });
+      expect(confirm).toHaveTextContent(
+        `Remove the photo from your ${square.label} entry (August 1, 2026)? This can't be undone.`,
+      );
+      expect(mockRemovePhoto).not.toHaveBeenCalled();
+      expect(screen.getByAltText("Photo for entry 1")).toBeInTheDocument();
     });
-    mockRemovePhoto.mockResolvedValue({ ok: true });
-    renderModal();
-    await getControls();
 
-    expect(await screen.findByAltText("Photo for entry 1")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+    it("says the entry is undated when it has no date", async () => {
+      await openRemoveConfirm({ ...photoEntry, completedAt: null });
 
-    await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledWith(cardId, square.id, "entry-1"));
-    await waitFor(() => expect(screen.queryByAltText("Photo for entry 1")).not.toBeInTheDocument());
+      expect(screen.getByRole("alertdialog", { name: "Remove photo?" })).toHaveTextContent(
+        `Remove the photo from your undated ${square.label} entry? This can't be undone.`,
+      );
+    });
+
+    it("keeps the photo and returns focus to Remove when cancelled", async () => {
+      const { removeButton } = await openRemoveConfirm();
+
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+      expect(mockRemovePhoto).not.toHaveBeenCalled();
+      expect(screen.getByAltText("Photo for entry 1")).toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(removeButton).toHaveFocus();
+    });
+
+    it("keeps the photo and returns focus to Remove on Escape", async () => {
+      const { removeButton } = await openRemoveConfirm();
+
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+      expect(mockRemovePhoto).not.toHaveBeenCalled();
+      expect(screen.getByAltText("Photo for entry 1")).toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(removeButton).toHaveFocus();
+    });
+
+    it("returns focus to Remove when the removal fails", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { removeButton } = await openRemoveConfirm();
+      mockRemovePhoto.mockImplementation(
+        () => new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: "Nope" }), 50)),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+      expect(await screen.findByText("Nope")).toBeInTheDocument();
+      await waitFor(() => expect(removeButton).toHaveFocus());
+      expect(screen.getByAltText("Photo for entry 1")).toBeInTheDocument();
+    });
+
+    it("removes the photo once confirmed, keeping focus inside the modal", async () => {
+      await openRemoveConfirm();
+      // Resolve after a delay so the removal lands in its own commit, as a real round trip does.
+      mockRemovePhoto.mockImplementation(
+        () => new Promise((resolve) => setTimeout(() => resolve({ ok: true }), 50)),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+      await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(1));
+      expect(mockRemovePhoto).toHaveBeenCalledWith(cardId, square.id, "entry-1");
+      await waitFor(() =>
+        expect(screen.queryByAltText("Photo for entry 1")).not.toBeInTheDocument(),
+      );
+      expect(await screen.findByText("Saved")).toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(document.body).not.toHaveFocus();
+      expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+    });
   });
 
   it("shows an error message when the upload action fails", async () => {

@@ -22,7 +22,7 @@ import {
   isValidDateInputValue,
   todayDateInputValue,
 } from "@/lib/date-input";
-import { NO_DATE_LABEL } from "@/lib/format-completion-date";
+import { NO_DATE_LABEL, formatCompletionDate } from "@/lib/format-completion-date";
 import { photoTypeError, preparePhotoForUpload } from "@/lib/prepare-photo";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
@@ -60,8 +60,8 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
 /**
  * Modal dialog listing a square's completion history. Every edit saves on
  * its own: a date as soon as a valid one is picked, a note after a short
- * pause in typing (or on blur), and a photo on pick or remove. Owns its own
- * fetch/loading/error/save state.
+ * pause in typing (or on blur), and a photo on pick, or on remove once confirmed.
+ * Owns its own fetch/loading/error/save state.
  */
 export function CompletionHistoryModal({
   cardId,
@@ -89,6 +89,8 @@ export function CompletionHistoryModal({
   const [rowSaved, setRowSaved] = useState<Record<string, boolean>>({});
 
   const [showUndoConfirm, setShowUndoConfirm] = useState(false);
+  /** The entry whose photo the user tapped Remove on, awaiting confirmation. */
+  const [pendingPhotoRemoval, setPendingPhotoRemoval] = useState<string | null>(null);
   const { state, requestClose } = useExitAnimation();
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -107,10 +109,29 @@ export function CompletionHistoryModal({
   /** Bumped per date save, so a slower earlier save can't overwrite a newer one's result. */
   const dateSaveSeq = useRef<Record<string, number>>({});
   const closingRef = useRef(false);
+  /** The entry id of a confirmed photo removal in flight, so focus can be rescued once it settles. */
+  const refocusAfterRemovalRef = useRef<string | null>(null);
 
   useEffect(() => {
     entriesRef.current = entries;
   }, [entries]);
+
+  // The confirm dialog can't hand focus back to the Remove button (it is
+  // disabled while the delete runs, then unmounts with the photo), so once the
+  // removal settles, keep focus inside this modal rather than letting it drop to <body>:
+  // on that entry's Remove button if it survived (a failed removal), else the dialog.
+  useEffect(() => {
+    const entryId = refocusAfterRemovalRef.current;
+    if (!entryId) return;
+    if (Object.values(photoUploading).some(Boolean)) return;
+    refocusAfterRemovalRef.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const removeButton = dialogRef.current?.querySelector<HTMLElement>(
+      `[data-remove-photo-for="${entryId}"]`,
+    );
+    (removeButton ?? dialogRef.current)?.focus();
+  }, [photoUploading, entries]);
 
   useEffect(() => {
     const savedTimeouts = rowSavedTimeouts.current;
@@ -440,6 +461,10 @@ export function CompletionHistoryModal({
     }
   }
 
+  const pendingEntry = pendingPhotoRemoval
+    ? entries?.find((entry) => entry.id === pendingPhotoRemoval)
+    : undefined;
+
   return (
     <div
       className={cn(
@@ -642,9 +667,10 @@ export function CompletionHistoryModal({
                                 <button
                                   type="button"
                                   title="Remove photo"
+                                  data-remove-photo-for={entry.id}
                                   className="text-destructive hover:bg-card focus-visible:ring-ring focus-visible:ring-offset-background relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] transition-colors after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
                                   disabled={photoUploading[entry.id]}
-                                  onClick={() => handleRemovePhoto(entry.id)}
+                                  onClick={() => setPendingPhotoRemoval(entry.id)}
                                 >
                                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                                   <span className="sr-only">Remove photo</span>
@@ -739,6 +765,36 @@ export function CompletionHistoryModal({
           onConfirm={() => {
             setShowUndoConfirm(false);
             onUndo();
+          }}
+        />
+      )}
+
+      {pendingPhotoRemoval && (
+        <ConfirmDialog
+          ariaLabel="Remove photo?"
+          message={
+            <>
+              Remove the photo from your{" "}
+              {pendingEntry?.completedAt ? (
+                <>
+                  <span className="font-bold">{square.label}</span> entry (
+                  {formatCompletionDate(pendingEntry.completedAt)})
+                </>
+              ) : (
+                <>
+                  undated <span className="font-bold">{square.label}</span> entry
+                </>
+              )}
+              ? This can&apos;t be undone.
+            </>
+          }
+          confirmLabel="Remove"
+          zIndexClassName="z-[60]"
+          onCancel={() => setPendingPhotoRemoval(null)}
+          onConfirm={() => {
+            setPendingPhotoRemoval(null);
+            refocusAfterRemovalRef.current = pendingPhotoRemoval;
+            void handleRemovePhoto(pendingPhotoRemoval);
           }}
         />
       )}
