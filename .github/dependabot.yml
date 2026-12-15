@@ -17,6 +17,12 @@ updates:
       # Remove once eslint-config-next widens its typescript peer range.
       - dependency-name: typescript
         versions: [">=6.1.0"]
+      # firebase-admin 14 pulls in jwks-rsa 4, which require()s the ESM-only
+      # jose 6. Vercel's function runtime can't require() ES modules
+      # (ERR_REQUIRE_ESM), which took down every route that loads the Admin
+      # SDK. Remove once Vercel runs a Node version that supports it.
+      - dependency-name: firebase-admin
+        versions: [">=14.0.0"]
     groups:
       # One PR for all non-breaking bumps; majors still get their own PRs.
       minor-and-patch:
