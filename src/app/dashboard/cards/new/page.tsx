@@ -6,9 +6,8 @@ import { saveCard } from "./actions";
 
 export default async function NewCardPage() {
   const user = await getUser();
-  // The proxy only gates /dashboard paths by cookie validity, so this keeps the
-  // page safe if it's reached another way. Redirect defensively instead of
-  // silently rendering an empty state.
+  // The proxy only checks that a session cookie exists, so this is the real
+  // check: an invalid or expired cookie gets here and is sent back to sign in.
   if (!user) redirect("/");
 
   return (

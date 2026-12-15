@@ -14,10 +14,10 @@ Browser ──► Next.js (App Router, on Vercel)
 - **Next.js** renders everything. Public marketing lives at `/`; the signed-in
   app lives under `/dashboard`.
 - **Firebase Auth** handles Google and email-link sign-in. The client SDK
-  signs the user in, then a session cookie is minted server-side and verified
-  on every request by
-  `src/proxy.ts` (Node.js runtime — Next.js's post-16 name for what used to be
-  `middleware.ts`).
+  signs the user in, then a session cookie is minted server-side. Every
+  dashboard page and Server Action verifies it with the Admin SDK (see
+  `src/lib/auth.ts`); `src/proxy.ts` (Node.js runtime — Next.js's post-16 name
+  for what used to be `middleware.ts`) only checks that it exists.
 - **Firestore, via the Admin SDK, is the only way we touch the database** —
   there is no client-side Firestore SDK usage anywhere in the app.
 
@@ -64,10 +64,14 @@ Browser ──► Next.js (App Router, on Vercel)
    exception is after [account deletion](#account-deletion): the old `uid` is
    gone, so signing in again with the same Google account or email mints a new
    `uid` and a brand-new, empty account.
-4. `src/proxy.ts` guards `/dashboard/*`: no valid session cookie → redirect to
-   `/`. `dashboard/page.tsx` also redirects defensively if `getUser()` returns
-   null (closes a narrow gap where a revoked-but-unexpired cookie passes the
-   proxy's check but fails the stricter revocation check inside `getUser()`).
+4. `src/proxy.ts` gives `/dashboard/*` an optimistic check: no session cookie
+   → redirect to `/?signin=1`, with a `next` link back to deeper paths. It
+   doesn't verify the cookie and must not import the Admin SDK: on Vercel the
+   proxy runs as its own function, where Turbopack's external `firebase-admin`
+   module fails to load, and a throwing proxy makes every route a 500. The real
+   check is in each page (`getUser()`, or the card access helpers in
+   `src/lib/cards/access.ts`), which redirects to `/` when the cookie is
+   missing, invalid or expired.
 5. Sign out calls Firebase's client `signOut()` and sends a `DELETE` to
    `/api/auth/session`, which clears the cookie and revokes refresh tokens.
 

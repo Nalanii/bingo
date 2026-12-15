@@ -40,9 +40,9 @@ async function readSessionUser(checkRevoked: boolean, caller: string): Promise<S
  * Returns the currently authenticated user from the session cookie, or null.
  * Use for page renders and read-only Server Actions.
  *
- * Verifies the signature and expiry locally against cached public keys (the
- * same strength as `src/proxy.ts`), with no network call, so every page render
- * stays fast. The trade-off: a revoked-but-unexpired session cookie can still
+ * Verifies the signature and expiry locally against cached public keys, with
+ * no network call, so every page render stays fast. (`src/proxy.ts` only
+ * checks that the cookie exists, so this is the real check for page renders.) The trade-off: a revoked-but-unexpired session cookie can still
  * read pages until it expires. Anything that writes must use
  * `getUserCheckingRevocation` instead. Sign-out (`DELETE /api/auth/session`)
  * both clears the cookie and revokes the user's tokens. A write that runs
