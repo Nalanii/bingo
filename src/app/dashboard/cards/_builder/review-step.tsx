@@ -9,7 +9,7 @@ import type { PositionedSquareDraft } from "./positions";
 import type { CardSettings, SaveCardResult } from "./types";
 
 type ReviewSquare =
-  | (PositionedSquareDraft & { isFreeSpace?: false })
+  | (PositionedSquareDraft & { isFreeSpace?: false; isCustomFreeSpace?: boolean })
   | { position: number; label: string; isFreeSpace: true };
 
 export function ReviewStep({
@@ -28,16 +28,23 @@ export function ReviewStep({
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
 
-  const allSquares: ReviewSquare[] = settings.hasFreeSpace
-    ? [
+  const isCustom = settings.hasFreeSpace && settings.customFreeSpaceLabel !== null;
+  const centerPosition = freeSpacePosition(settings.gridSize);
+
+  const allSquares: ReviewSquare[] = !settings.hasFreeSpace
+    ? squares
+    : [
         ...squares,
-        {
-          position: freeSpacePosition(settings.gridSize),
-          label: "Free space",
-          isFreeSpace: true,
-        },
-      ]
-    : squares;
+        settings.customFreeSpaceLabel !== null
+          ? {
+              position: centerPosition,
+              label: settings.customFreeSpaceLabel,
+              kind: "CHECK",
+              goal: 1,
+              isCustomFreeSpace: true,
+            }
+          : { position: centerPosition, label: "Free space", isFreeSpace: true },
+      ];
 
   // Sorted by position so RANDOM cards show their shuffled grid order, not
   // entry order.
@@ -64,8 +71,9 @@ export function ReviewStep({
       <CardContent className="flex flex-col gap-4">
         <p className="text-muted-foreground">
           Card &ldquo;{settings.name}&rdquo; · {settings.gridSize}×{settings.gridSize} · Free space{" "}
-          {settings.hasFreeSpace ? "on" : "off"} · {settings.layout === "RANDOM" ? "Random" : "Set"}{" "}
-          order · {settings.visibleToFriends ? "Visible to friends" : "Hidden from friends"}
+          {isCustom ? "custom" : settings.hasFreeSpace ? "on" : "off"} ·{" "}
+          {settings.layout === "RANDOM" ? "Random" : "Set"} order ·{" "}
+          {settings.visibleToFriends ? "Visible to friends" : "Hidden from friends"}
         </p>
         <BingoGridPreview gridSize={settings.gridSize} squares={orderedSquares} />
         {error ? (

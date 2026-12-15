@@ -20,6 +20,7 @@ describe("ReviewStep", () => {
       hasFreeSpace: false,
       layout: "RANDOM",
       visibleToFriends: true,
+      customFreeSpaceLabel: null,
     };
 
     render(<ReviewStep settings={settings} squares={squares} onBack={vi.fn()} onSave={vi.fn()} />);
@@ -41,6 +42,7 @@ describe("ReviewStep", () => {
       hasFreeSpace: false,
       layout: "RANDOM",
       visibleToFriends: true,
+      customFreeSpaceLabel: null,
     };
 
     render(<ReviewStep settings={settings} squares={squares} onBack={vi.fn()} onSave={vi.fn()} />);
@@ -48,5 +50,25 @@ describe("ReviewStep", () => {
     expect(screen.getByText("First")).toBeInTheDocument();
     expect(screen.getByText("Second")).toBeInTheDocument();
     expect(screen.getByText("Third")).toBeInTheDocument();
+  });
+
+  it("summarizes a custom free space and shows its text in the center", () => {
+    const squares: PositionedSquareDraft[] = [
+      { label: "Only", kind: "CHECK", goal: 1, position: 0 },
+    ];
+    const settings: CardSettings = {
+      name: "Test card",
+      gridSize: 3,
+      hasFreeSpace: true,
+      layout: "SET",
+      visibleToFriends: true,
+      customFreeSpaceLabel: "Run a marathon",
+    };
+
+    render(<ReviewStep settings={settings} squares={squares} onBack={vi.fn()} onSave={vi.fn()} />);
+
+    expect(screen.getByText(/Free space custom/)).toBeInTheDocument();
+    expect(screen.getByText("Run a marathon")).toBeInTheDocument();
+    expect(screen.queryByText("Free space")).not.toBeInTheDocument();
   });
 });

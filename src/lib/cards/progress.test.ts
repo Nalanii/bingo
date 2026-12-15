@@ -217,6 +217,38 @@ describe("computeCardProgressFromCounts", () => {
   });
 });
 
+describe("custom free space center", () => {
+  // 3x3 grid: the custom center (position 4) is a regular CHECK square.
+  const squares = [0, 1, 2, 3, 5, 6, 7, 8]
+    .map((position) => square({ id: `s${position}`, position }))
+    .concat(square({ id: "center", position: 4, isCustomFreeSpace: true }));
+
+  it("counts the center in the total and is not done without completions", () => {
+    const result = computeCardProgress(3, squares, []);
+    expect(result).toMatchObject({ completedCount: 0, totalCount: 9, hasBingo: false });
+  });
+
+  it("completes a bingo line once the center is checked", () => {
+    const diagonal = ["s0", "s8"].map(completion);
+    expect(computeCardProgress(3, squares, diagonal).hasBingo).toBe(false);
+    const result = computeCardProgress(3, squares, [...diagonal, completion("center")]);
+    expect(result.hasBingo).toBe(true);
+    expect(result.completedCount).toBe(3);
+  });
+
+  it("only registers a blackout once the center is checked", () => {
+    const others = squares.filter((sq) => sq.id !== "center").map((sq) => completion(sq.id));
+    expect(computeCardProgress(3, squares, others).isBlackout).toBe(false);
+    const result = computeCardProgress(3, squares, [...others, completion("center")]);
+    expect(result).toMatchObject({ completedCount: 9, totalCount: 9, isBlackout: true });
+  });
+
+  it("behaves the same from precomputed counts", () => {
+    const result = computeCardProgressFromCounts(3, squares, { s2: 1, s6: 1, center: 1 });
+    expect(result).toMatchObject({ completedCount: 3, totalCount: 9, hasBingo: true });
+  });
+});
+
 describe("buildGridCompletionState latestCompletionDates", () => {
   const squares = [
     square({ id: "a", position: 0 }),

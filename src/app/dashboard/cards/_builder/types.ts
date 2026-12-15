@@ -7,7 +7,15 @@ export type CardSettings = {
   layout: "RANDOM" | "SET";
   /** Whether friends can peek at the card (read-only). On by default. */
   visibleToFriends: boolean;
+  /**
+   * User-written text for the center square. `null` means a standard free
+   * space (or no free space at all).
+   */
+  customFreeSpaceLabel: string | null;
 };
+
+/** Maximum length of a square label (and the custom free space text). */
+export const LABEL_MAX_LENGTH = 128;
 
 export type SquareDraft = {
   label: string;
@@ -19,6 +27,20 @@ export type SquareDraft = {
 // success arm here only ever completes via `void` when a caller doesn't
 // redirect (there currently is none, but the type stays honest about it).
 export type SaveCardResult = { ok: false; error: string } | void;
+
+/**
+ * Validates the custom free space text, shared between the create and update
+ * server actions. Returns an error message, or null if the text is valid.
+ */
+export function validateCustomFreeSpaceLabel(label: unknown): string | null {
+  if (typeof label !== "string" || !label.trim()) {
+    return "Give your custom free space some text.";
+  }
+  if (label.trim().length > LABEL_MAX_LENGTH) {
+    return "Custom free space text is too long.";
+  }
+  return null;
+}
 
 /**
  * Validates a square's kind/goal pairing, shared between the create and

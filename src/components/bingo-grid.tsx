@@ -626,6 +626,14 @@ function BingoSquareCell({
     </button>
   );
 
+  // Small star centered above a custom center square's label, echoing the
+  // standard free space's layout so it reads as the centerpiece.
+  const customMarker = square.isCustomFreeSpace ? (
+    <span aria-hidden="true" className="shrink-0 text-xs leading-none sm:text-sm">
+      🌟
+    </span>
+  ) : null;
+
   // A sticker-style badge straddling the square's top-right corner, so it
   // never sits on top of the label text the way an inset checkmark did. The
   // grid's wrapper leaves room for the part that hangs outside the square.
@@ -726,8 +734,17 @@ function BingoSquareCell({
 
   // 3 lines (not 4) below sm: a 4-line label plus the history icon doesn't
   // fit a mobile-width square. The full label is still reachable via the
-  // truncation tooltip.
-  const content = renderLabel("line-clamp-3 sm:line-clamp-4", "text-[0.65rem] sm:text-xs");
+  // truncation tooltip. A custom center square loses one more line to the
+  // star above its label.
+  const content = (
+    <>
+      {customMarker}
+      {renderLabel(
+        square.isCustomFreeSpace ? "line-clamp-2 sm:line-clamp-3" : "line-clamp-3 sm:line-clamp-4",
+        "text-[0.65rem] sm:text-xs",
+      )}
+    </>
+  );
 
   if (!isCheckInteractive) {
     return <div className={sharedClassName}>{content}</div>;
@@ -771,7 +788,7 @@ function BingoSquareCell({
         type="button"
         className="focus-visible:ring-ring focus-visible:ring-offset-background flex w-full flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 aria-disabled:cursor-wait aria-disabled:opacity-70"
         aria-pressed={completed}
-        aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — ${completed ? "completed, tap to view" : "not completed, tap to log"}`}
+        aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label}${square.isCustomFreeSpace ? ", center goal" : ""} — ${completed ? "completed, tap to view" : "not completed, tap to log"}`}
         aria-disabled={pending}
         onClick={() => onCheckTap(square)}
       >

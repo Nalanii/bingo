@@ -79,6 +79,10 @@ export default async function DashboardPage() {
                 ? 0
                 : Math.round((progress.completedCount / progress.totalCount) * 100);
             const accentClass = ACCENT_CLASSES[index % ACCENT_CLASSES.length];
+            const hasCustomFreeSpace = card.squares.some((square) => square.isCustomFreeSpace);
+            const freeSpaceLabel = hasCustomFreeSpace
+              ? "Has a custom free space"
+              : "Has a free space";
 
             return (
               <Card
@@ -114,14 +118,14 @@ export default async function DashboardPage() {
                           <span aria-hidden="true" className="ml-1.5">
                             ·
                           </span>{" "}
-                          <Tooltip label="Has a free space">
+                          <Tooltip label={freeSpaceLabel}>
                             <span
                               role="img"
                               tabIndex={0}
                               className={META_ICON_CLASS}
-                              aria-label="Has a free space"
+                              aria-label={freeSpaceLabel}
                             >
-                              <span aria-hidden="true">⭐</span>
+                              <span aria-hidden="true">{hasCustomFreeSpace ? "🌟" : "⭐"}</span>
                             </span>
                           </Tooltip>
                         </>

@@ -39,6 +39,27 @@ describe("isSquareDone", () => {
   });
 });
 
+describe("custom free space center", () => {
+  const center = square({ id: "center", position: 4, isCustomFreeSpace: true });
+
+  it("is not done with zero completions and done once checked", () => {
+    expect(isSquareDone(center, new Set(), {})).toBe(false);
+    expect(isSquareDone(center, new Set(["center"]), {})).toBe(true);
+  });
+
+  it("counts toward the total and completed counts", () => {
+    const squares = [center, square({ id: "a", position: 0 })];
+    expect(computeClientProgress(squares, new Set(), {})).toEqual({
+      completedCount: 0,
+      totalCount: 2,
+    });
+    expect(computeClientProgress(squares, new Set(["center"]), {})).toEqual({
+      completedCount: 1,
+      totalCount: 2,
+    });
+  });
+});
+
 describe("computeClientProgress", () => {
   it("returns zero counts for an empty square list", () => {
     expect(computeClientProgress([], new Set(), {})).toEqual({ completedCount: 0, totalCount: 0 });

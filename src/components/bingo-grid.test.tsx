@@ -616,3 +616,52 @@ describe("BingoGrid", () => {
     expect(celebration).toHaveAttribute("data-variant", "blackout");
   });
 });
+
+describe("BingoGrid custom free space", () => {
+  beforeAll(() => {
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  });
+
+  const customSquares: Square[] = [
+    makeSquare("sq-a", 0, "Read a book"),
+    { ...makeSquare("sq-center", 1, "Run a marathon"), isCustomFreeSpace: true },
+    makeSquare("sq-b", 2, "Go swimming"),
+    makeSquare("sq-c", 3, "Bake bread"),
+  ];
+
+  function renderCustom(completed: string[] = []) {
+    render(
+      <BingoGrid
+        cardId={cardId}
+        gridSize={2}
+        squares={customSquares}
+        initialCompletedSquareIds={completed}
+        initialCounts={{}}
+        initialLatestCompletionDates={{}}
+      />,
+    );
+  }
+
+  it("renders the custom center as an interactive check square with a star marker", () => {
+    renderCustom();
+
+    expect(screen.queryByText("Free space")).not.toBeInTheDocument();
+    const button = screen.getByRole("button", {
+      name: /: Run a marathon, center goal — not completed/,
+    });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(button.parentElement?.textContent).toContain("🌟");
+  });
+
+  it("shows the custom center as done once completed", () => {
+    renderCustom(["sq-center"]);
+
+    expect(
+      screen.getByRole("button", { name: /: Run a marathon, center goal — completed/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+});

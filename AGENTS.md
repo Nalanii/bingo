@@ -45,7 +45,9 @@ fill each square with a goal, and complete them to score BINGO. See `README.md` 
 - Friends — `Profile.friendCode`, a `friendCodes/{code}` lookup, and mutual
   `profiles/{uid}/friends/{friendUid}` docs (see `src/lib/firestore/friends.ts`).
 - `Square` — `position` (fixed grid slot), `label`, `kind` (CHECK|COUNTER),
-  `goal` (CHECK == 1, COUNTER == N), `isFreeSpace`.
+  `goal` (CHECK == 1, COUNTER == N), `isFreeSpace`, `isCustomFreeSpace`.
+  `isCustomFreeSpace` marks the user-written center square on a card with a
+  free space; it is a normal CHECK square (`isFreeSpace: false`), not auto-done.
 - `Completion` — one log entry per completion step; `completedAt` and `note`
   are editable, and one photo may be attached (stored in Firebase Storage,
   referenced by `photoPath`). CHECK squares get one entry; COUNTER squares

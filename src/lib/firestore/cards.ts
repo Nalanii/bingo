@@ -12,6 +12,11 @@ export interface Square {
   kind: SquareKind;
   goal: number;
   isFreeSpace: boolean;
+  /**
+   * The user-written center square on a card with a free space. It is a regular
+   * CHECK square (not auto-done); missing means a standard square or free space.
+   */
+  isCustomFreeSpace?: boolean;
 }
 
 export interface Card {

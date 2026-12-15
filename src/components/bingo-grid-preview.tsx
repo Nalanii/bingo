@@ -8,6 +8,7 @@ export type PreviewSquare =
       isFreeSpace?: false;
       kind: "CHECK" | "COUNTER";
       goal: number;
+      isCustomFreeSpace?: boolean;
     };
 
 /**
@@ -70,7 +71,17 @@ function BingoPreviewCell({ square }: { square: PreviewSquare | undefined }) {
 
   return (
     <div className={sharedClassName}>
-      <span className="line-clamp-4 text-[0.65rem] leading-tight font-medium break-words sm:text-xs">
+      {square.isCustomFreeSpace && (
+        <span aria-hidden="true" className="shrink-0 text-xs leading-none sm:text-sm">
+          🌟
+        </span>
+      )}
+      <span
+        className={cn(
+          square.isCustomFreeSpace ? "line-clamp-3" : "line-clamp-4",
+          "text-[0.65rem] leading-tight font-medium break-words sm:text-xs",
+        )}
+      >
         {square.label}
       </span>
       {square.kind === "COUNTER" && (

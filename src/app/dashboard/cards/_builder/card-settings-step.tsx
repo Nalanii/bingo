@@ -8,7 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { isValidGridSize } from "@/lib/cards/grid";
-import type { CardSettings } from "./types";
+import { LABEL_MAX_LENGTH, type CardSettings } from "./types";
 
 const NAME_MAX_LENGTH = 128;
 
@@ -26,22 +26,29 @@ export function CardSettingsStep({
   const [hasFreeSpace, setHasFreeSpace] = React.useState(defaultValues.hasFreeSpace);
   const [layout, setLayout] = React.useState(defaultValues.layout);
   const [visibleToFriends, setVisibleToFriends] = React.useState(defaultValues.visibleToFriends);
+  const [customOn, setCustomOn] = React.useState(defaultValues.customFreeSpaceLabel !== null);
+  const [customLabel, setCustomLabel] = React.useState(defaultValues.customFreeSpaceLabel ?? "");
   const [nameError, setNameError] = React.useState<string | null>(null);
+  const [customError, setCustomError] = React.useState<string | null>(null);
 
   const locked = mode === "edit";
+  const customActive = hasFreeSpace && customOn;
 
   const handleNext = () => {
     const trimmedName = name.trim();
-    if (!trimmedName) {
-      setNameError("Give your card a name");
-      return;
-    }
+    const trimmedLabel = customLabel.trim();
+    const missingName = !trimmedName;
+    const missingLabel = customActive && !trimmedLabel;
+    if (missingName) setNameError("Give your card a name");
+    if (missingLabel) setCustomError("Write your center square's goal");
+    if (missingName || missingLabel) return;
     onComplete({
       name: trimmedName,
       gridSize,
       hasFreeSpace,
       layout,
       visibleToFriends,
+      customFreeSpaceLabel: customActive ? trimmedLabel : null,
     });
   };
 
@@ -123,9 +130,62 @@ export function CardSettingsStep({
           </Tooltip>
         </div>
 
+        {hasFreeSpace ? (
+          <div className="border-border -mt-3 ml-2 flex flex-col gap-3 border-l-2 pl-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col gap-0.5">
+                <label htmlFor="custom-free-space" className="text-sm font-semibold">
+                  Custom free space
+                </label>
+                <p className="text-muted-foreground text-sm">Make the center your own big goal.</p>
+              </div>
+              <Tooltip
+                label={
+                  locked ? "Custom free space can't be changed after a card is created" : undefined
+                }
+              >
+                <Switch
+                  id="custom-free-space"
+                  checked={customOn}
+                  onChange={(next) => {
+                    setCustomOn(next);
+                    if (!next) setCustomError(null);
+                  }}
+                  disabled={locked}
+                  aria-label="Custom free space"
+                  aria-describedby={locked ? "settings-locked-note" : undefined}
+                />
+              </Tooltip>
+            </div>
+            {customOn ? (
+              <div className="flex flex-col gap-2">
+                <label htmlFor="custom-free-space-label" className="text-sm font-semibold">
+                  Center square
+                </label>
+                <Input
+                  id="custom-free-space-label"
+                  value={customLabel}
+                  maxLength={LABEL_MAX_LENGTH}
+                  placeholder="Run a marathon"
+                  onChange={(event) => {
+                    setCustomLabel(event.target.value);
+                    if (customError) setCustomError(null);
+                  }}
+                />
+                {customError ? (
+                  <p role="alert" className="text-destructive text-sm">
+                    {customError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         {locked ? (
           <p id="settings-locked-note" className="text-muted-foreground text-sm">
-            Grid size and free space can&rsquo;t be changed after a card is created.
+            Grid size, free space, and custom free space can&rsquo;t be changed after a card is
+            created.
           </p>
         ) : null}
 

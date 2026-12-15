@@ -9,6 +9,7 @@ import {
 } from "@/lib/firestore/cards";
 import type { PositionedSquareDraft } from "../../_builder/positions";
 import {
+  validateCustomFreeSpaceLabel,
   validateSquareKindAndGoal,
   type CardSettings,
   type SaveCardResult,
@@ -34,7 +35,24 @@ export async function updateCard(
     return { ok: false, error: "Invalid friend visibility." };
   }
 
-  const existingSquares = card.squares.filter((square) => !square.isFreeSpace);
+  const customSquare = card.squares.find((square) => square.isCustomFreeSpace);
+  let customLabel: string | null = null;
+  if (customSquare) {
+    const customError = validateCustomFreeSpaceLabel(settings.customFreeSpaceLabel);
+    if (customError) {
+      return { ok: false, error: customError };
+    }
+    customLabel = (settings.customFreeSpaceLabel as string).trim();
+  } else if (
+    settings.customFreeSpaceLabel !== null &&
+    settings.customFreeSpaceLabel !== undefined
+  ) {
+    return { ok: false, error: "Free space can't be changed after a card is created." };
+  }
+
+  const existingSquares = card.squares.filter(
+    (square) => !square.isFreeSpace && !square.isCustomFreeSpace,
+  );
   const existingPositions = new Set(existingSquares.map((square) => square.position));
 
   if (squares.length !== existingSquares.length) {
@@ -80,6 +98,9 @@ export async function updateCard(
   const freeSpaceSquare = card.squares.find((square) => square.isFreeSpace);
   if (freeSpaceSquare) {
     updatedSquares.push(freeSpaceSquare);
+  }
+  if (customSquare && customLabel !== null) {
+    updatedSquares.push({ ...customSquare, label: customLabel });
   }
 
   try {

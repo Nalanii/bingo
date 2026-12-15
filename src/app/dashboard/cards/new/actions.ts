@@ -6,6 +6,7 @@ import { freeSpacePosition, isValidGridSize, squareCount } from "@/lib/cards/gri
 import { createCard, type Square } from "@/lib/firestore/cards";
 import type { PositionedSquareDraft } from "../_builder/positions";
 import {
+  validateCustomFreeSpaceLabel,
   validateSquareKindAndGoal,
   type CardSettings,
   type SaveCardResult,
@@ -32,6 +33,19 @@ export async function saveCard(
   }
   if (typeof settings.visibleToFriends !== "boolean") {
     return { ok: false, error: "Invalid friend visibility." };
+  }
+  const customLabel = settings.customFreeSpaceLabel ?? null;
+  if (customLabel !== null && typeof customLabel !== "string") {
+    return { ok: false, error: "Invalid custom free space." };
+  }
+  if (customLabel !== null) {
+    if (!settings.hasFreeSpace) {
+      return { ok: false, error: "A custom free space needs the free space turned on." };
+    }
+    const customError = validateCustomFreeSpaceLabel(customLabel);
+    if (customError) {
+      return { ok: false, error: customError };
+    }
   }
 
   const total = settings.gridSize * settings.gridSize;
@@ -77,14 +91,26 @@ export async function saveCard(
   }));
 
   if (settings.hasFreeSpace) {
-    builtSquares.push({
-      id: "free-space",
-      position: reservedPosition,
-      label: "Free space",
-      kind: "CHECK",
-      goal: 1,
-      isFreeSpace: true,
-    });
+    builtSquares.push(
+      customLabel !== null
+        ? {
+            id: "free-space",
+            position: reservedPosition,
+            label: customLabel.trim(),
+            kind: "CHECK",
+            goal: 1,
+            isFreeSpace: false,
+            isCustomFreeSpace: true,
+          }
+        : {
+            id: "free-space",
+            position: reservedPosition,
+            label: "Free space",
+            kind: "CHECK",
+            goal: 1,
+            isFreeSpace: true,
+          },
+    );
   }
 
   try {

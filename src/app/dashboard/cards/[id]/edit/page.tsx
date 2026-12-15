@@ -18,10 +18,11 @@ export default async function EditCardPage({ params }: { params: Promise<{ id: s
     hasFreeSpace: card.hasFreeSpace,
     layout: card.layout,
     visibleToFriends: card.visibleToFriends,
+    customFreeSpaceLabel: card.squares.find((square) => square.isCustomFreeSpace)?.label ?? null,
   };
 
   const initialSquares: PositionedSquareDraft[] = card.squares
-    .filter((square) => !square.isFreeSpace)
+    .filter((square) => !square.isFreeSpace && !square.isCustomFreeSpace)
     .sort((a, b) => a.position - b.position)
     .map((square) => ({
       label: square.label,

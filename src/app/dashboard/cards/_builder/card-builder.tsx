@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS: CardSettings = {
   hasFreeSpace: true,
   layout: "RANDOM",
   visibleToFriends: true,
+  customFreeSpaceLabel: null,
 };
 
 function toSquareDrafts(squares: PositionedSquareDraft[]): SquareDraft[] {

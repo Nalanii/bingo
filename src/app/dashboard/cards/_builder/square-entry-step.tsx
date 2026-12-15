@@ -6,9 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { squareCount } from "@/lib/cards/grid";
-import type { CardSettings, SquareDraft } from "./types";
+import { LABEL_MAX_LENGTH, type CardSettings, type SquareDraft } from "./types";
 
-const LABEL_MAX_LENGTH = 128;
 const DEFAULT_GOAL = 2;
 
 function seedSquares(settings: CardSettings, defaultValues: SquareDraft[]): SquareDraft[] {

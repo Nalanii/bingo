@@ -241,6 +241,28 @@ function ExportSquare({
         overflow: "hidden",
       }}
     >
+      {square.isCustomFreeSpace && (
+        // Matches the play grid's centerpiece marker, centered above the
+        // label; colors are untouched so the square still reads as not-done
+        // until it is completed. Absolutely positioned for the same reason as
+        // the footer below (satori mismeasures wrapped labels), and it sits
+        // above the label's budget (the middle 62% of the cell), so the two
+        // never overlap.
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            position: "absolute",
+            top: cellSize * 0.06,
+            left: 0,
+            width: cellSize,
+            fontSize: cellSize * 0.1,
+            lineHeight: 1,
+          }}
+        >
+          🌟
+        </div>
+      )}
       {square.isFreeSpace ? (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
           <div style={{ display: "flex", fontSize: cellSize * 0.24 }}>⭐</div>
