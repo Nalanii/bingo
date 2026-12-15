@@ -11,6 +11,12 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # typescript-eslint (via eslint-config-next) only supports
+      # typescript <6.1.0, so newer majors break `npm install` with ERESOLVE.
+      # Remove once eslint-config-next widens its typescript peer range.
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
     groups:
       # One PR for all non-breaking bumps; majors still get their own PRs.
       minor-and-patch:
