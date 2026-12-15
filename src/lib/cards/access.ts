@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getUser, getUserCheckingRevocation } from "@/lib/auth";
-import { getCard, type Card } from "@/lib/firestore/cards";
+import { getCard, getDraft, type Card, type DraftCard } from "@/lib/firestore/cards";
+import { STALE_DRAFT_ERROR } from "@/lib/cards/drafts";
 import { areFriends } from "@/lib/firestore/friends";
 
 /**
@@ -10,26 +11,52 @@ import { areFriends } from "@/lib/firestore/friends";
  *
  * Unauthenticated visitors redirect to `/`. A missing card and a card owned
  * by someone else both 404, so a guessed id can't be used to confirm
- * another user's card exists.
+ * another user's card exists. The owner's draft redirects to the draft
+ * builder, since a draft can't be played, edited or exported.
  */
 export async function getOwnedCardOrNotFound(cardId: string): Promise<Card> {
   const [user, card] = await Promise.all([getUser(), getCard(cardId)]);
   if (!user) redirect("/");
   if (!card || card.ownerId !== user.uid) notFound();
+  if (card.status === "DRAFT") redirect(`/dashboard/cards/${card.id}/draft`);
 
   return card;
 }
 
 /**
+ * Resolves the current user's draft for the draft builder page, or
+ * redirects/404s. Signed-out visitors redirect to `/`. If the id is an
+ * ACTIVE card the user owns, they're sent to its play view; a missing card,
+ * someone else's card and someone else's draft all 404.
+ */
+export async function getOwnedDraftOrNotFound(cardId: string): Promise<DraftCard> {
+  const [user, draft] = await Promise.all([getUser(), getDraft(cardId)]);
+  if (!user) redirect("/");
+
+  if (!draft) {
+    const card = await getCard(cardId);
+    if (card && card.ownerId === user.uid && card.status === "ACTIVE") {
+      redirect(`/dashboard/cards/${cardId}/play`);
+    }
+    notFound();
+  }
+  if (draft.ownerId !== user.uid) notFound();
+
+  return draft;
+}
+
+/**
  * Whether a viewer may see a card read-only: always for its owner, otherwise
  * only for the owner's friends, and only while the owner keeps it visible to
- * friends. Pure so the rule is unit-tested in one place.
+ * friends. A draft is never shown to anyone, owner included (the owner edits
+ * it in the draft builder). Pure so the rule is unit-tested in one place.
  */
 export function canViewCard(
-  card: Pick<Card, "ownerId" | "visibleToFriends">,
+  card: Pick<Card, "ownerId" | "visibleToFriends" | "status">,
   viewerUid: string,
   viewerIsOwnersFriend: boolean,
 ): boolean {
+  if (card.status === "DRAFT") return false;
   if (card.ownerId === viewerUid) return true;
   return viewerIsOwnersFriend && card.visibleToFriends;
 }
@@ -92,7 +119,31 @@ export async function getOwnedCard(cardId: string): Promise<OwnedCardResult> {
     return { ok: false, error: "Card not found." };
   }
 
+  if (card.status === "DRAFT") {
+    return { ok: false, error: "This card is still a draft." };
+  }
+
   return { ok: true, card };
+}
+
+export type OwnedDraftResult = { ok: true; draft: DraftCard } | { ok: false; error: string };
+
+/**
+ * Resolves the current user's draft for a Server Action. A missing draft,
+ * someone else's, and a published card all return the same stale-draft error,
+ * which leaks nothing about whether the id exists.
+ */
+export async function getOwnedDraft(cardId: string): Promise<OwnedDraftResult> {
+  const [user, draft] = await Promise.all([getUserCheckingRevocation(), getDraft(cardId)]);
+  if (!user) {
+    return { ok: false, error: "You need to sign in to do that." };
+  }
+
+  if (!draft || draft.ownerId !== user.uid) {
+    return { ok: false, error: STALE_DRAFT_ERROR };
+  }
+
+  return { ok: true, draft };
 }
 
 /**

@@ -2,7 +2,7 @@ import { Card, CardContent } from "@/components/ui/card";
 
 /**
  * Suspense fallback for the `/dashboard` card list, shown while
- * `listCardsByOwner`/`getCompletionCountsBySquare` are in flight. Shape-matches the real
+ * `listCardsAndDraftsByOwner`/`getCompletionCountsBySquare` are in flight. Shape-matches the real
  * layout in `page.tsx` (title/button bar + a grid of card tiles) so there's
  * no layout shift once the real content arrives.
  */

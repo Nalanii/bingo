@@ -18,14 +18,21 @@ export function ReviewStep({
   squares,
   onBack,
   onSave,
+  onSaveDraft,
+  publishing = false,
 }: {
   mode?: "create" | "edit";
   settings: CardSettings;
   squares: PositionedSquareDraft[];
   onBack: () => void;
   onSave: (settings: CardSettings, squares: PositionedSquareDraft[]) => Promise<SaveCardResult>;
+  /** Provided in create mode only; shows a Save draft button. */
+  onSaveDraft?: () => Promise<SaveCardResult>;
+  /** True when the card being saved started as a draft ("Publish card"). */
+  publishing?: boolean;
 }) {
   const [isPending, startTransition] = React.useTransition();
+  const [pendingAction, setPendingAction] = React.useState<"save" | "draft" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   const isCustom = settings.hasFreeSpace && settings.customFreeSpaceLabel !== null;
@@ -50,15 +57,28 @@ export function ReviewStep({
   // entry order.
   const orderedSquares = [...allSquares].sort((a, b) => a.position - b.position);
 
-  const handleSave = () => {
+  const run = (action: "save" | "draft", submit: () => Promise<SaveCardResult>) => {
     setError(null);
+    setPendingAction(action);
     startTransition(async () => {
-      const result = await onSave(settings, squares);
-      if (result && !result.ok) {
-        setError(result.error);
+      try {
+        const result = await submit();
+        if (result && !result.ok) {
+          setError(result.error);
+        }
+      } finally {
+        setPendingAction(null);
       }
     });
   };
+
+  const handleSave = () => run("save", () => onSave(settings, squares));
+  const handleSaveDraft = () => {
+    if (onSaveDraft) run("draft", onSaveDraft);
+  };
+
+  const saveLabel = mode === "edit" ? "Save changes" : publishing ? "Publish card" : "Save card";
+  const savingLabel = publishing ? "Publishing…" : "Saving…";
 
   return (
     <Card>
@@ -81,13 +101,29 @@ export function ReviewStep({
             {error}
           </p>
         ) : null}
-        <div className="flex justify-between">
-          <Button variant="outline" onClick={onBack} disabled={isPending} className="self-start">
+        <div className="flex flex-wrap justify-between gap-2">
+          <Button variant="outline" onClick={onBack} disabled={isPending}>
             ← Back
           </Button>
-          <Button onClick={handleSave} loading={isPending} className="self-end">
-            {isPending ? "Saving…" : mode === "edit" ? "Save changes" : "Save card"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {onSaveDraft ? (
+              <Button
+                variant="outline"
+                onClick={handleSaveDraft}
+                loading={isPending && pendingAction === "draft"}
+                disabled={isPending}
+              >
+                {isPending && pendingAction === "draft" ? "Saving…" : "Save draft"}
+              </Button>
+            ) : null}
+            <Button
+              onClick={handleSave}
+              loading={isPending && pendingAction === "save"}
+              disabled={isPending}
+            >
+              {isPending && pendingAction === "save" ? savingLabel : saveLabel}
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>

@@ -20,6 +20,7 @@ const VIEWER = "viewer-1";
 const card: Card = {
   id: "card-1",
   ownerId: OWNER,
+  status: "ACTIVE",
   name: "2026 goals",
   gridSize: 3,
   hasFreeSpace: false,

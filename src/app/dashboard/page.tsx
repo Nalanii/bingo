@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
-import { listCardsByOwner } from "@/lib/firestore/cards";
+import { listCardsAndDraftsByOwner } from "@/lib/firestore/cards";
+import { draftProgress } from "@/lib/cards/drafts";
+import { DeleteDraftButton } from "./delete-draft-button";
+import { deleteDraft } from "./cards/drafts/actions";
 import { getCompletionCountsBySquare } from "@/lib/firestore/completions";
 import { computeCardProgressFromCounts } from "@/lib/cards/progress";
 import { buttonVariants } from "@/components/ui/button";
@@ -22,13 +25,17 @@ const ACCENT_CLASSES = ["before:bg-primary", "before:bg-accent", "before:bg-succ
 const META_ICON_CLASS =
   "inline-flex items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
-export default async function DashboardPage() {
-  const user = await getUser();
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ draftSaved?: string | string[] }>;
+}) {
+  const [user, { draftSaved }] = await Promise.all([getUser(), searchParams]);
   // The proxy only checks that a session cookie exists, so this is the real
   // check: an invalid or expired cookie gets here and is sent back to sign in.
   if (!user) redirect("/");
 
-  const cards = await listCardsByOwner(user.uid);
+  const { cards, drafts } = await listCardsAndDraftsByOwner(user.uid);
   const progressByCardId = Object.fromEntries(
     await Promise.all(
       cards.map(async (card) => {
@@ -50,6 +57,15 @@ export default async function DashboardPage() {
         </Link>
       </div>
 
+      {draftSaved === "1" ? (
+        <p
+          role="status"
+          className="border-border bg-card text-card-foreground rounded-[var(--radius-md)] border-2 px-4 py-3 text-sm font-semibold shadow-[0_4px_0_0_rgba(0,0,0,0.15)]"
+        >
+          Draft saved! Come back whenever inspiration strikes. <span aria-hidden="true">✨</span>
+        </p>
+      ) : null}
+
       {cards.length === 0 ? (
         <Card className="[animation:fade-in_300ms_ease-out] border-dashed">
           <CardContent className="flex flex-col items-center gap-4 py-16 text-center">
@@ -62,7 +78,9 @@ export default async function DashboardPage() {
             <div>
               <CardTitle>No cards yet</CardTitle>
               <p className="text-muted-foreground mt-1">
-                Make your first bingo card and start chasing that line.
+                {drafts.length > 0
+                  ? "Finish a draft below or start a fresh card."
+                  : "Make your first bingo card and start chasing that line."}
               </p>
             </div>
             <Link href="/dashboard/cards/new" className={buttonVariants()}>
@@ -186,6 +204,46 @@ export default async function DashboardPage() {
           })}
         </div>
       )}
+
+      {drafts.length > 0 ? (
+        <section aria-labelledby="drafts-heading" className="flex flex-col gap-4">
+          <h2 id="drafts-heading" className="font-display text-2xl font-bold">
+            Drafts
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {drafts.map((draft) => {
+              const { filled, total } = draftProgress(draft);
+              return (
+                <Card key={draft.id} className="border-dashed">
+                  <CardContent className="flex flex-col gap-4 py-6">
+                    <div className="flex flex-col gap-1">
+                      <CardTitle className="truncate">{draft.name}</CardTitle>
+                      <p className="text-muted-foreground text-sm">
+                        {draft.gridSize}×{draft.gridSize} · {filled} of {total} squares
+                      </p>
+                    </div>
+                    <Link
+                      href={`/dashboard/cards/${draft.id}/draft`}
+                      aria-label={`Keep building ${draft.name}`}
+                      className={buttonVariants({
+                        variant: "primary",
+                        size: "md",
+                        className: "w-full",
+                      })}
+                    >
+                      Keep building
+                    </Link>
+                    <DeleteDraftButton
+                      draftName={draft.name}
+                      onDelete={deleteDraft.bind(null, draft.id)}
+                    />
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

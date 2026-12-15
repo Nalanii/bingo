@@ -41,7 +41,11 @@ fill each square with a goal, and complete them to score BINGO. See `README.md` 
 
 - `Profile` — one row per user, `id` mirrors the Firebase Auth `uid`.
 - `Card` — `name`, `gridSize` (3 or 5), `hasFreeSpace`, `layout` (RANDOM|SET),
-  `visibleToFriends` (missing = visible).
+  `visibleToFriends` (missing = visible), `status` (DRAFT|ACTIVE, missing =
+  ACTIVE). A DRAFT keeps its in-progress `draftSquares` (no positions), a
+  `customFreeSpaceLabel` (string, `""` while the custom free space is on with no
+  text yet, else null) and an empty `squares`; drafts are private and unplayable — friends, play, export
+  and completions all refuse them server-side (`src/lib/cards/access.ts`).
 - Friends — `Profile.friendCode`, a `friendCodes/{code}` lookup, and mutual
   `profiles/{uid}/friends/{friendUid}` docs (see `src/lib/firestore/friends.ts`).
 - `Square` — `position` (fixed grid slot), `label`, `kind` (CHECK|COUNTER),

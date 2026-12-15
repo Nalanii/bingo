@@ -134,6 +134,14 @@ user must type `DELETE`) → `deleteAccountAction` (`account-actions.ts`) →
 - **`cards/{cardId}.visibleToFriends`** — whether the owner's friends may
   view the card read-only. A missing field (cards saved before the setting
   existed) counts as visible.
+- **`cards/{cardId}.status`** — `DRAFT` or `ACTIVE`; a missing field counts as
+  `ACTIVE`. A draft stores its in-progress squares as `draftSquares` (no
+  positions, so they can be partly filled) and leaves `squares` empty. It also
+  stores `customFreeSpaceLabel` (a string, `""` while the custom free space is
+  on with no text yet, else null). Drafts
+  are private to the owner and unplayable: the card access helpers in
+  `src/lib/cards/access.ts` refuse them for friends, play, export and
+  completions. Finishing a draft assigns positions and flips it to `ACTIVE`.
 - **`profiles/{uid}.friendCode`** + **`friendCodes/{code}`** (`uid`,
   `createdAt`) — each user's 8-character friend code, minted lazily the
   first time they open Friends. The lookup doc is created in the same

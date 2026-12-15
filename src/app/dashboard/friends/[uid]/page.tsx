@@ -31,6 +31,7 @@ export default async function FriendCardsPage({ params }: { params: Promise<{ ui
   if (!isFriend || !profile) notFound();
 
   const name = friendName(profile);
+  // listCardsByOwner excludes drafts, so only published cards reach this page.
   const cards = ownedCards.filter((card) => card.visibleToFriends);
   const ranked = (
     await Promise.all(

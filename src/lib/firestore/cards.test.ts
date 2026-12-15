@@ -10,11 +10,22 @@ const { db, events, getCompletions, deleteAllCompletionPhotos } = vi.hoisted(() 
     delete: vi.fn(async () => {
       events.push("card:delete");
     }),
+    id: "new-id",
+    set: vi.fn(async (data: Record<string, unknown>) => void data),
+    update: vi.fn(async (data: Record<string, unknown>) => void data),
+    get: vi.fn(),
+  };
+  const query = {
+    where: vi.fn(() => query),
+    orderBy: vi.fn(() => query),
+    get: vi.fn(),
   };
   const db = {
-    collection: vi.fn(() => ({ doc: vi.fn(() => cardRef) })),
+    collection: vi.fn(() => ({ doc: vi.fn(() => cardRef), where: query.where })),
     batch: vi.fn(),
+    runTransaction: vi.fn(),
     cardRef,
+    query,
   };
   return {
     db,
@@ -27,8 +38,23 @@ const { db, events, getCompletions, deleteAllCompletionPhotos } = vi.hoisted(() 
 vi.mock("@/lib/firebase/admin", () => ({ db }));
 vi.mock("@/lib/firestore/completions", () => ({ getCompletions }));
 vi.mock("@/lib/firebase/storage", () => ({ deleteAllCompletionPhotos }));
+vi.mock("firebase-admin/firestore", () => ({
+  FieldValue: { delete: () => "__DELETE__" },
+}));
 
-import { deleteCard, FIRESTORE_BATCH_LIMIT } from "./cards";
+import {
+  createDraft,
+  deleteCard,
+  DraftNotFoundError,
+  FIRESTORE_BATCH_LIMIT,
+  getCard,
+  getDraft,
+  listCardsAndDraftsByOwner,
+  listCardsByOwner,
+  publishDraft,
+  updateDraft,
+  type DraftFields,
+} from "./cards";
 
 const batchSizes: number[] = [];
 
@@ -43,6 +69,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   events.length = 0;
   batchSizes.length = 0;
+  // A transaction whose reads and writes go straight to the single mocked card ref.
+  db.runTransaction.mockImplementation(async (fn: (transaction: unknown) => Promise<unknown>) =>
+    fn({
+      get: (ref: { get: () => Promise<unknown> }) => ref.get(),
+      update: (ref: { update: (data: unknown) => unknown }, data: unknown) => ref.update(data),
+    }),
+  );
   deleteAllCompletionPhotos.mockImplementation(async (cardId: string) => {
     events.push(`photos:${cardId}`);
   });
@@ -133,5 +166,223 @@ describe("deleteCard", () => {
 
     await expect(deleteCard("card1")).rejects.toThrow("boom");
     expect(events).not.toContain("card:delete");
+  });
+});
+
+const draftFields: DraftFields = {
+  name: "My draft",
+  gridSize: 3,
+  hasFreeSpace: true,
+  layout: "RANDOM",
+  visibleToFriends: false,
+  customFreeSpaceLabel: "Mine",
+  squares: [{ label: "a", kind: "CHECK", goal: 1 }],
+};
+
+function fakeDoc(id: string, data: Record<string, unknown> | undefined) {
+  return { id, exists: data !== undefined, data: () => data };
+}
+
+describe("createDraft", () => {
+  it("writes a DRAFT doc with draftSquares and no real squares", async () => {
+    const id = await createDraft("user1", draftFields);
+
+    expect(id).toBe("new-id");
+    expect(db.cardRef.set).toHaveBeenCalledTimes(1);
+    const written = db.cardRef.set.mock.calls[0][0];
+    expect(written).toMatchObject({
+      ownerId: "user1",
+      status: "DRAFT",
+      name: "My draft",
+      gridSize: 3,
+      hasFreeSpace: true,
+      layout: "RANDOM",
+      visibleToFriends: false,
+      customFreeSpaceLabel: "Mine",
+      draftSquares: draftFields.squares,
+      squares: [],
+    });
+    expect(written.createdAt).toBeInstanceOf(Date);
+    expect(written.updatedAt).toBe(written.createdAt);
+  });
+});
+
+describe("updateDraft", () => {
+  beforeEach(() => {
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", { ownerId: "u1", status: "DRAFT" }));
+  });
+
+  it("refuses to write unless the doc is still the caller's draft", async () => {
+    const stale = [
+      fakeDoc("card1", undefined),
+      fakeDoc("card1", { ownerId: "u1", status: "ACTIVE" }),
+      fakeDoc("card1", { ownerId: "u1" }),
+      fakeDoc("card1", { ownerId: "someone-else", status: "DRAFT" }),
+    ];
+    for (const doc of stale) {
+      db.cardRef.get.mockResolvedValue(doc);
+      await expect(updateDraft("card1", "u1", draftFields)).rejects.toBeInstanceOf(
+        DraftNotFoundError,
+      );
+    }
+    expect(db.cardRef.update).not.toHaveBeenCalled();
+  });
+
+  it("updates the draft fields and updatedAt only", async () => {
+    await updateDraft("card1", "u1", draftFields);
+
+    const updated = db.cardRef.update.mock.calls[0][0];
+    expect(Object.keys(updated).sort()).toEqual(
+      [
+        "customFreeSpaceLabel",
+        "draftSquares",
+        "gridSize",
+        "hasFreeSpace",
+        "layout",
+        "name",
+        "updatedAt",
+        "visibleToFriends",
+      ].sort(),
+    );
+    expect(updated.draftSquares).toEqual(draftFields.squares);
+    expect(updated.updatedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe("getDraft", () => {
+  it("returns null for a missing doc", async () => {
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", undefined));
+    expect(await getDraft("card1")).toBeNull();
+  });
+
+  it("returns null for an active card", async () => {
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", { ownerId: "u", status: "ACTIVE" }));
+    expect(await getDraft("card1")).toBeNull();
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", { ownerId: "u" }));
+    expect(await getDraft("card1")).toBeNull();
+  });
+
+  it("returns the draft and fills in defaults", async () => {
+    db.cardRef.get.mockResolvedValue(
+      fakeDoc("card1", {
+        ownerId: "u",
+        status: "DRAFT",
+        name: "D",
+        gridSize: 5,
+        hasFreeSpace: false,
+        layout: "SET",
+        squares: [],
+      }),
+    );
+
+    expect(await getDraft("card1")).toEqual({
+      id: "card1",
+      ownerId: "u",
+      name: "D",
+      gridSize: 5,
+      hasFreeSpace: false,
+      layout: "SET",
+      visibleToFriends: true,
+      customFreeSpaceLabel: null,
+      squares: [],
+    });
+  });
+});
+
+describe("getCard status", () => {
+  const base = { ownerId: "u", name: "C", gridSize: 3, hasFreeSpace: false, layout: "SET" };
+
+  it("treats a missing status as ACTIVE", async () => {
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", base));
+    expect((await getCard("card1"))?.status).toBe("ACTIVE");
+  });
+
+  it("maps DRAFT to DRAFT", async () => {
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", { ...base, status: "DRAFT", squares: [] }));
+    const card = await getCard("card1");
+    expect(card?.status).toBe("DRAFT");
+    expect(card?.squares).toEqual([]);
+  });
+});
+
+describe("publishDraft", () => {
+  const squares = [
+    { id: "s1", position: 0, label: "a", kind: "CHECK" as const, goal: 1, isFreeSpace: false },
+  ];
+  const input = {
+    name: "Final",
+    gridSize: 3,
+    hasFreeSpace: false,
+    layout: "SET" as const,
+    squares,
+    visibleToFriends: true,
+  };
+
+  beforeEach(() => {
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", { ownerId: "u1", status: "DRAFT" }));
+  });
+
+  it("refuses to publish a missing, already published or foreign draft", async () => {
+    const stale = [
+      fakeDoc("card1", undefined),
+      fakeDoc("card1", { ownerId: "u1", status: "ACTIVE" }),
+      fakeDoc("card1", { ownerId: "someone-else", status: "DRAFT" }),
+    ];
+    for (const doc of stale) {
+      db.cardRef.get.mockResolvedValue(doc);
+      await expect(publishDraft("card1", "u1", input)).rejects.toBeInstanceOf(DraftNotFoundError);
+    }
+    expect(db.cardRef.update).not.toHaveBeenCalled();
+  });
+
+  it("activates the card, sets squares, and deletes draft-only fields", async () => {
+    await publishDraft("card1", "u1", input);
+
+    const updated = db.cardRef.update.mock.calls[0][0];
+    expect(updated).toMatchObject({
+      status: "ACTIVE",
+      name: "Final",
+      gridSize: 3,
+      hasFreeSpace: false,
+      layout: "SET",
+      squares,
+      visibleToFriends: true,
+      draftSquares: "__DELETE__",
+      customFreeSpaceLabel: "__DELETE__",
+    });
+    expect(updated.updatedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe("listing cards and drafts", () => {
+  const stored = (status?: string) => ({
+    name: "n",
+    gridSize: 3,
+    hasFreeSpace: false,
+    layout: "SET",
+    ...(status ? { status } : {}),
+  });
+
+  beforeEach(() => {
+    db.query.get.mockResolvedValue({
+      docs: [
+        fakeDoc("d1", stored("DRAFT")),
+        fakeDoc("c1", stored()),
+        fakeDoc("d2", stored("DRAFT")),
+        fakeDoc("c2", stored("ACTIVE")),
+      ],
+    });
+  });
+
+  it("splits docs by status and treats a missing status as a card", async () => {
+    const { cards, drafts } = await listCardsAndDraftsByOwner("u");
+
+    expect(cards.map((c) => c.id)).toEqual(["c1", "c2"]);
+    expect(drafts.map((d) => d.id)).toEqual(["d1", "d2"]);
+  });
+
+  it("listCardsByOwner excludes drafts", async () => {
+    const cards = await listCardsByOwner("u");
+    expect(cards.map((c) => c.id)).toEqual(["c1", "c2"]);
   });
 });

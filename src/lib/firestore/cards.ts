@@ -1,3 +1,4 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase/admin";
 import { getCompletions } from "@/lib/firestore/completions";
 import { deleteAllCompletionPhotos } from "@/lib/firebase/storage";
@@ -19,9 +20,41 @@ export interface Square {
   isCustomFreeSpace?: boolean;
 }
 
+export type CardStatus = "DRAFT" | "ACTIVE";
+
+/** A square as the user typed it into a draft: entry order, no grid position yet. */
+export interface DraftSquare {
+  label: string;
+  kind: SquareKind;
+  goal: number;
+}
+
+/** The editable contents of a draft. */
+export interface DraftFields {
+  name: string;
+  gridSize: number;
+  hasFreeSpace: boolean;
+  layout: CardLayout;
+  visibleToFriends: boolean;
+  /** Center-square text when the custom free space is on (may be ""), else null. */
+  customFreeSpaceLabel: string | null;
+  squares: DraftSquare[];
+}
+
+export interface DraftCard extends DraftFields {
+  id: string;
+  ownerId: string;
+}
+
+export interface DraftSummary extends DraftFields {
+  id: string;
+}
+
 export interface Card {
   id: string;
   ownerId: string;
+  /** Missing on cards saved before drafts existed: those are ACTIVE. */
+  status: CardStatus;
   name: string;
   gridSize: number;
   hasFreeSpace: boolean;
@@ -58,6 +91,15 @@ export interface UpdateCardInput {
   visibleToFriends: boolean;
 }
 
+export interface PublishDraftInput {
+  name: string;
+  gridSize: number;
+  hasFreeSpace: boolean;
+  layout: CardLayout;
+  squares: Square[];
+  visibleToFriends: boolean;
+}
+
 interface StoredCardFields {
   name: string;
   gridSize: number;
@@ -65,6 +107,36 @@ interface StoredCardFields {
   layout: CardLayout;
   squares?: Square[];
   visibleToFriends?: boolean;
+  status?: CardStatus;
+  draftSquares?: DraftSquare[];
+  customFreeSpaceLabel?: string | null;
+}
+
+/** The draft-editable fields as stored on the card doc (squares live under `draftSquares`). */
+function draftFieldsToStored(fields: DraftFields) {
+  return {
+    name: fields.name,
+    gridSize: fields.gridSize,
+    hasFreeSpace: fields.hasFreeSpace,
+    layout: fields.layout,
+    visibleToFriends: fields.visibleToFriends,
+    customFreeSpaceLabel: fields.customFreeSpaceLabel,
+    draftSquares: fields.squares,
+  };
+}
+
+/** Maps a stored draft's fields to its summary, filling in defaults. */
+function toDraftSummary(id: string, data: StoredCardFields): DraftSummary {
+  return {
+    id,
+    name: data.name,
+    gridSize: data.gridSize,
+    hasFreeSpace: data.hasFreeSpace,
+    layout: data.layout,
+    visibleToFriends: data.visibleToFriends !== false,
+    customFreeSpaceLabel: data.customFreeSpaceLabel ?? null,
+    squares: data.draftSquares ?? [],
+  };
 }
 
 /** Maps a stored card's fields to its summary, filling in defaults for fields older docs lack. */
@@ -107,7 +179,11 @@ export async function getCard(cardId: string): Promise<Card | null> {
   if (!doc.exists) return null;
 
   const data = doc.data() as StoredCardFields & { ownerId: string };
-  return { ...toCardSummary(doc.id, data), ownerId: data.ownerId };
+  return {
+    ...toCardSummary(doc.id, data),
+    ownerId: data.ownerId,
+    status: data.status === "DRAFT" ? "DRAFT" : "ACTIVE",
+  };
 }
 
 /** Updates a card's editable fields (name, layout, squares, friend visibility) and bumps updatedAt. */
@@ -150,8 +226,102 @@ export async function deleteCard(cardId: string): Promise<void> {
   await cardRef.delete();
 }
 
-/** Lists a user's cards, newest-updated first, with each card's square count. */
-export async function listCardsByOwner(ownerId: string): Promise<CardSummary[]> {
+/** Creates a new draft card doc and returns its generated id. */
+export async function createDraft(ownerId: string, fields: DraftFields): Promise<string> {
+  const now = new Date();
+  const ref = db.collection("cards").doc();
+
+  await ref.set({
+    ownerId,
+    status: "DRAFT",
+    ...draftFieldsToStored(fields),
+    squares: [],
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  return ref.id;
+}
+
+/** Thrown when a draft write finds the doc missing, already published, or owned by someone else. */
+export class DraftNotFoundError extends Error {
+  constructor() {
+    super("Draft not found.");
+    this.name = "DraftNotFoundError";
+  }
+}
+
+/**
+ * Applies `fields` to the card doc only while it is still a draft owned by
+ * `ownerId`, checked and written in one transaction so a concurrent publish or
+ * delete can't be overwritten.
+ */
+async function writeToOwnedDraft(
+  cardId: string,
+  ownerId: string,
+  fields: Record<string, unknown>,
+): Promise<void> {
+  const ref = db.collection("cards").doc(cardId);
+  await db.runTransaction(async (transaction) => {
+    const doc = await transaction.get(ref);
+    const data = doc.exists ? (doc.data() as StoredCardFields & { ownerId: string }) : null;
+    if (!data || data.status !== "DRAFT" || data.ownerId !== ownerId) {
+      throw new DraftNotFoundError();
+    }
+    transaction.update(ref, fields);
+  });
+}
+
+/** Overwrites a draft's editable fields and bumps updatedAt. Throws DraftNotFoundError if it's no longer the owner's draft. */
+export async function updateDraft(
+  cardId: string,
+  ownerId: string,
+  fields: DraftFields,
+): Promise<void> {
+  await writeToOwnedDraft(cardId, ownerId, {
+    ...draftFieldsToStored(fields),
+    updatedAt: new Date(),
+  });
+}
+
+/** Fetches a draft by id, or null if the doc is missing or isn't a draft. */
+export async function getDraft(cardId: string): Promise<DraftCard | null> {
+  const doc = await db.collection("cards").doc(cardId).get();
+  if (!doc.exists) return null;
+
+  const data = doc.data() as StoredCardFields & { ownerId: string };
+  if (data.status !== "DRAFT") return null;
+
+  return { ...toDraftSummary(doc.id, data), ownerId: data.ownerId };
+}
+
+/** Turns a draft into a regular card: sets the final squares and drops the draft-only fields. */
+export async function publishDraft(
+  cardId: string,
+  ownerId: string,
+  input: PublishDraftInput,
+): Promise<void> {
+  await writeToOwnedDraft(cardId, ownerId, {
+    status: "ACTIVE",
+    name: input.name,
+    gridSize: input.gridSize,
+    hasFreeSpace: input.hasFreeSpace,
+    layout: input.layout,
+    squares: input.squares,
+    visibleToFriends: input.visibleToFriends,
+    draftSquares: FieldValue.delete(),
+    customFreeSpaceLabel: FieldValue.delete(),
+    updatedAt: new Date(),
+  });
+}
+
+/**
+ * Lists a user's cards and drafts, each newest-updated first. The split happens
+ * in memory: a Firestore `!=` query would skip older docs that have no status field.
+ */
+export async function listCardsAndDraftsByOwner(
+  ownerId: string,
+): Promise<{ cards: CardSummary[]; drafts: DraftSummary[] }> {
   // Requires a Firestore composite index on cards (ownerId ASC, updatedAt DESC); see firestore.indexes.json.
   const snapshot = await db
     .collection("cards")
@@ -159,5 +329,17 @@ export async function listCardsByOwner(ownerId: string): Promise<CardSummary[]> 
     .orderBy("updatedAt", "desc")
     .get();
 
-  return snapshot.docs.map((doc) => toCardSummary(doc.id, doc.data() as StoredCardFields));
+  const cards: CardSummary[] = [];
+  const drafts: DraftSummary[] = [];
+  for (const doc of snapshot.docs) {
+    const data = doc.data() as StoredCardFields;
+    if (data.status === "DRAFT") drafts.push(toDraftSummary(doc.id, data));
+    else cards.push(toCardSummary(doc.id, data));
+  }
+  return { cards, drafts };
+}
+
+/** Lists a user's active cards (drafts excluded), newest-updated first. */
+export async function listCardsByOwner(ownerId: string): Promise<CardSummary[]> {
+  return (await listCardsAndDraftsByOwner(ownerId)).cards;
 }

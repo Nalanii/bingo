@@ -8,7 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { isValidGridSize } from "@/lib/cards/grid";
-import { LABEL_MAX_LENGTH, type CardSettings } from "./types";
+import { LABEL_MAX_LENGTH, type CardSettings, type SaveCardResult } from "./types";
 
 const NAME_MAX_LENGTH = 128;
 
@@ -16,11 +16,16 @@ export function CardSettingsStep({
   mode = "create",
   defaultValues,
   onComplete,
+  onSaveDraft,
 }: {
   mode?: "create" | "edit";
   defaultValues: CardSettings;
   onComplete: (settings: CardSettings) => void;
+  /** Provided in create mode only; shows a Save draft button. */
+  onSaveDraft?: (settings: CardSettings) => Promise<SaveCardResult>;
 }) {
+  const [isPending, startTransition] = React.useTransition();
+  const [draftError, setDraftError] = React.useState<string | null>(null);
   const [name, setName] = React.useState(defaultValues.name);
   const [gridSize, setGridSize] = React.useState(defaultValues.gridSize);
   const [hasFreeSpace, setHasFreeSpace] = React.useState(defaultValues.hasFreeSpace);
@@ -49,6 +54,28 @@ export function CardSettingsStep({
       layout,
       visibleToFriends,
       customFreeSpaceLabel: customActive ? trimmedLabel : null,
+    });
+  };
+
+  const handleSaveDraft = () => {
+    if (!onSaveDraft) return;
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setNameError("Give your card a name");
+      return;
+    }
+    const trimmedLabel = customLabel.trim();
+    setDraftError(null);
+    startTransition(async () => {
+      const result = await onSaveDraft({
+        name: trimmedName,
+        gridSize,
+        hasFreeSpace,
+        layout,
+        visibleToFriends,
+        customFreeSpaceLabel: customActive ? trimmedLabel : null,
+      });
+      if (result && !result.ok) setDraftError(result.error);
     });
   };
 
@@ -222,9 +249,27 @@ export function CardSettingsStep({
           />
         </div>
 
-        <Button onClick={handleNext} className="self-end">
-          Next
-        </Button>
+        {draftError ? (
+          <p role="alert" className="text-destructive text-sm">
+            {draftError}
+          </p>
+        ) : null}
+
+        <div className="flex flex-wrap justify-end gap-2">
+          {onSaveDraft ? (
+            <Button
+              variant="outline"
+              onClick={handleSaveDraft}
+              loading={isPending}
+              disabled={isPending}
+            >
+              {isPending ? "Saving…" : "Save draft"}
+            </Button>
+          ) : null}
+          <Button onClick={handleNext} disabled={isPending}>
+            Next
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

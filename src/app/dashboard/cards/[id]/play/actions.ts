@@ -90,7 +90,7 @@ async function getOwnedSquare(
     return { ok: false, error: "You need to sign in to update a card." };
   }
 
-  if (!card || card.ownerId !== user.uid) {
+  if (!card || card.ownerId !== user.uid || card.status === "DRAFT") {
     return { ok: false, error: "Card not found." };
   }
 

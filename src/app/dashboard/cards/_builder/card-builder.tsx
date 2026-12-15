@@ -25,18 +25,27 @@ export function CardBuilder({
   initialSettings,
   initialSquares,
   onSave,
+  onSaveDraft,
+  draft,
 }: {
   mode?: "create" | "edit";
   initialSettings?: CardSettings;
   initialSquares?: PositionedSquareDraft[];
   onSave: (settings: CardSettings, squares: PositionedSquareDraft[]) => Promise<SaveCardResult>;
+  /** Create mode only: saves the card as a draft instead of publishing it. */
+  onSaveDraft?: (settings: CardSettings, squares: SquareDraft[]) => Promise<SaveCardResult>;
+  /** Reopening a saved draft: its squares in entry order and the step to start on. */
+  draft?: { squares: SquareDraft[]; step: 1 | 2 | 3; positionedSquares?: PositionedSquareDraft[] };
 }) {
-  const [step, setStep] = React.useState<1 | 2 | 3>(1);
+  const draftSaver = mode === "create" ? onSaveDraft : undefined;
+  const [step, setStep] = React.useState<1 | 2 | 3>(draft?.step ?? 1);
   const [settings, setSettings] = React.useState<CardSettings>(initialSettings ?? DEFAULT_SETTINGS);
   const [squares, setSquares] = React.useState<SquareDraft[]>(() =>
-    initialSquares ? toSquareDrafts(initialSquares) : [],
+    initialSquares ? toSquareDrafts(initialSquares) : (draft?.squares ?? []),
   );
-  const [positionedSquares, setPositionedSquares] = React.useState<PositionedSquareDraft[]>([]);
+  const [positionedSquares, setPositionedSquares] = React.useState<PositionedSquareDraft[]>(
+    draft?.positionedSquares ?? [],
+  );
 
   // Each step fully unmounts the others (rather than hiding them), so every
   // step always remounts fresh from the latest lifted state (`settings`,
@@ -51,6 +60,10 @@ export function CardBuilder({
           squares={positionedSquares}
           onBack={() => setStep(2)}
           onSave={onSave}
+          onSaveDraft={
+            draftSaver ? () => draftSaver(settings, toSquareDrafts(positionedSquares)) : undefined
+          }
+          publishing={Boolean(draft)}
         />
       </div>
     );
@@ -62,6 +75,7 @@ export function CardBuilder({
         <SquareEntryStep
           settings={settings}
           defaultValues={squares}
+          onSaveDraft={draftSaver ? (next) => draftSaver(settings, next) : undefined}
           onComplete={(nextSquares) => {
             setSquares(nextSquares);
             // Positions are assigned once here, when the card's contents are
@@ -97,6 +111,7 @@ export function CardBuilder({
       <CardSettingsStep
         mode={mode}
         defaultValues={settings}
+        onSaveDraft={draftSaver ? (next) => draftSaver(next, squares) : undefined}
         onComplete={(nextSettings) => {
           setSettings(nextSettings);
           setStep(2);

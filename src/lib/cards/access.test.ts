@@ -10,13 +10,21 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 vi.mock("@/lib/auth", () => ({ getUser: vi.fn(), getUserCheckingRevocation: vi.fn() }));
-vi.mock("@/lib/firestore/cards", () => ({ getCard: vi.fn() }));
+vi.mock("@/lib/firestore/cards", () => ({ getCard: vi.fn(), getDraft: vi.fn() }));
 vi.mock("@/lib/firestore/friends", () => ({ areFriends: vi.fn() }));
 
-import { getUser } from "@/lib/auth";
-import { getCard, type Card } from "@/lib/firestore/cards";
+import { getUser, getUserCheckingRevocation } from "@/lib/auth";
+import { getCard, getDraft, type Card, type DraftCard } from "@/lib/firestore/cards";
 import { areFriends } from "@/lib/firestore/friends";
-import { canViewCard, getFriendCard, getFriendCardOrNotFound } from "./access";
+import {
+  canViewCard,
+  getFriendCard,
+  getFriendCardOrNotFound,
+  getOwnedCard,
+  getOwnedCardOrNotFound,
+  getOwnedDraft,
+  getOwnedDraftOrNotFound,
+} from "./access";
 
 const OWNER = "owner-1";
 const VIEWER = "viewer-1";
@@ -24,6 +32,7 @@ const VIEWER = "viewer-1";
 const card: Card = {
   id: "card-1",
   ownerId: OWNER,
+  status: "ACTIVE",
   name: "2026 goals",
   gridSize: 3,
   hasFreeSpace: false,
@@ -32,21 +41,138 @@ const card: Card = {
   visibleToFriends: true,
 };
 
+const draftCard: Card = { ...card, status: "DRAFT" };
+
 describe("canViewCard", () => {
+  const base = { ownerId: OWNER, status: "ACTIVE" } as const;
+
   it("always lets the owner see their own card, even when hidden", () => {
-    expect(canViewCard({ ownerId: OWNER, visibleToFriends: false }, OWNER, false)).toBe(true);
+    expect(canViewCard({ ...base, visibleToFriends: false }, OWNER, false)).toBe(true);
   });
 
   it("lets a friend see a card that's visible to friends", () => {
-    expect(canViewCard({ ownerId: OWNER, visibleToFriends: true }, VIEWER, true)).toBe(true);
+    expect(canViewCard({ ...base, visibleToFriends: true }, VIEWER, true)).toBe(true);
   });
 
   it("hides a card from friends when the owner turned visibility off", () => {
-    expect(canViewCard({ ownerId: OWNER, visibleToFriends: false }, VIEWER, true)).toBe(false);
+    expect(canViewCard({ ...base, visibleToFriends: false }, VIEWER, true)).toBe(false);
   });
 
   it("never shows a card to someone who isn't the owner's friend", () => {
-    expect(canViewCard({ ownerId: OWNER, visibleToFriends: true }, VIEWER, false)).toBe(false);
+    expect(canViewCard({ ...base, visibleToFriends: true }, VIEWER, false)).toBe(false);
+  });
+
+  it("never shows a draft to a friend, even when visible to friends", () => {
+    expect(canViewCard({ ...base, status: "DRAFT", visibleToFriends: true }, VIEWER, true)).toBe(
+      false,
+    );
+  });
+
+  it("never shows a draft read-only to its owner", () => {
+    expect(canViewCard({ ...base, status: "DRAFT", visibleToFriends: true }, OWNER, false)).toBe(
+      false,
+    );
+  });
+});
+
+describe("getOwnedCardOrNotFound", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getUser).mockResolvedValue({ uid: OWNER } as Awaited<ReturnType<typeof getUser>>);
+    vi.mocked(getCard).mockResolvedValue(card);
+  });
+
+  it("returns the owner's card", async () => {
+    await expect(getOwnedCardOrNotFound(card.id)).resolves.toEqual(card);
+  });
+
+  it("redirects the owner's draft to the draft builder", async () => {
+    vi.mocked(getCard).mockResolvedValue(draftCard);
+    await expect(getOwnedCardOrNotFound(card.id)).rejects.toThrow(
+      "NEXT_REDIRECT:/dashboard/cards/card-1/draft",
+    );
+  });
+
+  it("404s another user's draft instead of redirecting", async () => {
+    vi.mocked(getCard).mockResolvedValue({ ...draftCard, ownerId: "someone-else" });
+    await expect(getOwnedCardOrNotFound(card.id)).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});
+
+describe("getOwnedCard", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getUserCheckingRevocation).mockResolvedValue({ uid: OWNER } as Awaited<
+      ReturnType<typeof getUserCheckingRevocation>
+    >);
+    vi.mocked(getCard).mockResolvedValue(card);
+  });
+
+  it("returns the owner's card", async () => {
+    await expect(getOwnedCard(card.id)).resolves.toEqual({ ok: true, card });
+  });
+
+  it("refuses a draft", async () => {
+    vi.mocked(getCard).mockResolvedValue(draftCard);
+    await expect(getOwnedCard(card.id)).resolves.toEqual({
+      ok: false,
+      error: "This card is still a draft.",
+    });
+  });
+});
+
+describe("getOwnedDraftOrNotFound", () => {
+  const draft: DraftCard = {
+    id: "card-1",
+    ownerId: OWNER,
+    name: "Ideas",
+    gridSize: 3,
+    hasFreeSpace: true,
+    layout: "SET",
+    visibleToFriends: true,
+    customFreeSpaceLabel: null,
+    squares: [],
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getUser).mockResolvedValue({ uid: OWNER } as Awaited<ReturnType<typeof getUser>>);
+    vi.mocked(getDraft).mockResolvedValue(draft);
+    vi.mocked(getCard).mockResolvedValue(null);
+  });
+
+  it("returns the owner's draft without reading the card", async () => {
+    await expect(getOwnedDraftOrNotFound(draft.id)).resolves.toEqual(draft);
+    expect(getCard).not.toHaveBeenCalled();
+  });
+
+  it("redirects signed-out visitors home", async () => {
+    vi.mocked(getUser).mockResolvedValue(null);
+    await expect(getOwnedDraftOrNotFound(draft.id)).rejects.toThrow("NEXT_REDIRECT:/");
+  });
+
+  it("redirects an owned active card to its play view", async () => {
+    vi.mocked(getDraft).mockResolvedValue(null);
+    vi.mocked(getCard).mockResolvedValue(card);
+    await expect(getOwnedDraftOrNotFound(card.id)).rejects.toThrow(
+      "NEXT_REDIRECT:/dashboard/cards/card-1/play",
+    );
+  });
+
+  it("404s another user's active card", async () => {
+    vi.mocked(getDraft).mockResolvedValue(null);
+    vi.mocked(getCard).mockResolvedValue({ ...card, ownerId: "someone-else" });
+    await expect(getOwnedDraftOrNotFound(card.id)).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("404s another user's draft", async () => {
+    vi.mocked(getDraft).mockResolvedValue({ ...draft, ownerId: "someone-else" });
+    await expect(getOwnedDraftOrNotFound(draft.id)).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("404s a missing id", async () => {
+    vi.mocked(getDraft).mockResolvedValue(null);
+    await expect(getOwnedDraftOrNotFound("missing")).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });
 
@@ -97,6 +223,11 @@ describe("getFriendCardOrNotFound", () => {
     vi.mocked(getUser).mockResolvedValue({ uid: OWNER } as Awaited<ReturnType<typeof getUser>>);
     await expect(getFriendCardOrNotFound(OWNER, card.id)).rejects.toThrow("NEXT_REDIRECT");
     expect(areFriends).not.toHaveBeenCalled();
+  });
+
+  it("404s a friend's draft, even when visible to friends", async () => {
+    vi.mocked(getCard).mockResolvedValue(draftCard);
+    await expect(getFriendCardOrNotFound(OWNER, card.id)).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("404s a missing card", async () => {
@@ -158,8 +289,65 @@ describe("getFriendCard", () => {
     await expect(getFriendCard(OWNER, card.id)).resolves.toEqual(notFound);
   });
 
+  it("returns a generic error for a friend's draft", async () => {
+    vi.mocked(getCard).mockResolvedValue(draftCard);
+    await expect(getFriendCard(OWNER, card.id)).resolves.toEqual(notFound);
+  });
+
   it("returns a generic error for a card hidden from friends", async () => {
     vi.mocked(getCard).mockResolvedValue({ ...card, visibleToFriends: false });
     await expect(getFriendCard(OWNER, card.id)).resolves.toEqual(notFound);
+  });
+});
+
+describe("getOwnedDraft", () => {
+  const draft: DraftCard = {
+    id: "draft-1",
+    ownerId: OWNER,
+    name: "Ideas",
+    gridSize: 3,
+    hasFreeSpace: true,
+    layout: "SET",
+    visibleToFriends: true,
+    customFreeSpaceLabel: null,
+    squares: [],
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getUserCheckingRevocation).mockResolvedValue({ uid: OWNER } as Awaited<
+      ReturnType<typeof getUserCheckingRevocation>
+    >);
+    vi.mocked(getDraft).mockResolvedValue(draft);
+  });
+
+  it("returns the owner's draft", async () => {
+    await expect(getOwnedDraft(draft.id)).resolves.toEqual({ ok: true, draft });
+  });
+
+  it("refuses a signed-out user", async () => {
+    vi.mocked(getUserCheckingRevocation).mockResolvedValue(null);
+    await expect(getOwnedDraft(draft.id)).resolves.toEqual({
+      ok: false,
+      error: "You need to sign in to do that.",
+    });
+  });
+
+  it("reports a missing or published card as not found", async () => {
+    vi.mocked(getDraft).mockResolvedValue(null);
+    await expect(getOwnedDraft(draft.id)).resolves.toEqual({
+      ok: false,
+      error: "This draft was already published or deleted. Head back to your cards.",
+    });
+  });
+
+  it("reports someone else's draft as not found", async () => {
+    vi.mocked(getUserCheckingRevocation).mockResolvedValue({ uid: VIEWER } as Awaited<
+      ReturnType<typeof getUserCheckingRevocation>
+    >);
+    await expect(getOwnedDraft(draft.id)).resolves.toEqual({
+      ok: false,
+      error: "This draft was already published or deleted. Head back to your cards.",
+    });
   });
 });

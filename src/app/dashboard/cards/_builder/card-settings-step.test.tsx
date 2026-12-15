@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CardSettingsStep } from "./card-settings-step";
 import type { CardSettings } from "./types";
@@ -97,5 +97,57 @@ describe("CardSettingsStep custom free space", () => {
     expect(onComplete).toHaveBeenCalledWith(
       expect.objectContaining({ customFreeSpaceLabel: "Swim a mile" }),
     );
+  });
+});
+
+describe("CardSettingsStep save draft", () => {
+  function setupDraft(
+    overrides: Partial<CardSettings> = {},
+    result?: { ok: false; error: string },
+  ) {
+    const onSaveDraft = vi.fn().mockResolvedValue(result);
+    render(
+      <CardSettingsStep
+        defaultValues={{ ...base, ...overrides }}
+        onComplete={vi.fn()}
+        onSaveDraft={onSaveDraft}
+      />,
+    );
+    return onSaveDraft;
+  }
+  const saveDraftButton = () => screen.getByRole("button", { name: "Save draft" });
+
+  it("saves the current settings when a name is given", async () => {
+    const onSaveDraft = setupDraft({ name: "  Summer  " });
+    fireEvent.click(saveDraftButton());
+    await waitFor(() => expect(onSaveDraft).toHaveBeenCalledWith({ ...base, name: "Summer" }));
+  });
+
+  it("requires a name and does not save without one", () => {
+    const onSaveDraft = setupDraft({ name: "  " });
+    fireEvent.click(saveDraftButton());
+    expect(onSaveDraft).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Give your card a name");
+  });
+
+  it("saves an empty custom free space as an empty label", async () => {
+    const onSaveDraft = setupDraft({ customFreeSpaceLabel: "" });
+    fireEvent.click(saveDraftButton());
+    await waitFor(() =>
+      expect(onSaveDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ customFreeSpaceLabel: "" }),
+      ),
+    );
+  });
+
+  it("has no Save draft button without onSaveDraft", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
+  });
+
+  it("shows an error returned from saving", async () => {
+    setupDraft({}, { ok: false, error: "Could not save" });
+    fireEvent.click(saveDraftButton());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
   });
 });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { CardBuilder } from "../_builder/card-builder";
+import { saveDraft } from "../drafts/actions";
 import { saveCard } from "./actions";
 
 export default async function NewCardPage() {
@@ -16,7 +17,7 @@ export default async function NewCardPage() {
       <Link href="/dashboard" className="text-muted-foreground text-sm">
         ← Back to your cards
       </Link>
-      <CardBuilder mode="create" onSave={saveCard} />
+      <CardBuilder mode="create" onSave={saveCard} onSaveDraft={saveDraft.bind(null, null)} />
     </div>
   );
 }

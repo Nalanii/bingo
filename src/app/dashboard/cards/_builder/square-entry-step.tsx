@@ -6,7 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { squareCount } from "@/lib/cards/grid";
-import { LABEL_MAX_LENGTH, type CardSettings, type SquareDraft } from "./types";
+import {
+  LABEL_MAX_LENGTH,
+  type CardSettings,
+  type SaveCardResult,
+  type SquareDraft,
+} from "./types";
 
 const DEFAULT_GOAL = 2;
 
@@ -23,12 +28,17 @@ export function SquareEntryStep({
   defaultValues,
   onComplete,
   onBack,
+  onSaveDraft,
 }: {
   settings: CardSettings;
   defaultValues: SquareDraft[];
   onComplete: (squares: SquareDraft[]) => void;
   onBack: (squares: SquareDraft[]) => void;
+  /** Provided in create mode only; shows a Save draft button. */
+  onSaveDraft?: (squares: SquareDraft[]) => Promise<SaveCardResult>;
 }) {
+  const [isPending, startTransition] = React.useTransition();
+  const [draftError, setDraftError] = React.useState<string | null>(null);
   const [squares, setSquares] = React.useState<SquareDraft[]>(() =>
     seedSquares(settings, defaultValues),
   );
@@ -56,6 +66,30 @@ export function SquareEntryStep({
       return;
     }
     onComplete(squares.map((square) => ({ ...square, label: square.label.trim() })));
+  };
+
+  // Squares past the current grid's count (kept from a larger grid) ride along
+  // on Back and Save draft so growing the grid again doesn't lose them.
+  const withHiddenSquares = (visible: SquareDraft[]): SquareDraft[] => [
+    ...visible,
+    ...defaultValues.slice(squares.length),
+  ];
+
+  const handleSaveDraft = () => {
+    if (!onSaveDraft) return;
+    setDraftError(null);
+    startTransition(async () => {
+      const result = await onSaveDraft(
+        withHiddenSquares(
+          squares.map((square) => ({
+            label: square.label.trim(),
+            kind: square.kind,
+            goal: square.kind === "COUNTER" ? Math.max(2, square.goal || 2) : 1,
+          })),
+        ),
+      );
+      if (result && !result.ok) setDraftError(result.error);
+    });
   };
 
   return (
@@ -121,13 +155,35 @@ export function SquareEntryStep({
           </div>
         ))}
 
-        <div className="flex justify-between">
-          <Button variant="outline" onClick={() => onBack(squares)} className="self-start">
+        {draftError ? (
+          <p role="alert" className="text-destructive text-sm">
+            {draftError}
+          </p>
+        ) : null}
+
+        <div className="flex flex-wrap justify-between gap-2">
+          <Button
+            variant="outline"
+            onClick={() => onBack(withHiddenSquares(squares))}
+            disabled={isPending}
+          >
             ← Back
           </Button>
-          <Button onClick={handleNext} className="self-end">
-            Next
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {onSaveDraft ? (
+              <Button
+                variant="outline"
+                onClick={handleSaveDraft}
+                loading={isPending}
+                disabled={isPending}
+              >
+                {isPending ? "Saving…" : "Save draft"}
+              </Button>
+            ) : null}
+            <Button onClick={handleNext} disabled={isPending}>
+              Next
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>

@@ -65,6 +65,7 @@ const UNREADABLE_PHOTO_ERROR = "We couldn't read that photo. Try a different one
 const card: Card = {
   id: CARD_ID,
   ownerId: "user-1",
+  status: "ACTIVE",
   name: "2026 goals",
   gridSize: 3,
   hasFreeSpace: true,
@@ -276,6 +277,15 @@ describe("logSquareCompletion", () => {
 
   it("refuses a card the user doesn't own", async () => {
     vi.mocked(getCard).mockResolvedValue({ ...card, ownerId: "someone-else" });
+
+    const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST }));
+
+    expect(result).toEqual({ ok: false, error: "Card not found." });
+    expect(createCompletion).not.toHaveBeenCalled();
+  });
+
+  it("refuses a draft card without writing anything", async () => {
+    vi.mocked(getCard).mockResolvedValue({ ...card, status: "DRAFT" });
 
     const result = await logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST }));
 

@@ -49,6 +49,7 @@ function makeCard(center: Square): Card {
   return {
     id: CARD_ID,
     ownerId: "user-1",
+    status: "ACTIVE",
     name: "2026 goals",
     gridSize: 3,
     hasFreeSpace: true,
