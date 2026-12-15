@@ -2,8 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { listCardsByOwner } from "@/lib/firestore/cards";
-import { getCompletions } from "@/lib/firestore/completions";
-import { computeCardProgress } from "@/lib/cards/progress";
+import { getCompletionCountsBySquare } from "@/lib/firestore/completions";
+import { computeCardProgressFromCounts } from "@/lib/cards/progress";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -32,8 +32,11 @@ export default async function DashboardPage() {
   const progressByCardId = Object.fromEntries(
     await Promise.all(
       cards.map(async (card) => {
-        const completions = await getCompletions(card.id);
-        return [card.id, computeCardProgress(card.gridSize, card.squares, completions)] as const;
+        const counts = await getCompletionCountsBySquare(card.id);
+        return [
+          card.id,
+          computeCardProgressFromCounts(card.gridSize, card.squares, counts),
+        ] as const;
       }),
     ),
   );
