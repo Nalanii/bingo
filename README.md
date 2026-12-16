@@ -132,6 +132,35 @@ challenge, a year of adventures, a chore chart — not just games.
    **Authorized domains** list.
 4. Deploy.
 
+### Monitoring
+
+`GET /api/health` returns `{ "status": "ok", "commit": "<sha>" }`. It loads the
+Firebase Admin SDK module, so an SDK load failure turns it into a `500`. It
+makes no Firestore reads and needs no auth.
+
+The `Smoke check` workflow (`.github/workflows/smoke.yml`) checks `/api/health`
+(including that it reports the deployed commit) and `/` on the production
+domain. It runs after each successful Vercel production deployment, every 15
+minutes, and on demand (Actions tab, **Run workflow**). Set the optional repo
+variable `PRODUCTION_URL` to override the URL it checks.
+
+A failed run opens (or comments on) a "Production smoke check failed" issue
+assigned to the repo owner, which notifies them per their GitHub notification
+settings (email, web, or mobile). Close the issue when production is healthy
+again. The issue exists because GitHub's own failed-run email only reaches the
+actor who triggered the run: Vercel's bot for deploy runs, or whoever last
+changed the cron line for scheduled runs. GitHub disables scheduled workflows in
+public repos after 60 days without repo activity, so the periodic check stops
+until the workflow is re-enabled.
+
+For a backup that lives outside GitHub, add a free uptime monitor (for example
+UptimeRobot or Better Stack):
+
+1. Create an HTTP(S) monitor for `https://bingo-psi-liart.vercel.app/api/health`.
+2. Set the interval to 5 minutes and check for status `200` (or the keyword
+   `"ok"`).
+3. Add your email or push notification as the alert contact.
+
 ## Scripts
 
 | Script              | Does                          |

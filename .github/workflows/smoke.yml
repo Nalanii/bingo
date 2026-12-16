@@ -1,0 +1,102 @@
+# Post-deploy and periodic smoke check of production.
+#
+# - It checks the production domain, not deployment_status.target_url: the
+#   per-deployment URL sits behind Vercel Deployment Protection (302 to SSO) and
+#   cannot be fetched from Actions. For deploy-triggered runs, /api/health must
+#   report the deployed commit, which proves the new deploy is the one live.
+# - Preview deployments are skipped for the same reason (they are protected).
+# - A failed run opens (or comments on) a "Production smoke check failed" issue
+#   assigned to the repo owner. GitHub's own failed-run email goes to the actor
+#   that triggered the run, which is vercel[bot] for deploy runs, so it would
+#   notify nobody. Close the issue once production is fixed.
+# - Cron caveats: GitHub can delay scheduled runs; failures of scheduled runs
+#   notify whoever last changed the cron line; and GitHub disables scheduled
+#   workflows in public repos after 60 days without repo activity.
+name: Smoke check
+
+on:
+  deployment_status:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  smoke:
+    name: Check production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name != 'deployment_status' || (github.event.deployment_status.state == 'success' && github.event.deployment_status.environment == 'Production')
+    env:
+      BASE_URL: ${{ vars.PRODUCTION_URL || 'https://bingo-psi-liart.vercel.app' }}
+      # Empty on schedule and manual runs.
+      EXPECTED_SHA: ${{ github.event.deployment.sha }}
+    steps:
+      - name: Check /api/health
+        run: |
+          set -euo pipefail
+          BASE_URL="${BASE_URL%/}"
+          attempts=12
+          last_error="health check did not run"
+          for i in $(seq 1 "$attempts"); do
+            echo "Attempt $i/$attempts"
+            # The attempt loop is the retry, so curl itself does not retry.
+            if body=$(curl --fail --silent --show-error --max-time 20 "$BASE_URL/api/health"); then
+              echo "$body"
+              if ! echo "$body" | jq -e '.status == "ok"' > /dev/null; then
+                last_error="/api/health did not report status ok"
+              elif [ -n "$EXPECTED_SHA" ] && ! echo "$body" | jq -e --arg sha "$EXPECTED_SHA" '.commit == $sha' > /dev/null; then
+                served=$(echo "$body" | jq -r '.commit // "unknown"')
+                last_error="production still serves commit $served instead of $EXPECTED_SHA"
+              else
+                echo "Health check passed."
+                exit 0
+              fi
+            else
+              last_error="/api/health request failed"
+            fi
+            if [ "$i" -lt "$attempts" ]; then
+              sleep 10
+            fi
+          done
+          echo "::error::Health check failed after $attempts attempts: $last_error"
+          exit 1
+
+      - name: Check landing page
+        run: |
+          BASE_URL="${BASE_URL%/}"
+          curl --fail --silent --show-error --max-time 20 --retry 3 --retry-delay 10 --retry-all-errors --output /dev/null "$BASE_URL/"
+
+      - name: Open or update failure issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          title="Production smoke check failed"
+          body="The smoke check failed. See the run for which check failed: $RUN_URL
+
+          - Trigger: $EVENT_NAME
+          - URL checked: $BASE_URL"
+          if [ -n "$EXPECTED_SHA" ]; then
+            body="$body
+          - Expected commit: $EXPECTED_SHA"
+          fi
+          body="$body
+
+          Close this issue once production is healthy again."
+
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          elif ! gh issue create --title "$title" --body "$body" --assignee "$OWNER"; then
+            echo "Could not assign $OWNER; creating the issue without an assignee."
+            gh issue create --title "$title" --body "$body"
+          fi
