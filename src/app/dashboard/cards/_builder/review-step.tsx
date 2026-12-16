@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BingoGridPreview } from "@/components/bingo-grid-preview";
 import { freeSpacePosition } from "@/lib/cards/grid";
 import type { PositionedSquareDraft } from "./positions";
+import { scrollToCenter, StepNav } from "./step-nav";
 import type { CardSettings, SaveCardResult } from "./types";
 
 type ReviewSquare =
@@ -80,6 +81,35 @@ export function ReviewStep({
   const saveLabel = mode === "edit" ? "Save changes" : publishing ? "Publish card" : "Save card";
   const savingLabel = publishing ? "Publishing…" : "Saving…";
 
+  // The error lands near the bottom bar, so bring it into view even when the
+  // save was started from the top one.
+  const errorRef = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => {
+    if (error) scrollToCenter(errorRef.current);
+  }, [error]);
+
+  const renderNav = (position: "top" | "bottom") => (
+    <StepNav step={3} position={position} onBack={onBack} backDisabled={isPending}>
+      {onSaveDraft ? (
+        <Button
+          variant="outline"
+          onClick={handleSaveDraft}
+          loading={isPending && pendingAction === "draft"}
+          disabled={isPending}
+        >
+          {isPending && pendingAction === "draft" ? "Saving…" : "Save draft"}
+        </Button>
+      ) : null}
+      <Button
+        onClick={handleSave}
+        loading={isPending && pendingAction === "save"}
+        disabled={isPending}
+      >
+        {isPending && pendingAction === "save" ? savingLabel : saveLabel}
+      </Button>
+    </StepNav>
+  );
+
   return (
     <Card>
       <CardHeader>
@@ -89,6 +119,7 @@ export function ReviewStep({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {renderNav("top")}
         <p className="text-muted-foreground">
           Card &ldquo;{settings.name}&rdquo; · {settings.gridSize}×{settings.gridSize} · Free space{" "}
           {isCustom ? "custom" : settings.hasFreeSpace ? "on" : "off"} ·{" "}
@@ -97,34 +128,11 @@ export function ReviewStep({
         </p>
         <BingoGridPreview gridSize={settings.gridSize} squares={orderedSquares} />
         {error ? (
-          <p role="alert" className="text-destructive text-sm">
+          <p ref={errorRef} role="alert" className="text-destructive text-sm">
             {error}
           </p>
         ) : null}
-        <div className="flex flex-wrap justify-between gap-2">
-          <Button variant="outline" onClick={onBack} disabled={isPending}>
-            ← Back
-          </Button>
-          <div className="flex flex-wrap gap-2">
-            {onSaveDraft ? (
-              <Button
-                variant="outline"
-                onClick={handleSaveDraft}
-                loading={isPending && pendingAction === "draft"}
-                disabled={isPending}
-              >
-                {isPending && pendingAction === "draft" ? "Saving…" : "Save draft"}
-              </Button>
-            ) : null}
-            <Button
-              onClick={handleSave}
-              loading={isPending && pendingAction === "save"}
-              disabled={isPending}
-            >
-              {isPending && pendingAction === "save" ? savingLabel : saveLabel}
-            </Button>
-          </div>
-        </div>
+        {renderNav("bottom")}
       </CardContent>
     </Card>
   );

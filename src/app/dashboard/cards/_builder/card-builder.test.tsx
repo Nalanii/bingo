@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardBuilder } from "./card-builder";
 import type { PositionedSquareDraft } from "./positions";
 import type { CardSettings, SquareDraft } from "./types";
@@ -63,7 +63,7 @@ describe("CardBuilder drafts", () => {
         onSaveDraft={onSaveDraft}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
     const [savedSettings, savedSquares] = onSaveDraft.mock.calls[0];
     expect(savedSettings).toEqual(settings);
@@ -87,7 +87,7 @@ describe("CardBuilder drafts", () => {
         onSaveDraft={onSaveDraft}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
     expect(onSaveDraft.mock.calls[0][1]).toEqual(many);
   });
@@ -113,7 +113,7 @@ describe("CardBuilder browser history", () => {
     render(<CardBuilder mode="create" onSave={vi.fn()} />);
     await historyReady();
     fireEvent.change(screen.getByLabelText("Card name"), { target: { value: "Summer" } });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
     expect(stepParam()).toBe("2");
     fireEvent.change(screen.getByLabelText("Square 1 label"), { target: { value: "Swim" } });
 
@@ -121,14 +121,14 @@ describe("CardBuilder browser history", () => {
     await waitFor(() => expect(screen.getByLabelText("Card name")).toHaveValue("Summer"));
     expect(stepParam()).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
     expect(screen.getByLabelText("Square 1 label")).toHaveValue("Swim");
   });
 
   it("goes forward again to the squares step after going back", async () => {
     render(<CardBuilder mode="create" initialSettings={settings} onSave={vi.fn()} />);
     await historyReady();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
     fireEvent.change(screen.getByLabelText("Square 1 label"), { target: { value: "Swim" } });
 
     await browser("back");
@@ -141,7 +141,7 @@ describe("CardBuilder browser history", () => {
   it("stays on settings when going forward with settings that don't pass Next", async () => {
     render(<CardBuilder mode="create" initialSettings={settings} onSave={vi.fn()} />);
     await historyReady();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
     await browser("back");
     await waitFor(() => expect(screen.getByLabelText("Card name")).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText("Card name"), { target: { value: "  " } });
@@ -162,7 +162,7 @@ describe("CardBuilder browser history", () => {
       />,
     );
     await historyReady();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
     expect(screen.getByText("Review your card")).toBeInTheDocument();
     expect(stepParam()).toBe("3");
 
@@ -174,9 +174,9 @@ describe("CardBuilder browser history", () => {
   it("rewinds history with the in-card Back button, so browser forward still works", async () => {
     render(<CardBuilder mode="create" initialSettings={settings} onSave={vi.fn()} />);
     await historyReady();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
     fireEvent.change(screen.getByLabelText("Square 1 label"), { target: { value: "Swim" } });
-    fireEvent.click(screen.getByRole("button", { name: "← Back" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "← Back" })[0]);
     await waitFor(() => expect(screen.getByLabelText("Card name")).toBeInTheDocument());
 
     await browser("forward");
@@ -193,10 +193,10 @@ describe("CardBuilder browser history", () => {
       />,
     );
     await historyReady();
-    fireEvent.click(screen.getByRole("button", { name: "← Back" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "← Back" })[0]);
     expect(screen.getByLabelText("Card name")).toHaveValue("My card");
     expect(stepParam()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
     expect(screen.getByLabelText("Square 1 label")).toHaveValue("Goal 1");
   });
 
@@ -223,17 +223,114 @@ describe("CardBuilder browser history", () => {
       />,
     );
     await historyReady();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
     fireEvent.change(screen.getByLabelText("Square 1 label"), { target: { value: "Swim" } });
     await browser("back");
     await waitFor(() => expect(screen.getByLabelText("Card name")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
     expect(screen.getByText("Review your changes")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     const [savedSettings, savedSquares] = onSave.mock.calls[0];
     expect(savedSettings).toEqual(settings);
     expect(savedSquares[0]).toEqual({ label: "Swim", kind: "CHECK", goal: 1, position: 0 });
+  });
+});
+
+describe("CardBuilder step bars", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  const filledSquares: SquareDraft[] = Array.from({ length: 8 }, (_, i) => ({
+    label: `Goal ${i + 1}`,
+    kind: "CHECK",
+    goal: 1,
+  }));
+  const bars = () => [
+    screen.getByRole("navigation", { name: "Card builder steps, top" }),
+    screen.getByRole("navigation", { name: "Card builder steps, bottom" }),
+  ];
+
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/dashboard/cards/new");
+  });
+
+  it("shows a top and a bottom bar on every step with the step indicator", () => {
+    render(<CardBuilder mode="create" initialSettings={settings} onSave={vi.fn()} />);
+    for (const [number, name] of [
+      [1, "Settings"],
+      [2, "Squares"],
+      [3, "Review"],
+    ] as const) {
+      for (const bar of bars()) {
+        expect(within(bar).getByText(`Step ${number} of 3 · ${name}`)).toBeInTheDocument();
+      }
+      if (number === 1) {
+        fireEvent.click(within(bars()[0]).getByRole("button", { name: "Next" }));
+        for (let i = 1; i <= 8; i++) {
+          fireEvent.change(screen.getByLabelText(`Square ${i} label`), {
+            target: { value: `Goal ${i}` },
+          });
+        }
+      } else if (number === 2) {
+        fireEvent.click(within(bars()[1]).getByRole("button", { name: "Next" }));
+      }
+    }
+  });
+
+  it("goes back from either bar", async () => {
+    render(
+      <CardBuilder
+        mode="create"
+        initialSettings={settings}
+        draft={{ squares: filledSquares, step: 2 }}
+        onSave={vi.fn()}
+      />,
+    );
+    fireEvent.click(within(bars()[0]).getByRole("button", { name: "← Back" }));
+    expect(screen.getByLabelText("Card name")).toBeInTheDocument();
+    fireEvent.click(within(bars()[1]).getByRole("button", { name: "Next" }));
+    fireEvent.click(within(bars()[1]).getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Review your card")).toBeInTheDocument();
+    fireEvent.click(within(bars()[1]).getByRole("button", { name: "← Back" }));
+    await waitFor(() => expect(screen.getByLabelText("Square 1 label")).toBeInTheDocument());
+  });
+
+  it("saves from either bar on the review step", async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+    render(
+      <CardBuilder
+        mode="create"
+        initialSettings={settings}
+        draft={{ squares: filledSquares, step: 2 }}
+        onSave={onSave}
+      />,
+    );
+    fireEvent.click(within(bars()[0]).getByRole("button", { name: "Next" }));
+    fireEvent.click(within(bars()[0]).getByRole("button", { name: "Publish card" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    const bottomSave = within(bars()[1]).getByRole("button", { name: "Publish card" });
+    await waitFor(() => expect(bottomSave).toBeEnabled());
+    fireEvent.click(bottomSave);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+  });
+
+  it("focuses the first empty square when Next is pressed in the top bar", () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    render(
+      <CardBuilder
+        mode="create"
+        initialSettings={settings}
+        draft={{ squares: [{ label: "Run", kind: "CHECK", goal: 1 }], step: 2 }}
+        onSave={vi.fn()}
+      />,
+    );
+    fireEvent.click(within(bars()[0]).getByRole("button", { name: "Next" }));
+    expect(screen.getByLabelText("Square 2 label")).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("Give this square a label");
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "smooth" });
   });
 });

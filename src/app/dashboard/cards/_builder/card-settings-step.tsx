@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { isValidGridSize } from "@/lib/cards/grid";
+import { scrollToCenter, StepNav } from "./step-nav";
 import { LABEL_MAX_LENGTH, type CardSettings, type SaveCardResult } from "./types";
 
 const NAME_MAX_LENGTH = 128;
@@ -47,6 +48,9 @@ export function CardSettingsStep({
   const locked = mode === "edit";
   const customActive = hasFreeSpace && customOn;
 
+  const nameRef = React.useRef<HTMLInputElement>(null);
+  const customLabelRef = React.useRef<HTMLInputElement>(null);
+
   const complete = (): CardSettings | null => {
     const trimmedName = name.trim();
     const trimmedLabel = customLabel.trim();
@@ -54,7 +58,12 @@ export function CardSettingsStep({
     const missingLabel = customActive && !trimmedLabel;
     if (missingName) setNameError("Give your card a name");
     if (missingLabel) setCustomError("Write your center square's goal");
-    if (missingName || missingLabel) return null;
+    if (missingName || missingLabel) {
+      const first = missingName ? nameRef.current : customLabelRef.current;
+      first?.focus({ preventScroll: true });
+      scrollToCenter(first);
+      return null;
+    }
     return {
       name: trimmedName,
       gridSize,
@@ -77,6 +86,8 @@ export function CardSettingsStep({
     const trimmedName = name.trim();
     if (!trimmedName) {
       setNameError("Give your card a name");
+      nameRef.current?.focus({ preventScroll: true });
+      scrollToCenter(nameRef.current);
       return;
     }
     const trimmedLabel = customLabel.trim();
@@ -94,6 +105,31 @@ export function CardSettingsStep({
     });
   };
 
+  // A draft save error lands near the bottom bar, so bring it into view even
+  // when Save draft was clicked from the top one.
+  const draftErrorRef = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => {
+    if (draftError) scrollToCenter(draftErrorRef.current);
+  }, [draftError]);
+
+  const renderNav = (position: "top" | "bottom") => (
+    <StepNav step={1} position={position}>
+      {onSaveDraft ? (
+        <Button
+          variant="outline"
+          onClick={handleSaveDraft}
+          loading={isPending}
+          disabled={isPending}
+        >
+          {isPending ? "Saving…" : "Save draft"}
+        </Button>
+      ) : null}
+      <Button onClick={handleNext} disabled={isPending}>
+        Next
+      </Button>
+    </StepNav>
+  );
+
   return (
     <Card>
       <CardHeader>
@@ -110,12 +146,14 @@ export function CardSettingsStep({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
+        {renderNav("top")}
         <div className="flex flex-col gap-2">
           <label htmlFor="card-name" className="text-sm font-semibold">
             Card name
           </label>
           <Input
             id="card-name"
+            ref={nameRef}
             value={name}
             maxLength={NAME_MAX_LENGTH}
             placeholder="Summer bucket list"
@@ -206,6 +244,7 @@ export function CardSettingsStep({
                 </label>
                 <Input
                   id="custom-free-space-label"
+                  ref={customLabelRef}
                   value={customLabel}
                   maxLength={LABEL_MAX_LENGTH}
                   placeholder="Run a marathon"
@@ -265,26 +304,12 @@ export function CardSettingsStep({
         </div>
 
         {draftError ? (
-          <p role="alert" className="text-destructive text-sm">
+          <p ref={draftErrorRef} role="alert" className="text-destructive text-sm">
             {draftError}
           </p>
         ) : null}
 
-        <div className="flex flex-wrap justify-end gap-2">
-          {onSaveDraft ? (
-            <Button
-              variant="outline"
-              onClick={handleSaveDraft}
-              loading={isPending}
-              disabled={isPending}
-            >
-              {isPending ? "Saving…" : "Save draft"}
-            </Button>
-          ) : null}
-          <Button onClick={handleNext} disabled={isPending}>
-            Next
-          </Button>
-        </div>
+        {renderNav("bottom")}
       </CardContent>
     </Card>
   );

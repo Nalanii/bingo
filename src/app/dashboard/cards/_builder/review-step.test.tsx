@@ -95,7 +95,7 @@ describe("ReviewStep save draft", () => {
         onSaveDraft={onSaveDraft}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
   });
 
@@ -110,7 +110,7 @@ describe("ReviewStep save draft", () => {
         onSaveDraft={onSaveDraft}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     expect(await screen.findByRole("alert")).toHaveTextContent("Nope");
   });
 
@@ -129,7 +129,21 @@ describe("ReviewStep save draft", () => {
         publishing
       />,
     );
-    expect(screen.getByRole("button", { name: "Publish card" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Publish card" })[0]).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save card" })).not.toBeInTheDocument();
+  });
+
+  it("shows an error in one place when saving fails from the top bar", async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: false, error: "Nope" });
+    render(<ReviewStep settings={settings} squares={squares} onBack={vi.fn()} onSave={onSave} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Save card" })[0]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nope");
+  });
+
+  it("goes back from either bar", () => {
+    const onBack = vi.fn();
+    render(<ReviewStep settings={settings} squares={squares} onBack={onBack} onSave={vi.fn()} />);
+    for (const back of screen.getAllByRole("button", { name: "← Back" })) fireEvent.click(back);
+    expect(onBack).toHaveBeenCalledTimes(2);
   });
 });

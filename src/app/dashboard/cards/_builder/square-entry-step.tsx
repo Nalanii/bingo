@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { squareCount } from "@/lib/cards/grid";
+import { scrollToCenter, StepNav } from "./step-nav";
 import {
   LABEL_MAX_LENGTH,
   type CardSettings,
@@ -72,7 +73,9 @@ export function SquareEntryStep({
     const firstEmpty = squares.findIndex((square) => !square.label.trim());
     if (firstEmpty !== -1) {
       setErrorIndex(firstEmpty);
-      labelRefs.current[firstEmpty]?.focus();
+      const input = labelRefs.current[firstEmpty];
+      input?.focus({ preventScroll: true });
+      scrollToCenter(input);
       return null;
     }
     return squares.map((square) => ({ ...square, label: square.label.trim() }));
@@ -109,6 +112,36 @@ export function SquareEntryStep({
     });
   };
 
+  // A draft save error lands near the bottom bar, so bring it into view even
+  // when Save draft was clicked from the top one.
+  const draftErrorRef = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => {
+    if (draftError) scrollToCenter(draftErrorRef.current);
+  }, [draftError]);
+
+  const renderNav = (position: "top" | "bottom") => (
+    <StepNav
+      step={2}
+      position={position}
+      onBack={() => onBack(withHiddenSquares(squares))}
+      backDisabled={isPending}
+    >
+      {onSaveDraft ? (
+        <Button
+          variant="outline"
+          onClick={handleSaveDraft}
+          loading={isPending}
+          disabled={isPending}
+        >
+          {isPending ? "Saving…" : "Save draft"}
+        </Button>
+      ) : null}
+      <Button onClick={handleNext} disabled={isPending}>
+        Next
+      </Button>
+    </StepNav>
+  );
+
   return (
     <Card>
       <CardHeader>
@@ -117,91 +150,79 @@ export function SquareEntryStep({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {squares.map((square, index) => (
-          <div
-            key={index}
-            className="border-border flex [animation:slide-up-fade_200ms_ease-out_backwards] flex-col gap-2 border-b pb-4 last:border-b-0 last:pb-0"
-            style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }}
-          >
-            <span className="text-sm font-semibold">Square {index + 1}</span>
-            <Input
-              ref={(el) => {
-                labelRefs.current[index] = el;
-              }}
-              value={square.label}
-              maxLength={LABEL_MAX_LENGTH}
-              placeholder="Do something bingo-worthy"
-              aria-label={`Square ${index + 1} label`}
-              onChange={(event) => updateSquare(index, { label: event.target.value })}
-            />
-            {errorIndex === index ? (
-              <p role="alert" className="text-destructive text-sm">
-                Give this square a label
-              </p>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-4">
-              <SegmentedControl
-                aria-label={`Square ${index + 1} type`}
-                value={square.kind}
-                onChange={(value) => handleKindChange(index, value)}
-                options={[
-                  { value: "CHECK", label: "Check" },
-                  { value: "COUNTER", label: "Counter" },
-                ]}
-              />
-              {square.kind === "COUNTER" ? (
+        {renderNav("top")}
+        <div className="flex flex-col gap-3">
+          {squares.map((square, index) => (
+            <div
+              key={index}
+              className="border-border flex [animation:slide-up-fade_200ms_ease-out_backwards] flex-col gap-1 border-b pb-3 last:border-b-0 last:pb-0"
+              style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }}
+            >
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:flex-nowrap">
+                <span
+                  aria-hidden="true"
+                  className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                >
+                  {index + 1}
+                </span>
                 <Input
-                  type="number"
-                  min={2}
-                  value={square.goal}
-                  aria-label={`Square ${index + 1} goal`}
-                  className="w-20"
-                  onChange={(event) =>
-                    updateSquare(index, {
-                      goal: Number(event.target.value) || 0,
-                    })
-                  }
-                  onBlur={(event) =>
-                    updateSquare(index, {
-                      goal: Math.max(2, Number(event.target.value) || 2),
-                    })
-                  }
+                  ref={(el) => {
+                    labelRefs.current[index] = el;
+                  }}
+                  value={square.label}
+                  maxLength={LABEL_MAX_LENGTH}
+                  placeholder="Do something bingo-worthy"
+                  aria-label={`Square ${index + 1} label`}
+                  className="min-w-0 flex-1 basis-0"
+                  onChange={(event) => updateSquare(index, { label: event.target.value })}
                 />
+                <div className="flex basis-full flex-wrap items-center gap-2 pl-9 sm:basis-auto sm:pl-0">
+                  <SegmentedControl
+                    aria-label={`Square ${index + 1} type`}
+                    value={square.kind}
+                    onChange={(value) => handleKindChange(index, value)}
+                    options={[
+                      { value: "CHECK", label: "Check" },
+                      { value: "COUNTER", label: "Counter" },
+                    ]}
+                  />
+                  {square.kind === "COUNTER" ? (
+                    <Input
+                      type="number"
+                      min={2}
+                      value={square.goal}
+                      aria-label={`Square ${index + 1} goal`}
+                      className="w-20"
+                      onChange={(event) =>
+                        updateSquare(index, {
+                          goal: Number(event.target.value) || 0,
+                        })
+                      }
+                      onBlur={(event) =>
+                        updateSquare(index, {
+                          goal: Math.max(2, Number(event.target.value) || 2),
+                        })
+                      }
+                    />
+                  ) : null}
+                </div>
+              </div>
+              {errorIndex === index ? (
+                <p role="alert" className="text-destructive pl-9 text-sm">
+                  Give this square a label
+                </p>
               ) : null}
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
 
         {draftError ? (
-          <p role="alert" className="text-destructive text-sm">
+          <p ref={draftErrorRef} role="alert" className="text-destructive text-sm">
             {draftError}
           </p>
         ) : null}
 
-        <div className="flex flex-wrap justify-between gap-2">
-          <Button
-            variant="outline"
-            onClick={() => onBack(withHiddenSquares(squares))}
-            disabled={isPending}
-          >
-            ← Back
-          </Button>
-          <div className="flex flex-wrap gap-2">
-            {onSaveDraft ? (
-              <Button
-                variant="outline"
-                onClick={handleSaveDraft}
-                loading={isPending}
-                disabled={isPending}
-              >
-                {isPending ? "Saving…" : "Save draft"}
-              </Button>
-            ) : null}
-            <Button onClick={handleNext} disabled={isPending}>
-              Next
-            </Button>
-          </div>
-        </div>
+        {renderNav("bottom")}
       </CardContent>
     </Card>
   );

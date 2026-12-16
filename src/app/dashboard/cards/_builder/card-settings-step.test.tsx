@@ -46,7 +46,7 @@ describe("CardSettingsStep custom free space", () => {
     const onComplete = setup();
     fireEvent.click(customSwitch());
     fireEvent.change(screen.getByLabelText("Center square"), { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
 
     expect(onComplete).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Write your center square's goal");
@@ -55,13 +55,26 @@ describe("CardSettingsStep custom free space", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("focuses the blank custom label when the top Next is pressed", () => {
+    setup();
+    fireEvent.click(customSwitch());
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
+    expect(screen.getByLabelText("Center square")).toHaveFocus();
+  });
+
+  it("focuses the name first when it is blank", () => {
+    setup({ name: " " });
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
+    expect(screen.getByLabelText("Card name")).toHaveFocus();
+  });
+
   it("sends the trimmed label when custom is on", () => {
     const onComplete = setup();
     fireEvent.click(customSwitch());
     fireEvent.change(screen.getByLabelText("Center square"), {
       target: { value: "  Run a marathon  " },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
 
     expect(onComplete).toHaveBeenCalledWith(
       expect.objectContaining({ customFreeSpaceLabel: "Run a marathon" }),
@@ -70,7 +83,7 @@ describe("CardSettingsStep custom free space", () => {
 
   it("sends null when custom is off", () => {
     const onComplete = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
 
     expect(onComplete).toHaveBeenCalledWith(
       expect.objectContaining({ customFreeSpaceLabel: null }),
@@ -80,7 +93,7 @@ describe("CardSettingsStep custom free space", () => {
   it("never sends a label when free space is switched off", () => {
     const onComplete = setup({ customFreeSpaceLabel: "Run a marathon" });
     fireEvent.click(screen.getByRole("switch", { name: "Free space in the center" }));
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
 
     expect(onComplete).toHaveBeenCalledWith(
       expect.objectContaining({ hasFreeSpace: false, customFreeSpaceLabel: null }),
@@ -92,7 +105,7 @@ describe("CardSettingsStep custom free space", () => {
     expect(customSwitch()).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText("Center square"), { target: { value: "Swim a mile" } });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
 
     expect(onComplete).toHaveBeenCalledWith(
       expect.objectContaining({ customFreeSpaceLabel: "Swim a mile" }),
@@ -115,7 +128,7 @@ describe("CardSettingsStep save draft", () => {
     );
     return onSaveDraft;
   }
-  const saveDraftButton = () => screen.getByRole("button", { name: "Save draft" });
+  const saveDraftButton = () => screen.getAllByRole("button", { name: "Save draft" })[0];
 
   it("saves the current settings when a name is given", async () => {
     const onSaveDraft = setupDraft({ name: "  Summer  " });
@@ -128,6 +141,15 @@ describe("CardSettingsStep save draft", () => {
     fireEvent.click(saveDraftButton());
     expect(onSaveDraft).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Give your card a name");
+  });
+
+  it("focuses the name input when Save draft is pressed with a blank name", () => {
+    setupDraft({ name: "  " });
+    for (const button of screen.getAllByRole("button", { name: "Save draft" })) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      fireEvent.click(button);
+      expect(screen.getByLabelText("Card name")).toHaveFocus();
+    }
   });
 
   it("saves an empty custom free space as an empty label", async () => {
