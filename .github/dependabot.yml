@@ -8,6 +8,9 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Assigning the owner makes them a participant, so GitHub emails them.
+    assignees:
+      - Nalanii
     commit-message:
       prefix: chore
       include: scope
@@ -35,6 +38,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    assignees:
+      - Nalanii
     commit-message:
       prefix: ci
     groups:
