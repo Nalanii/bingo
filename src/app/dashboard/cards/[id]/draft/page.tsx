@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { getOwnedDraftOrNotFound } from "@/lib/cards/access";
+import { BackLink, BottomBackLink } from "@/components/back-link";
 import { firstDraftStep } from "@/lib/cards/drafts";
 import { isValidGridSize, squareCount } from "@/lib/cards/grid";
 import { CardBuilder } from "../../_builder/card-builder";
@@ -32,9 +32,7 @@ export default async function DraftCardPage({ params }: { params: Promise<{ id: 
   return (
     <div className="page-column flex flex-col gap-6">
       <h1 className="sr-only">Finish {draft.name}</h1>
-      <Link href="/dashboard" className="text-muted-foreground text-sm">
-        ← Back to your cards
-      </Link>
+      <BackLink href="/dashboard" label="Back to your cards" />
       <CardBuilder
         mode="create"
         initialSettings={initialSettings}
@@ -42,6 +40,7 @@ export default async function DraftCardPage({ params }: { params: Promise<{ id: 
         onSave={publishDraft.bind(null, draft.id)}
         onSaveDraft={saveDraft.bind(null, draft.id)}
       />
+      <BottomBackLink href="/dashboard" label="Back to your cards" />
     </div>
   );
 }

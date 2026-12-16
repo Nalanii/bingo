@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
-import { BackLink } from "@/components/back-link";
+import { BackLink, BottomBackLink } from "@/components/back-link";
 import { getAccountDeletionSummary } from "@/lib/firestore/account";
 import { getOwnProfile } from "@/lib/firestore/profiles";
 import { DeleteAccountSection } from "./delete-account-section";
@@ -65,6 +65,8 @@ export default async function ProfilePage() {
         signedInAt={user.authTime}
         serverNow={serverNow}
       />
+
+      <BottomBackLink href="/dashboard" label="Back to your cards" />
     </div>
   );
 }

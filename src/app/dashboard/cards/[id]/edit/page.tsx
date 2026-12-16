@@ -1,6 +1,5 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { getOwnedCardOrNotFound } from "@/lib/cards/access";
+import { BackLink, BottomBackLink } from "@/components/back-link";
 import { isValidGridSize } from "@/lib/cards/grid";
 import { CardBuilder } from "../../_builder/card-builder";
 import type { PositionedSquareDraft } from "../../_builder/positions";
@@ -34,13 +33,7 @@ export default async function EditCardPage({ params }: { params: Promise<{ id: s
   return (
     <div className="page-column flex flex-col gap-6">
       <h1 className="sr-only">Edit {card.name}</h1>
-      <Link
-        href="/dashboard"
-        aria-label="Back to your cards"
-        className="text-muted-foreground hover:text-foreground w-fit shrink-0 rounded-[var(--radius-sm)] p-1 transition-colors"
-      >
-        <ArrowLeft aria-hidden="true" className="size-5" />
-      </Link>
+      <BackLink href="/dashboard" label="Back to your cards" />
       <CardBuilder
         mode="edit"
         initialSettings={initialSettings}
@@ -48,6 +41,7 @@ export default async function EditCardPage({ params }: { params: Promise<{ id: s
         onSave={updateCard.bind(null, card.id)}
       />
       <DeleteCardButton onDelete={deleteCard.bind(null, card.id)} />
+      <BottomBackLink href="/dashboard" label="Back to your cards" />
     </div>
   );
 }

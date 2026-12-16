@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
-import { BackLink } from "@/components/back-link";
+import { BackLink, BottomBackLink } from "@/components/back-link";
 import { computeCardProgressFromCounts } from "@/lib/cards/progress";
 import { listCardsByOwner } from "@/lib/firestore/cards";
 import { getCompletionCountsBySquare } from "@/lib/firestore/completions";
@@ -135,6 +135,8 @@ export default async function FriendCardsPage({ params }: { params: Promise<{ ui
           })}
         </ol>
       )}
+
+      <BottomBackLink href="/dashboard/friends" label="Back to friends" />
     </div>
   );
 }

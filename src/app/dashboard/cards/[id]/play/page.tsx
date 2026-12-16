@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ImageDown, Pencil } from "lucide-react";
 import { getOwnedCardOrNotFound } from "@/lib/cards/access";
-import { BackLink } from "@/components/back-link";
+import { BackLink, BottomBackLink } from "@/components/back-link";
 import { PendingLinkLabel } from "@/components/pending-link-label";
 import { buildGridCompletionState } from "@/lib/cards/progress";
 import { getCompletions } from "@/lib/firestore/completions";
@@ -51,6 +51,7 @@ export default async function CardGridPage({ params }: { params: Promise<{ id: s
         initialCounts={counts}
         initialLatestCompletionDates={latestCompletionDates}
       />
+      <BottomBackLink href="/dashboard" label="Back to your cards" />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { Eye } from "lucide-react";
 import { getFriendCardOrNotFound } from "@/lib/cards/access";
-import { BackLink } from "@/components/back-link";
+import { BackLink, BottomBackLink } from "@/components/back-link";
 import { buildGridCompletionState } from "@/lib/cards/progress";
 import { getCompletions } from "@/lib/firestore/completions";
 import { getPublicProfile } from "@/lib/firestore/friends";
@@ -50,6 +50,7 @@ export default async function FriendCardPage({
         readOnly
         friendUid={uid}
       />
+      <BottomBackLink href={`/dashboard/friends/${uid}`} label={`Back to ${name}'s cards`} />
     </div>
   );
 }

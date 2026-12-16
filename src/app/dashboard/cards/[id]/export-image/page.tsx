@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { getOwnedCardOrNotFound } from "@/lib/cards/access";
+import { BackLink, BottomBackLink } from "@/components/back-link";
 import { ExportImageViewer } from "@/components/export-image-viewer";
-import { PendingLinkLabel } from "@/components/pending-link-label";
 import { exportPageLabel, planExport } from "@/lib/cards/export-pages";
 import { getCompletions } from "@/lib/firestore/completions";
 
@@ -36,15 +34,7 @@ export default async function ExportImagePage({ params }: { params: Promise<{ id
   return (
     <div className="flex flex-col items-center gap-4 py-6 text-center">
       <div className="flex w-full max-w-xl items-center gap-2">
-        <Link
-          href={`/dashboard/cards/${id}/play`}
-          aria-label={`Back to ${card.name}`}
-          className="text-muted-foreground hover:text-foreground shrink-0 rounded-[var(--radius-sm)] p-1 transition-colors"
-        >
-          <PendingLinkLabel spinnerClassName="h-5 w-5">
-            <ArrowLeft aria-hidden="true" className="size-5" />
-          </PendingLinkLabel>
-        </Link>
+        <BackLink href={`/dashboard/cards/${id}/play`} label={`Back to ${card.name}`} />
         <h1 className="font-display flex-1 text-left text-2xl font-bold sm:text-3xl">
           {card.name}
         </h1>
@@ -60,6 +50,9 @@ export default async function ExportImagePage({ params }: { params: Promise<{ id
         pageLabels={pages.map(exportPageLabel)}
         version={version}
       />
+      <div className="w-full max-w-xl text-left">
+        <BottomBackLink href={`/dashboard/cards/${id}/play`} label={`Back to ${card.name}`} />
+      </div>
     </div>
   );
 }

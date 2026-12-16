@@ -19,3 +19,27 @@ export function BackLink({ href, label }: { href: string; label: string }) {
     </Link>
   );
 }
+
+/**
+ * The matching Back link at the very end of a page, so a long page doesn't
+ * need a scroll back up to leave. A visible "← label" text link with a 44px
+ * touch target, in its own named landmark so it isn't confused with the top.
+ */
+export function BottomBackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <nav aria-label="Page navigation, bottom">
+      <Link
+        href={href}
+        aria-label={label}
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center rounded-[var(--radius-sm)] px-2 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <PendingLinkLabel spinnerClassName="h-5 w-5">
+          <span className="inline-flex items-center gap-1.5">
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            {label}
+          </span>
+        </PendingLinkLabel>
+      </Link>
+    </nav>
+  );
+}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
-import { BackLink } from "@/components/back-link";
+import { BackLink, BottomBackLink } from "@/components/back-link";
 import { ensureFriendCode, listFriends } from "@/lib/firestore/friends";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -87,6 +87,8 @@ export default async function FriendsPage() {
           </ul>
         )}
       </section>
+
+      <BottomBackLink href="/dashboard" label="Back to your cards" />
     </div>
   );
 }
