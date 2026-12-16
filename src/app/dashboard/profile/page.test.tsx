@@ -12,6 +12,7 @@ vi.mock("next/link", () => ({
       {children}
     </a>
   ),
+  useLinkStatus: () => ({ pending: false }),
 }));
 // The real modules initialize the Firebase Admin SDK on import, so stub them.
 vi.mock("@/lib/auth", () => ({ getUser: vi.fn() }));

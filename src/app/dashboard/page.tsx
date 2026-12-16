@@ -10,6 +10,7 @@ import { computeCardProgressFromCounts } from "@/lib/cards/progress";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Tooltip } from "@/components/ui/tooltip";
+import { PendingLinkLabel } from "@/components/pending-link-label";
 import { cn } from "@/lib/utils";
 
 /**
@@ -182,7 +183,7 @@ export default async function DashboardPage({
                           aria-label={`Edit ${card.name}`}
                           className="text-muted-foreground -my-2 inline-flex min-h-11 items-center px-2 py-2 text-xs hover:underline"
                         >
-                          Edit
+                          <PendingLinkLabel spinnerClassName="h-3.5 w-3.5">Edit</PendingLinkLabel>
                         </Link>
                       </div>
                     </div>
@@ -196,7 +197,7 @@ export default async function DashboardPage({
                       className: "w-full",
                     })}
                   >
-                    Open card
+                    <PendingLinkLabel>Open card</PendingLinkLabel>
                   </Link>
                 </CardContent>
               </Card>
@@ -231,7 +232,7 @@ export default async function DashboardPage({
                         className: "w-full",
                       })}
                     >
-                      Keep building
+                      <PendingLinkLabel>Keep building</PendingLinkLabel>
                     </Link>
                     <DeleteDraftButton
                       draftName={draft.name}

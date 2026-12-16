@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { CardThumbnail } from "@/components/card-thumbnail";
 import { FriendAvatar, friendName } from "@/components/friend-avatar";
+import { PendingLinkLabel } from "@/components/pending-link-label";
 
 const MEDALS = ["🥇", "🥈", "🥉"] as const;
 
@@ -125,7 +126,7 @@ export default async function FriendCardsPage({ params }: { params: Promise<{ ui
                         className: "shrink-0",
                       })}
                     >
-                      Peek
+                      <PendingLinkLabel>Peek</PendingLinkLabel>
                     </Link>
                   </CardContent>
                 </Card>

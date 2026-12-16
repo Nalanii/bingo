@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ImageDown, Pencil } from "lucide-react";
 import { getOwnedCardOrNotFound } from "@/lib/cards/access";
 import { BackLink } from "@/components/back-link";
+import { PendingLinkLabel } from "@/components/pending-link-label";
 import { buildGridCompletionState } from "@/lib/cards/progress";
 import { getCompletions } from "@/lib/firestore/completions";
 import { BingoGrid } from "@/components/bingo-grid";
@@ -27,14 +28,18 @@ export default async function CardGridPage({ params }: { params: Promise<{ id: s
             aria-label={`Export ${card.name} as an image`}
             className="text-muted-foreground hover:text-foreground shrink-0 rounded-[var(--radius-sm)] p-1 transition-colors"
           >
-            <ImageDown aria-hidden="true" className="size-5" />
+            <PendingLinkLabel spinnerClassName="h-5 w-5">
+              <ImageDown aria-hidden="true" className="size-5" />
+            </PendingLinkLabel>
           </Link>
           <Link
             href={`/dashboard/cards/${card.id}/edit`}
             aria-label={`Edit ${card.name}`}
             className="text-muted-foreground hover:text-foreground shrink-0 rounded-[var(--radius-sm)] p-1 transition-colors"
           >
-            <Pencil aria-hidden="true" className="size-5" />
+            <PendingLinkLabel spinnerClassName="h-5 w-5">
+              <Pencil aria-hidden="true" className="size-5" />
+            </PendingLinkLabel>
           </Link>
         </div>
       </div>

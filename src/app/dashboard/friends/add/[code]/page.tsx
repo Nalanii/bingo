@@ -6,6 +6,7 @@ import { areFriends, getPublicProfile, getUidForFriendCode } from "@/lib/firesto
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { FriendAvatar, friendName } from "@/components/friend-avatar";
+import { PendingLinkLabel } from "@/components/pending-link-label";
 import { ConfirmAddFriend } from "./confirm-add-friend";
 
 /**
@@ -66,8 +67,12 @@ export default async function AddFriendPage({ params }: { params: Promise<{ code
                 <>
                   <CardTitle>You&rsquo;re already friends with {friendName(profile)}</CardTitle>
                   <p className="text-muted-foreground">No need to add them twice. 🎉</p>
-                  <Link href={`/dashboard/friends/${friendUid}`} className={buttonVariants()}>
-                    See their cards
+                  <Link
+                    href={`/dashboard/friends/${friendUid}`}
+                    aria-label={`See ${friendName(profile)}'s cards`}
+                    className={buttonVariants()}
+                  >
+                    <PendingLinkLabel>See their cards</PendingLinkLabel>
                   </Link>
                 </>
               ) : (

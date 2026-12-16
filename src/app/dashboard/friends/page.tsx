@@ -6,6 +6,7 @@ import { ensureFriendCode, listFriends } from "@/lib/firestore/friends";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FriendAvatar, friendName } from "@/components/friend-avatar";
+import { PendingLinkLabel } from "@/components/pending-link-label";
 import { AddFriendForm } from "./add-friend-form";
 import { FriendCodeShare } from "./friend-code-share";
 import { RemoveFriendButton } from "./remove-friend-button";
@@ -76,7 +77,7 @@ export default async function FriendsPage() {
                         aria-label={`See ${name}'s cards`}
                         className={buttonVariants({ size: "sm", className: "shrink-0" })}
                       >
-                        Cards
+                        <PendingLinkLabel>Cards</PendingLinkLabel>
                       </Link>
                     </CardContent>
                   </Card>
