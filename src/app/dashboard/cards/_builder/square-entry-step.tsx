@@ -23,12 +23,20 @@ function seedSquares(settings: CardSettings, defaultValues: SquareDraft[]): Squa
   });
 }
 
+export type SquareEntryStepHandle = {
+  /** Checks the squares as Next does: returns them trimmed, or null after flagging the first empty one. */
+  complete: () => SquareDraft[] | null;
+  /** The squares as typed so far, as the Back button hands them over. */
+  draft: () => SquareDraft[];
+};
+
 export function SquareEntryStep({
   settings,
   defaultValues,
   onComplete,
   onBack,
   onSaveDraft,
+  ref,
 }: {
   settings: CardSettings;
   defaultValues: SquareDraft[];
@@ -36,6 +44,8 @@ export function SquareEntryStep({
   onBack: (squares: SquareDraft[]) => void;
   /** Provided in create mode only; shows a Save draft button. */
   onSaveDraft?: (squares: SquareDraft[]) => Promise<SaveCardResult>;
+  /** Lets the builder keep or finish this step on browser back and forward. */
+  ref?: React.Ref<SquareEntryStepHandle>;
 }) {
   const [isPending, startTransition] = React.useTransition();
   const [draftError, setDraftError] = React.useState<string | null>(null);
@@ -58,14 +68,19 @@ export function SquareEntryStep({
     }
   };
 
-  const handleNext = () => {
+  const complete = (): SquareDraft[] | null => {
     const firstEmpty = squares.findIndex((square) => !square.label.trim());
     if (firstEmpty !== -1) {
       setErrorIndex(firstEmpty);
       labelRefs.current[firstEmpty]?.focus();
-      return;
+      return null;
     }
-    onComplete(squares.map((square) => ({ ...square, label: square.label.trim() })));
+    return squares.map((square) => ({ ...square, label: square.label.trim() }));
+  };
+
+  const handleNext = () => {
+    const next = complete();
+    if (next) onComplete(next);
   };
 
   // Squares past the current grid's count (kept from a larger grid) ride along
@@ -74,6 +89,8 @@ export function SquareEntryStep({
     ...visible,
     ...defaultValues.slice(squares.length),
   ];
+
+  React.useImperativeHandle(ref, () => ({ complete, draft: () => withHiddenSquares(squares) }));
 
   const handleSaveDraft = () => {
     if (!onSaveDraft) return;

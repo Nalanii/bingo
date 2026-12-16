@@ -12,17 +12,25 @@ import { LABEL_MAX_LENGTH, type CardSettings, type SaveCardResult } from "./type
 
 const NAME_MAX_LENGTH = 128;
 
+export type CardSettingsStepHandle = {
+  /** Checks the settings as Next does: returns them trimmed, or null after showing the errors. */
+  complete: () => CardSettings | null;
+};
+
 export function CardSettingsStep({
   mode = "create",
   defaultValues,
   onComplete,
   onSaveDraft,
+  ref,
 }: {
   mode?: "create" | "edit";
   defaultValues: CardSettings;
   onComplete: (settings: CardSettings) => void;
   /** Provided in create mode only; shows a Save draft button. */
   onSaveDraft?: (settings: CardSettings) => Promise<SaveCardResult>;
+  /** Lets the builder finish this step from browser forward. */
+  ref?: React.Ref<CardSettingsStepHandle>;
 }) {
   const [isPending, startTransition] = React.useTransition();
   const [draftError, setDraftError] = React.useState<string | null>(null);
@@ -39,22 +47,29 @@ export function CardSettingsStep({
   const locked = mode === "edit";
   const customActive = hasFreeSpace && customOn;
 
-  const handleNext = () => {
+  const complete = (): CardSettings | null => {
     const trimmedName = name.trim();
     const trimmedLabel = customLabel.trim();
     const missingName = !trimmedName;
     const missingLabel = customActive && !trimmedLabel;
     if (missingName) setNameError("Give your card a name");
     if (missingLabel) setCustomError("Write your center square's goal");
-    if (missingName || missingLabel) return;
-    onComplete({
+    if (missingName || missingLabel) return null;
+    return {
       name: trimmedName,
       gridSize,
       hasFreeSpace,
       layout,
       visibleToFriends,
       customFreeSpaceLabel: customActive ? trimmedLabel : null,
-    });
+    };
+  };
+
+  React.useImperativeHandle(ref, () => ({ complete }));
+
+  const handleNext = () => {
+    const next = complete();
+    if (next) onComplete(next);
   };
 
   const handleSaveDraft = () => {
