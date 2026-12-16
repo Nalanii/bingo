@@ -20,6 +20,10 @@ Browser ──► Next.js (App Router, on Vercel)
   for what used to be `middleware.ts`) only checks that it exists.
 - **Firestore, via the Admin SDK, is the only way we touch the database** —
   there is no client-side Firestore SDK usage anywhere in the app.
+- **`GET /api/health`** (`src/app/api/health/route.ts`) is the health check
+  used by the smoke workflow and uptime monitoring. It imports the Admin SDK
+  module on purpose, so an SDK load failure makes it return 500, and it makes
+  no Firestore reads.
 
 ## Auth flow
 
