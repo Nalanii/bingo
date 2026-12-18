@@ -31,9 +31,9 @@ interface BingoGridProps {
   initialLatestCompletionDates: Record<string, string>;
   /**
    * Renders the board for looking only — a friend's card. No square can be
-   * logged or undone, and counters show their count without +/−; completed
-   * squares open a read-only history instead. (The server actions still check
-   * access; this just keeps the UI honest.)
+   * logged or undone, and counters show their count without +/−; goal
+   * squares open their full labels and read-only history. The server actions
+   * still check access.
    */
   readOnly?: boolean;
   /** The card owner's uid; needed with `readOnly` to load that friend's history. */
@@ -79,8 +79,8 @@ function removalEntryLabel(entry: CompletionHistoryEntry | null): string {
  * Tapping an incomplete CHECK square, or + on a COUNTER square, opens the log
  * form; tapping a completed CHECK square opens its history (with Undo).
  * COUNTER − asks for confirmation, naming the entry it will remove, before
- * deleting it. With `readOnly`, it's a look-don't-touch board whose completed
- * squares open a read-only history.
+ * deleting it. With `readOnly`, it's a look-don't-touch board whose goal
+ * squares open their full labels and read-only history.
  */
 export function BingoGrid({
   cardId,
@@ -589,7 +589,11 @@ function BingoSquareCell({
     <Tooltip label={isLabelTruncated ? label : undefined} className="block w-full">
       <span
         ref={setLabelElement}
-        className={cn(clampClass, textSizeClass, "leading-tight font-medium break-words")}
+        className={cn(
+          clampClass,
+          textSizeClass,
+          "max-w-full leading-tight font-medium break-words",
+        )}
       >
         {label}
       </span>
@@ -663,8 +667,9 @@ function BingoSquareCell({
             lines (not 3) below sm: a COUNTER square already spends height
             on the +/- row and, once it has history, the icon-only history
             button, so a 3-line label doesn't fit a mobile-width square. The
-            full label is still reachable via the truncation tooltip. */}
-        {readOnly && count > 0 ? (
+            full label is available in the tooltip or, on a friend’s
+            card, by tapping the label. */}
+        {readOnly ? (
           <button
             type="button"
             className="focus-visible:ring-ring focus-visible:ring-offset-background flex min-h-0 w-full flex-1 cursor-pointer items-center justify-center focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
@@ -733,9 +738,9 @@ function BingoSquareCell({
   }
 
   // 3 lines (not 4) below sm: a 4-line label plus the history icon doesn't
-  // fit a mobile-width square. The full label is still reachable via the
-  // truncation tooltip. A custom center square loses one more line to the
-  // star above its label.
+  // fit a mobile-width square. The full label is available in the tooltip or
+  // by tapping a goal on a friend’s card. The star above a custom center
+  // square takes up one more line.
   const content = (
     <>
       {customMarker}
@@ -754,22 +759,14 @@ function BingoSquareCell({
     return (
       <div className={sharedClassName}>
         {completed && completionStamp}
-        {completed ? (
-          // Only a completed square has history to look at.
-          <button
-            type="button"
-            className="focus-visible:ring-ring focus-visible:ring-offset-background flex w-full flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — completed, tap to view`}
-            onClick={() => onViewHistory(square)}
-          >
-            {content}
-          </button>
-        ) : (
-          <div className="flex w-full flex-1 flex-col items-center justify-center">
-            {content}
-            <span className="sr-only">— not completed yet</span>
-          </div>
-        )}
+        <button
+          type="button"
+          className="focus-visible:ring-ring focus-visible:ring-offset-background flex w-full flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+          aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — ${completed ? "completed" : "not completed yet"}, tap to view`}
+          onClick={() => onViewHistory(square)}
+        >
+          {content}
+        </button>
         {completed && historyDateButton("Completed:", latestCompletionDate)}
       </div>
     );
