@@ -111,9 +111,11 @@ export function CompletionHistoryViewModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-2">
-          <h2 className="flex flex-col text-sm font-bold sm:text-base">
+          <h2 className="flex min-w-0 flex-col text-sm font-bold sm:text-base">
             Completion history
-            <span className="text-muted-foreground text-xs font-normal">{square.label}</span>
+            <span className="text-muted-foreground text-xs font-normal break-words whitespace-pre-wrap">
+              {square.label}
+            </span>
           </h2>
           <button
             type="button"
