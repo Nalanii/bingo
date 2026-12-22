@@ -126,7 +126,7 @@ describe("BingoGrid", () => {
     mockFriendHistory.mockReset();
   });
 
-  it("shows completion state with only history buttons when read-only", () => {
+  it("shows completion state with only view buttons when read-only", () => {
     renderGrid({
       readOnly: true,
       completed: ["sq-check"],
@@ -134,21 +134,15 @@ describe("BingoGrid", () => {
       dates: { "sq-check": dec1, "sq-count": nov20 },
     });
 
-    // Square body + "Completed:" for the check, body + "Last completed:" for the counter.
-    expect(screen.getAllByRole("button")).toHaveLength(4);
+    // A body button for each goal plus two completion date shortcuts.
+    expect(screen.getAllByRole("button")).toHaveLength(6);
     expect(screen.queryByRole("button", { name: /progress on/ })).not.toBeInTheDocument();
-    expect(screen.getAllByText("— not completed yet")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /not completed yet/ })).toHaveLength(2);
     expect(screen.getByText("2/3", { exact: false })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Completed: December 1, 2026" })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Last completed: November 20, 2026" }),
     ).toBeInTheDocument();
-  });
-
-  it("gives an incomplete read-only check square no button", () => {
-    renderGrid({ readOnly: true, friendUid });
-
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
   });
 
   describe("read-only history", () => {
@@ -246,10 +240,24 @@ describe("BingoGrid", () => {
       );
     });
 
-    it("gives a read-only counter with no progress no tap-to-view button", () => {
+    it.each([
+      ["Read a book", "sq-check", "not completed yet"],
+      ["Run 3 times", "sq-count", "0/3"],
+    ])("reveals the full label and empty history for %s", async (label, id, status) => {
+      mockFriendHistory.mockResolvedValue({ ok: true, entries: [] });
       renderGrid({ readOnly: true, friendUid });
 
-      expect(screen.queryByRole("button", { name: /tap to view/ })).not.toBeInTheDocument();
+      const square = checkButton(label);
+      expect(square).toHaveAccessibleName(expect.stringContaining(status));
+      fireEvent.click(square);
+
+      const dialog = screen.getByRole("dialog", { name: `Completion history for ${label}` });
+      expect(within(dialog).getByText(label, { exact: true })).toBeVisible();
+      expect(await within(dialog).findByText("No completions logged yet.")).toBeVisible();
+      expect(mockFriendHistory).toHaveBeenCalledWith(friendUid, cardId, id);
+      expect(mockGetHistory).not.toHaveBeenCalled();
+      expect(mockLog).not.toHaveBeenCalled();
+      expect(mockUndo).not.toHaveBeenCalled();
     });
 
     it("gives the owner's counter no tap-to-view button", () => {
