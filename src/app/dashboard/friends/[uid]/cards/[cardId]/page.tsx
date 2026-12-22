@@ -1,5 +1,6 @@
 import { Eye } from "lucide-react";
 import { getFriendCardOrNotFound } from "@/lib/cards/access";
+import { isCardArchived } from "@/lib/cards/archive";
 import { BackLink, BottomBackLink } from "@/components/back-link";
 import { buildGridCompletionState } from "@/lib/cards/progress";
 import { getCompletions } from "@/lib/firestore/completions";
@@ -36,7 +37,9 @@ export default async function FriendCardPage({
           <h1 className="font-display text-2xl font-bold sm:text-3xl">{card.name}</h1>
           <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
             <Eye aria-hidden="true" className="size-4 shrink-0" />
-            <span className="min-w-0 truncate">{name}&rsquo;s card · just looking</span>
+            <span className="min-w-0 truncate">
+              {name}&rsquo;s card · just looking{isCardArchived(card) ? " · archived" : ""}
+            </span>
           </p>
         </div>
       </div>

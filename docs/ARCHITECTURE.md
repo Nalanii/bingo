@@ -146,6 +146,18 @@ user must type `DELETE`) → `deleteAccountAction` (`account-actions.ts`) →
   are private to the owner and unplayable: the card access helpers in
   `src/lib/cards/access.ts` refuse them for friends, play, export and
   completions. Finishing a draft assigns positions and flips it to `ACTIVE`.
+- **`cards/{cardId}.archivedAt`** — when the owner archived the card; null or
+  missing means not archived. An archived card is view only: `isCardArchived`
+  (`src/lib/cards/archive.ts`) is the single rule. `src/lib/cards/access.ts`
+  has two owner checks: `getOwnedCard` is read-only (export-image route,
+  delete, unarchive) and `getOwnedWritableCard` also refuses archived cards
+  with "This card is archived." (card edits, archive). The play actions'
+  `getOwnedSquare` refuses archived cards for every completion write; history
+  reads stay allowed. Neither archiving nor unarchiving bumps `updatedAt`, so
+  an unarchived card returns to its old spot in the active list. Friends still
+  see archived cards per `visibleToFriends`; drafts can't be archived, and the
+  edit page redirects archived cards to play, where the owner can unarchive or
+  delete them.
 - **`profiles/{uid}.friendCode`** + **`friendCodes/{code}`** (`uid`,
   `createdAt`) — each user's 8-character friend code, minted lazily the
   first time they open Friends. The lookup doc is created in the same
@@ -201,7 +213,13 @@ The one exception to "owner only" is the read-only friend view
 (`/dashboard/friends/[uid]/cards/[cardId]`): `canViewCard` in
 `src/lib/cards/access.ts` allows it only when the viewer is the owner's
 friend and the card is visible to friends; anything else 404s. Every
-mutation (logging, undo, edits, export) stays owner-only.
+mutation (logging, undo, edits) and the image export stay owner-only.
+
+Archived cards are view only even for their owner, enforced server-side
+rather than by hidden buttons: every completion write (log, undo, decrement,
+date/note/photo edits) and every card edit is refused with "This card is
+archived." Reading completion history, exporting the image, deleting the card
+and unarchiving stay allowed.
 
 ## Environments
 

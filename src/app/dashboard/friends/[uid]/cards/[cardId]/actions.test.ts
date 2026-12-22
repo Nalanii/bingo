@@ -29,6 +29,7 @@ const card: Card = {
     { id: "sq-1", position: 0, label: "Run a 5k", kind: "CHECK", goal: 1, isFreeSpace: false },
   ],
   visibleToFriends: true,
+  archivedAt: null,
 };
 
 const NOT_FOUND = { ok: false, error: "Card not found." };

@@ -1,8 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getOwnedCard } from "@/lib/cards/access";
+import { getOwnedCard, getOwnedWritableCard } from "@/lib/cards/access";
 import {
+  archiveCard as archiveCardDoc,
   deleteCard as deleteCardDoc,
   updateCard as updateCardDoc,
   type Square,
@@ -21,7 +22,7 @@ export async function updateCard(
   settings: CardSettings,
   squares: PositionedSquareDraft[],
 ): Promise<SaveCardResult> {
-  const resolved = await getOwnedCard(cardId);
+  const resolved = await getOwnedWritableCard(cardId);
   if (!resolved.ok) return resolved;
   const { card } = resolved;
 
@@ -118,7 +119,25 @@ export async function updateCard(
   redirect("/dashboard");
 }
 
-/** Deletes a card the current user owns. */
+/**
+ * Archives a published, not-yet-archived card the current user owns, making
+ * it view only. A draft and an already archived card are refused.
+ */
+export async function archiveCard(cardId: string): Promise<SaveCardResult> {
+  const resolved = await getOwnedWritableCard(cardId);
+  if (!resolved.ok) return resolved;
+
+  try {
+    await archiveCardDoc(cardId, resolved.card.ownerId);
+  } catch (error) {
+    console.error("archiveCard: failed to archive card", error);
+    return { ok: false, error: "Something went wrong archiving your card. Try again." };
+  }
+
+  redirect("/dashboard?archived=1");
+}
+
+/** Deletes a card the current user owns. Archived cards can be deleted too. */
 export async function deleteCard(cardId: string): Promise<SaveCardResult> {
   const resolved = await getOwnedCard(cardId);
   if (!resolved.ok) return resolved;

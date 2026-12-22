@@ -12,14 +12,22 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
+  /** Confirm button styling: `"destructive"` (default) for risky actions, `"primary"` for safe ones. */
+  confirmTone?: "destructive" | "primary";
   /** Overlay stacking order; bump this when the dialog nests above another dialog. */
   zIndexClassName?: string;
 }
 
+const CONFIRM_TONE_CLASSES = {
+  destructive: "border-destructive bg-destructive text-destructive-foreground",
+  primary: "border-primary bg-primary text-primary-foreground",
+} as const;
+
 /**
  * Shared alertdialog chrome for confirm/cancel prompts — an overlay plus a
  * centered dialog with a message and two action buttons. Used for
- * destructive or discard-style confirmations that interrupt the user.
+ * destructive or discard-style confirmations that interrupt the user, and
+ * (with `confirmTone="primary"`) for weightier but safe ones.
  *
  * Plays a brief fade+pop exit animation before calling `onCancel`/
  * `onConfirm`, via `useExitAnimation` — the parent still controls whether
@@ -33,6 +41,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   onCancel,
   onConfirm,
+  confirmTone = "destructive",
   zIndexClassName = "z-50",
 }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -81,7 +90,10 @@ export function ConfirmDialog({
           </button>
           <button
             type="button"
-            className="border-destructive bg-destructive text-destructive-foreground focus-visible:ring-ring focus-visible:ring-offset-background cursor-pointer rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            className={cn(
+              CONFIRM_TONE_CLASSES[confirmTone],
+              "focus-visible:ring-ring focus-visible:ring-offset-background cursor-pointer rounded-[var(--radius-sm)] border px-3 py-1 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
+            )}
             onClick={() => requestClose(onConfirm)}
           >
             {confirmLabel}

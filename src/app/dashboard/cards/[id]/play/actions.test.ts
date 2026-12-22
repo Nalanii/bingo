@@ -1,9 +1,15 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
+vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getUser: vi.fn(), getUserCheckingRevocation: vi.fn() }));
-vi.mock("@/lib/firestore/cards", () => ({ getCard: vi.fn() }));
+vi.mock("@/lib/firestore/cards", () => ({
+  getCard: vi.fn(),
+  getDraft: vi.fn(),
+  unarchiveCard: vi.fn(),
+}));
+vi.mock("@/lib/firestore/friends", () => ({ areFriends: vi.fn() }));
 vi.mock("@/lib/firestore/completions", () => ({
   completionCountsTag: (cardId: string) => `completion-counts:${cardId}`,
   createCompletion: vi.fn(),
@@ -25,9 +31,9 @@ vi.mock("@/lib/firebase/storage", () => ({
   uploadCompletionPhoto: vi.fn(),
 }));
 
-import { revalidateTag } from "next/cache";
-import { getUserCheckingRevocation } from "@/lib/auth";
-import { getCard, type Card } from "@/lib/firestore/cards";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { getUser, getUserCheckingRevocation } from "@/lib/auth";
+import { getCard, unarchiveCard as unarchiveCardDoc, type Card } from "@/lib/firestore/cards";
 import {
   createCompletion,
   deleteCompletion,
@@ -48,8 +54,10 @@ import {
 } from "@/lib/firebase/storage";
 import {
   decrementSquareProgress,
+  getSquareCompletionHistory,
   logSquareCompletion,
   removeSquareCompletionPhoto,
+  unarchiveCard,
   undoSquareCompletion,
   updateSquareCompletionDate,
   updateSquareCompletionNote,
@@ -71,6 +79,7 @@ const card: Card = {
   hasFreeSpace: true,
   layout: "SET",
   visibleToFriends: true,
+  archivedAt: null,
   squares: [
     { id: "sq-check", position: 0, label: "Run a 5k", kind: "CHECK", goal: 1, isFreeSpace: false },
     {
@@ -527,5 +536,119 @@ describe("uploadSquareCompletionPhoto", () => {
     expect(result).toEqual({ ok: false, error: "Photo must be a JPEG, PNG, WebP, or GIF image." });
     expect(normalizeCompletionPhoto).not.toHaveBeenCalled();
     expect(uploadCompletionPhoto).not.toHaveBeenCalled();
+  });
+});
+
+describe("on an archived card", () => {
+  const archivedCard: Card = { ...card, archivedAt: new Date("2026-12-01T00:00:00.000Z") };
+  const archived = { ok: false, error: "This card is archived." };
+  const photo = new File([new Uint8Array([1, 2, 3])], "run.jpg", { type: "image/jpeg" });
+
+  function photoForm(): FormData {
+    const formData = new FormData();
+    formData.set("photo", photo);
+    return formData;
+  }
+
+  beforeEach(() => {
+    vi.mocked(getCard).mockResolvedValue(archivedCard);
+    vi.mocked(getCompletionsForSquare).mockResolvedValue([
+      { id: "comp-1", squareId: "sq-check", completedAt: new Date(PAST), photoPath: PHOTO_PATH },
+    ]);
+    vi.mocked(getSortedCompletionDocs).mockResolvedValue([
+      { data: () => ({ photoPath: PHOTO_PATH }) },
+    ] as unknown as Awaited<ReturnType<typeof getSortedCompletionDocs>>);
+  });
+
+  afterEach(() => {
+    // None of the refused writes may touch completions or photos.
+    expect(createCompletion).not.toHaveBeenCalled();
+    expect(deleteCompletion).not.toHaveBeenCalled();
+    expect(removeLatestCompletion).not.toHaveBeenCalled();
+    expect(updateCompletionDate).not.toHaveBeenCalled();
+    expect(updateCompletionNote).not.toHaveBeenCalled();
+    expect(updateCompletionPhoto).not.toHaveBeenCalled();
+    expect(uploadCompletionPhoto).not.toHaveBeenCalled();
+    expect(deleteCompletionPhoto).not.toHaveBeenCalled();
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "logSquareCompletion",
+      () => logSquareCompletion(CARD_ID, "sq-check", logForm({ completedAt: PAST, photo })),
+    ],
+    ["undoSquareCompletion", () => undoSquareCompletion(CARD_ID, "sq-check")],
+    ["decrementSquareProgress", () => decrementSquareProgress(CARD_ID, "sq-count")],
+    [
+      "updateSquareCompletionDate",
+      () => updateSquareCompletionDate(CARD_ID, "sq-check", "comp-1", PAST),
+    ],
+    [
+      "updateSquareCompletionNote",
+      () => updateSquareCompletionNote(CARD_ID, "sq-check", "comp-1", "Nice"),
+    ],
+    [
+      "uploadSquareCompletionPhoto",
+      () => uploadSquareCompletionPhoto(CARD_ID, "sq-check", "comp-1", photoForm()),
+    ],
+    [
+      "removeSquareCompletionPhoto",
+      () => removeSquareCompletionPhoto(CARD_ID, "sq-check", "comp-1"),
+    ],
+  ])("%s refuses the write", async (_name, action) => {
+    await expect(action()).resolves.toEqual(archived);
+  });
+
+  it("still returns the completion history", async () => {
+    vi.mocked(getUser).mockResolvedValue({ uid: "user-1" } as Awaited<ReturnType<typeof getUser>>);
+
+    const result = await getSquareCompletionHistory(CARD_ID, "sq-check");
+
+    expect(result).toEqual({
+      ok: true,
+      entries: [{ id: "comp-1", completedAt: PAST, photoUrl: "https://signed" }],
+    });
+    // The read skips the revocation round trip.
+    expect(getUserCheckingRevocation).not.toHaveBeenCalled();
+  });
+});
+
+describe("unarchiveCard", () => {
+  const archivedCard: Card = { ...card, archivedAt: new Date("2026-12-01T00:00:00.000Z") };
+
+  beforeEach(() => {
+    vi.mocked(getCard).mockResolvedValue(archivedCard);
+  });
+
+  it("unarchives the card and refreshes its play view", async () => {
+    const result = await unarchiveCard(CARD_ID);
+
+    expect(unarchiveCardDoc).toHaveBeenCalledWith(CARD_ID, "user-1");
+    expect(revalidatePath).toHaveBeenCalledWith(`/dashboard/cards/${CARD_ID}/play`);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("refuses another user's card", async () => {
+    vi.mocked(getCard).mockResolvedValue({ ...archivedCard, ownerId: "someone-else" });
+
+    const result = await unarchiveCard(CARD_ID);
+
+    expect(result).toEqual({ ok: false, error: "Card not found." });
+    expect(unarchiveCardDoc).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("returns a friendly error when the write fails", async () => {
+    vi.mocked(unarchiveCardDoc).mockRejectedValue(new Error("firestore down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await unarchiveCard(CARD_ID);
+
+    expect(result).toEqual({
+      ok: false,
+      error: "Something went wrong unarchiving your card. Try again.",
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

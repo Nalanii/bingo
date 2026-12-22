@@ -1,4 +1,4 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Timestamp } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase/admin";
 import { getCompletions } from "@/lib/firestore/completions";
 import { deleteAllCompletionPhotos } from "@/lib/firebase/storage";
@@ -62,6 +62,8 @@ export interface Card {
   squares: Square[];
   /** Whether the owner's friends can see this card. Cards saved before the setting existed default to visible. */
   visibleToFriends: boolean;
+  /** When the owner archived the card; null (or missing on older docs) means not archived. */
+  archivedAt: Date | null;
 }
 
 export interface CardSummary {
@@ -72,6 +74,8 @@ export interface CardSummary {
   layout: CardLayout;
   squares: Square[];
   visibleToFriends: boolean;
+  /** When the owner archived the card; null (or missing on older docs) means not archived. */
+  archivedAt: Date | null;
 }
 
 export interface CreateCardInput {
@@ -110,6 +114,7 @@ interface StoredCardFields {
   status?: CardStatus;
   draftSquares?: DraftSquare[];
   customFreeSpaceLabel?: string | null;
+  archivedAt?: Timestamp | null;
 }
 
 /** The draft-editable fields as stored on the card doc (squares live under `draftSquares`). */
@@ -150,6 +155,7 @@ function toCardSummary(id: string, data: StoredCardFields): CardSummary {
     squares: data.squares ?? [],
     // Missing on cards created before the setting existed: those stay visible.
     visibleToFriends: data.visibleToFriends !== false,
+    archivedAt: data.archivedAt ? data.archivedAt.toDate() : null,
   };
 }
 
@@ -313,6 +319,43 @@ export async function publishDraft(
     customFreeSpaceLabel: FieldValue.delete(),
     updatedAt: new Date(),
   });
+}
+
+/** Thrown when an archive/unarchive finds the card missing, a draft, or owned by someone else. */
+export class CardNotFoundError extends Error {
+  constructor() {
+    super("Card not found.");
+    this.name = "CardNotFoundError";
+  }
+}
+
+/**
+ * Sets `archivedAt` on a published card owned by `ownerId`, checked and written
+ * in one transaction. Archiving an already archived card writes nothing. Never
+ * touches updatedAt, so the card keeps its place in the active list.
+ */
+async function setArchivedAt(cardId: string, ownerId: string, archive: boolean): Promise<void> {
+  const ref = db.collection("cards").doc(cardId);
+  await db.runTransaction(async (transaction) => {
+    const doc = await transaction.get(ref);
+    const data = doc.exists ? (doc.data() as StoredCardFields & { ownerId: string }) : null;
+    if (!data || data.status === "DRAFT" || data.ownerId !== ownerId) {
+      throw new CardNotFoundError();
+    }
+    // Already archived: keep the original archive time.
+    if (archive && data.archivedAt) return;
+    transaction.update(ref, { archivedAt: archive ? new Date() : null });
+  });
+}
+
+/** Archives a published card the owner owns: sets archivedAt to now. Already archived: left unchanged. Does not bump updatedAt. */
+export async function archiveCard(cardId: string, ownerId: string): Promise<void> {
+  await setArchivedAt(cardId, ownerId, true);
+}
+
+/** Unarchives a card the owner owns: sets archivedAt back to null. Does not bump updatedAt. */
+export async function unarchiveCard(cardId: string, ownerId: string): Promise<void> {
+  await setArchivedAt(cardId, ownerId, false);
 }
 
 /**

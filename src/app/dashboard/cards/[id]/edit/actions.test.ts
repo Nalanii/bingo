@@ -2,18 +2,36 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
+  notFound: vi.fn(),
   redirect: vi.fn(() => {
     throw new Error("NEXT_REDIRECT");
   }),
 }));
-vi.mock("@/lib/cards/access", () => ({ getOwnedCard: vi.fn() }));
-vi.mock("@/lib/firestore/cards", () => ({ updateCard: vi.fn(), deleteCard: vi.fn() }));
+// The real access checks run against these mocks, so archived and draft
+// handling is exercised end to end rather than stubbed.
+vi.mock("@/lib/auth", () => ({ getUser: vi.fn(), getUserCheckingRevocation: vi.fn() }));
+vi.mock("@/lib/firestore/friends", () => ({ areFriends: vi.fn() }));
+vi.mock("@/lib/firestore/cards", () => ({
+  archiveCard: vi.fn(),
+  deleteCard: vi.fn(),
+  getCard: vi.fn(),
+  getDraft: vi.fn(),
+  updateCard: vi.fn(),
+}));
 
-import { getOwnedCard } from "@/lib/cards/access";
-import { updateCard as updateCardDoc, type Card, type Square } from "@/lib/firestore/cards";
+import { redirect } from "next/navigation";
+import { getUserCheckingRevocation } from "@/lib/auth";
+import {
+  archiveCard as archiveCardDoc,
+  deleteCard as deleteCardDoc,
+  getCard,
+  updateCard as updateCardDoc,
+  type Card,
+  type Square,
+} from "@/lib/firestore/cards";
 import type { PositionedSquareDraft } from "../../_builder/positions";
 import { LABEL_MAX_LENGTH, type CardSettings } from "../../_builder/types";
-import { updateCard } from "./actions";
+import { archiveCard, deleteCard, updateCard } from "./actions";
 
 const CARD_ID = "card-1";
 
@@ -55,6 +73,7 @@ function makeCard(center: Square): Card {
     hasFreeSpace: true,
     layout: "SET",
     visibleToFriends: true,
+    archivedAt: null,
     squares: [...regularSquares, center],
   };
 }
@@ -75,11 +94,16 @@ const drafts: PositionedSquareDraft[] = regularSquares.map((square) => ({
   goal: 1,
 }));
 
-async function update(overrides: Partial<CardSettings>, squares = drafts) {
-  return updateCard(CARD_ID, { ...settings, ...overrides }, squares).catch((error: unknown) => {
-    if (error instanceof Error && error.message === "NEXT_REDIRECT") return "redirected";
+/** Resolves to "redirected" when the action redirects, otherwise to its result. */
+function settle<T>(action: Promise<T>): Promise<T | "redirected"> {
+  return action.catch((error: unknown) => {
+    if (error instanceof Error && error.message === "NEXT_REDIRECT") return "redirected" as const;
     throw error;
   });
+}
+
+async function update(overrides: Partial<CardSettings>, squares = drafts) {
+  return settle(updateCard(CARD_ID, { ...settings, ...overrides }, squares));
 }
 
 function savedSquares(): Square[] {
@@ -87,13 +111,16 @@ function savedSquares(): Square[] {
 }
 
 function useCard(card: Card) {
-  vi.mocked(getOwnedCard).mockResolvedValue({ ok: true, card } as Awaited<
-    ReturnType<typeof getOwnedCard>
-  >);
+  vi.mocked(getCard).mockResolvedValue(card);
 }
+
+const ARCHIVED_AT = new Date("2026-12-01T00:00:00.000Z");
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(getUserCheckingRevocation).mockResolvedValue({ uid: "user-1" } as Awaited<
+    ReturnType<typeof getUserCheckingRevocation>
+  >);
   vi.mocked(updateCardDoc).mockResolvedValue(undefined as never);
 });
 
@@ -155,5 +182,74 @@ describe("updateCard with a standard free space", () => {
       error: "Free space can't be changed after a card is created.",
     });
     expect(updateCardDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateCard on an archived card", () => {
+  it("refuses the edit without writing", async () => {
+    useCard({ ...makeCard(standardFree), archivedAt: ARCHIVED_AT });
+
+    expect(await update({ name: "New name" })).toEqual({
+      ok: false,
+      error: "This card is archived.",
+    });
+    expect(updateCardDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteCard", () => {
+  it("deletes an archived card", async () => {
+    useCard({ ...makeCard(standardFree), archivedAt: ARCHIVED_AT });
+
+    expect(await settle(deleteCard(CARD_ID))).toBe("redirected");
+    expect(deleteCardDoc).toHaveBeenCalledWith(CARD_ID);
+  });
+});
+
+describe("archiveCard", () => {
+  it("archives an active card and redirects to the dashboard with an archived notice", async () => {
+    useCard(makeCard(standardFree));
+
+    expect(await settle(archiveCard(CARD_ID))).toBe("redirected");
+    expect(archiveCardDoc).toHaveBeenCalledWith(CARD_ID, "user-1");
+    expect(redirect).toHaveBeenCalledWith("/dashboard?archived=1");
+  });
+
+  it("refuses a draft", async () => {
+    useCard({ ...makeCard(standardFree), status: "DRAFT" });
+
+    expect(await settle(archiveCard(CARD_ID))).toEqual({
+      ok: false,
+      error: "This card is still a draft.",
+    });
+    expect(archiveCardDoc).not.toHaveBeenCalled();
+  });
+
+  it("refuses an already archived card", async () => {
+    useCard({ ...makeCard(standardFree), archivedAt: ARCHIVED_AT });
+
+    expect(await settle(archiveCard(CARD_ID))).toEqual({
+      ok: false,
+      error: "This card is archived.",
+    });
+    expect(archiveCardDoc).not.toHaveBeenCalled();
+  });
+
+  it("refuses another user's card", async () => {
+    useCard({ ...makeCard(standardFree), ownerId: "someone-else" });
+
+    expect(await settle(archiveCard(CARD_ID))).toEqual({ ok: false, error: "Card not found." });
+    expect(archiveCardDoc).not.toHaveBeenCalled();
+  });
+
+  it("returns a friendly error when the write fails", async () => {
+    useCard(makeCard(standardFree));
+    vi.mocked(archiveCardDoc).mockRejectedValue(new Error("firestore down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await settle(archiveCard(CARD_ID))).toEqual({
+      ok: false,
+      error: "Something went wrong archiving your card. Try again.",
+    });
   });
 });

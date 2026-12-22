@@ -64,4 +64,37 @@ describe("ConfirmDialog", () => {
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it("styles the confirm button as destructive by default", () => {
+    render(
+      <ConfirmDialog
+        ariaLabel="Discard changes?"
+        message="Discard unsaved changes?"
+        confirmLabel="Discard"
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    const confirm = screen.getByRole("button", { name: "Discard" });
+    expect(confirm).toHaveClass("bg-destructive");
+    expect(confirm).not.toHaveClass("bg-primary");
+  });
+
+  it("styles the confirm button with the primary tokens when confirmTone is primary", () => {
+    render(
+      <ConfirmDialog
+        ariaLabel="Archive card"
+        message="Archive this card?"
+        confirmLabel="Yes, archive it"
+        confirmTone="primary"
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    const confirm = screen.getByRole("button", { name: "Yes, archive it" });
+    expect(confirm).toHaveClass("bg-primary", "text-primary-foreground");
+    expect(confirm).not.toHaveClass("bg-destructive");
+  });
 });

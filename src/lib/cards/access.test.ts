@@ -17,6 +17,7 @@ import { getUser, getUserCheckingRevocation } from "@/lib/auth";
 import { getCard, getDraft, type Card, type DraftCard } from "@/lib/firestore/cards";
 import { areFriends } from "@/lib/firestore/friends";
 import {
+  ARCHIVED_CARD_ERROR,
   canViewCard,
   getFriendCard,
   getFriendCardOrNotFound,
@@ -24,6 +25,7 @@ import {
   getOwnedCardOrNotFound,
   getOwnedDraft,
   getOwnedDraftOrNotFound,
+  getOwnedWritableCard,
 } from "./access";
 
 const OWNER = "owner-1";
@@ -39,9 +41,11 @@ const card: Card = {
   layout: "SET",
   squares: [],
   visibleToFriends: true,
+  archivedAt: null,
 };
 
 const draftCard: Card = { ...card, status: "DRAFT" };
+const archivedCard: Card = { ...card, archivedAt: new Date("2026-12-01T00:00:00.000Z") };
 
 describe("canViewCard", () => {
   const base = { ownerId: OWNER, status: "ACTIVE" } as const;
@@ -86,6 +90,11 @@ describe("getOwnedCardOrNotFound", () => {
     await expect(getOwnedCardOrNotFound(card.id)).resolves.toEqual(card);
   });
 
+  it("returns the owner's archived card, which stays viewable", async () => {
+    vi.mocked(getCard).mockResolvedValue(archivedCard);
+    await expect(getOwnedCardOrNotFound(card.id)).resolves.toEqual(archivedCard);
+  });
+
   it("redirects the owner's draft to the draft builder", async () => {
     vi.mocked(getCard).mockResolvedValue(draftCard);
     await expect(getOwnedCardOrNotFound(card.id)).rejects.toThrow(
@@ -99,7 +108,10 @@ describe("getOwnedCardOrNotFound", () => {
   });
 });
 
-describe("getOwnedCard", () => {
+describe.each([
+  ["getOwnedCard", getOwnedCard],
+  ["getOwnedWritableCard", getOwnedWritableCard],
+])("%s", (_name, resolveOwnedCard) => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(getUserCheckingRevocation).mockResolvedValue({ uid: OWNER } as Awaited<
@@ -108,15 +120,69 @@ describe("getOwnedCard", () => {
     vi.mocked(getCard).mockResolvedValue(card);
   });
 
-  it("returns the owner's card", async () => {
-    await expect(getOwnedCard(card.id)).resolves.toEqual({ ok: true, card });
+  it("returns the owner's active card", async () => {
+    await expect(resolveOwnedCard(card.id)).resolves.toEqual({ ok: true, card });
+  });
+
+  it("refuses a signed-out user", async () => {
+    vi.mocked(getUserCheckingRevocation).mockResolvedValue(null);
+    await expect(resolveOwnedCard(card.id)).resolves.toEqual({
+      ok: false,
+      error: "You need to sign in to do that.",
+    });
+  });
+
+  it("refuses another user's card", async () => {
+    vi.mocked(getCard).mockResolvedValue({ ...card, ownerId: "someone-else" });
+    await expect(resolveOwnedCard(card.id)).resolves.toEqual({
+      ok: false,
+      error: "Card not found.",
+    });
+  });
+
+  it("refuses a missing card", async () => {
+    vi.mocked(getCard).mockResolvedValue(null);
+    await expect(resolveOwnedCard(card.id)).resolves.toEqual({
+      ok: false,
+      error: "Card not found.",
+    });
   });
 
   it("refuses a draft", async () => {
     vi.mocked(getCard).mockResolvedValue(draftCard);
-    await expect(getOwnedCard(card.id)).resolves.toEqual({
+    await expect(resolveOwnedCard(card.id)).resolves.toEqual({
       ok: false,
       error: "This card is still a draft.",
+    });
+  });
+});
+
+describe("archived cards", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getUserCheckingRevocation).mockResolvedValue({ uid: OWNER } as Awaited<
+      ReturnType<typeof getUserCheckingRevocation>
+    >);
+    vi.mocked(getCard).mockResolvedValue(archivedCard);
+  });
+
+  it("pass the read-only getOwnedCard check", async () => {
+    await expect(getOwnedCard(card.id)).resolves.toEqual({ ok: true, card: archivedCard });
+  });
+
+  it("are refused by getOwnedWritableCard", async () => {
+    await expect(getOwnedWritableCard(card.id)).resolves.toEqual({
+      ok: false,
+      error: ARCHIVED_CARD_ERROR,
+    });
+    expect(ARCHIVED_CARD_ERROR).toBe("This card is archived.");
+  });
+
+  it("still 404 for another user rather than leaking that they're archived", async () => {
+    vi.mocked(getCard).mockResolvedValue({ ...archivedCard, ownerId: "someone-else" });
+    await expect(getOwnedWritableCard(card.id)).resolves.toEqual({
+      ok: false,
+      error: "Card not found.",
     });
   });
 });

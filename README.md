@@ -42,7 +42,7 @@ challenge, a year of adventures, a chore chart — not just games.
   then one page per note ("(cont.)" past 9 entries), with a toggle to drop the
   notes/photos. Download each image, or Save all (a share sheet on phones,
   individual downloads on desktop).
-- ✏️ **Full card management** — edit or delete a card at any time.
+- ✏️ **Full card management** — edit, archive (view only, reversible) or delete a card at any time.
 - 📱 **Mobile & desktop friendly** — built responsive from the first pixel.
 
 ## Requirements

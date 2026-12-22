@@ -43,6 +43,8 @@ vi.mock("firebase-admin/firestore", () => ({
 }));
 
 import {
+  archiveCard,
+  CardNotFoundError,
   createDraft,
   deleteCard,
   DraftNotFoundError,
@@ -52,6 +54,7 @@ import {
   listCardsAndDraftsByOwner,
   listCardsByOwner,
   publishDraft,
+  unarchiveCard,
   updateDraft,
   type DraftFields,
 } from "./cards";
@@ -302,6 +305,88 @@ describe("getCard status", () => {
     const card = await getCard("card1");
     expect(card?.status).toBe("DRAFT");
     expect(card?.squares).toEqual([]);
+  });
+});
+
+describe("archivedAt mapping", () => {
+  const base = { ownerId: "u", name: "C", gridSize: 3, hasFreeSpace: false, layout: "SET" };
+  const archivedDate = new Date("2026-05-01T00:00:00Z");
+
+  it("maps a stored Timestamp to a Date in getCard", async () => {
+    db.cardRef.get.mockResolvedValue(
+      fakeDoc("card1", { ...base, archivedAt: { toDate: () => archivedDate } }),
+    );
+    expect((await getCard("card1"))?.archivedAt).toBe(archivedDate);
+  });
+
+  it("maps a missing or null archivedAt to null in getCard", async () => {
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", base));
+    expect((await getCard("card1"))?.archivedAt).toBeNull();
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", { ...base, archivedAt: null }));
+    expect((await getCard("card1"))?.archivedAt).toBeNull();
+  });
+
+  it("maps archivedAt in the owner listing", async () => {
+    db.query.get.mockResolvedValue({
+      docs: [
+        fakeDoc("c1", { ...base, archivedAt: { toDate: () => archivedDate } }),
+        fakeDoc("c2", base),
+      ],
+    });
+    const cards = await listCardsByOwner("u");
+    expect(cards.map((c) => c.archivedAt)).toEqual([archivedDate, null]);
+  });
+});
+
+describe.each([
+  ["archiveCard", archiveCard],
+  ["unarchiveCard", unarchiveCard],
+])("%s ownership checks", (_name, fn) => {
+  it("throws CardNotFoundError for a missing doc, wrong owner or a draft", async () => {
+    const bad = [
+      fakeDoc("card1", undefined),
+      fakeDoc("card1", { ownerId: "someone-else", status: "ACTIVE" }),
+      fakeDoc("card1", { ownerId: "u1", status: "DRAFT" }),
+    ];
+    for (const doc of bad) {
+      db.cardRef.get.mockResolvedValue(doc);
+      await expect(fn("card1", "u1")).rejects.toBeInstanceOf(CardNotFoundError);
+    }
+    expect(db.cardRef.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("archiveCard", () => {
+  it("sets archivedAt to a Date and does not touch updatedAt", async () => {
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", { ownerId: "u1" }));
+
+    await archiveCard("card1", "u1");
+
+    const updated = db.cardRef.update.mock.calls[0][0];
+    expect(Object.keys(updated)).toEqual(["archivedAt"]);
+    expect(updated.archivedAt).toBeInstanceOf(Date);
+  });
+
+  it("leaves an already archived card unchanged", async () => {
+    db.cardRef.get.mockResolvedValue(
+      fakeDoc("card1", { ownerId: "u1", archivedAt: { toDate: () => new Date() } }),
+    );
+
+    await archiveCard("card1", "u1");
+
+    expect(db.cardRef.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("unarchiveCard", () => {
+  it("sets archivedAt to null and does not touch updatedAt", async () => {
+    db.cardRef.get.mockResolvedValue(
+      fakeDoc("card1", { ownerId: "u1", archivedAt: { toDate: () => new Date() } }),
+    );
+
+    await unarchiveCard("card1", "u1");
+
+    expect(db.cardRef.update).toHaveBeenCalledWith({ archivedAt: null });
   });
 });
 

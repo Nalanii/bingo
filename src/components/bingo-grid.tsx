@@ -30,13 +30,16 @@ interface BingoGridProps {
   initialCounts: Record<string, number>;
   initialLatestCompletionDates: Record<string, string>;
   /**
-   * Renders the board for looking only — a friend's card. No square can be
-   * logged or undone, and counters show their count without +/−; goal
-   * squares open their full labels and read-only history. The server actions
-   * still check access.
+   * Renders the board for looking only — a friend's card, or the owner's
+   * archived one. No square can be logged or undone, and counters show their
+   * count without +/−; goal squares open their full labels and read-only
+   * history. The server actions still check access.
    */
   readOnly?: boolean;
-  /** The card owner's uid; needed with `readOnly` to load that friend's history. */
+  /**
+   * The card owner's uid; needed with `readOnly` to load the history (a
+   * friend's, or the current user's own for an archived card).
+   */
   friendUid?: string;
 }
 

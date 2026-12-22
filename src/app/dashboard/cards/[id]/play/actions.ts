@@ -1,7 +1,9 @@
 "use server";
 
-import { revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { getUser, getUserCheckingRevocation } from "@/lib/auth";
+import { ARCHIVED_CARD_ERROR, getOwnedCard } from "@/lib/cards/access";
+import { isCardArchived } from "@/lib/cards/archive";
 import { parseLogCompletionForm } from "@/lib/completion-log";
 import { readCompletionHistory, type CompletionHistoryEntry } from "@/lib/completion-history";
 import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
@@ -10,7 +12,7 @@ import {
   MAX_PHOTO_SIZE_BYTES,
   isAllowedPhotoType,
 } from "@/lib/completion-photos";
-import { getCard, type Square } from "@/lib/firestore/cards";
+import { getCard, unarchiveCard as unarchiveCardDoc, type Square } from "@/lib/firestore/cards";
 import {
   completionCountsTag,
   createCompletion,
@@ -72,18 +74,26 @@ export type LogCompletionResult =
 
 export type UndoCompletionResult = { ok: true } | { ok: false; error: string };
 
+export type UnarchiveCardResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * How a square is being accessed. `"write"` checks the session hasn't been
+ * revoked and refuses an archived (view-only) card; `"read"` uses the cheaper
+ * session lookup and allows archived cards.
+ */
+type SquareAccess = "write" | "read";
+
 /**
  * Resolves and validates a square on a card the current user owns, or an
- * error. Writes check the session hasn't been revoked; the read-only history
- * lookup passes `getUser` to skip that round trip. The user lookup and
- * `getCard` don't depend on each other, so they run concurrently rather than
- * as two sequential round-trips.
+ * error. The user lookup and `getCard` don't depend on each other, so they run
+ * concurrently rather than as two sequential round-trips.
  */
 async function getOwnedSquare(
   cardId: string,
   squareId: string,
-  lookupUser: typeof getUser = getUserCheckingRevocation,
+  access: SquareAccess = "write",
 ): Promise<{ ok: true; square: Square } | { ok: false; error: string }> {
+  const lookupUser = access === "write" ? getUserCheckingRevocation : getUser;
   const [user, card] = await Promise.all([lookupUser(), getCard(cardId)]);
 
   if (!user) {
@@ -92,6 +102,10 @@ async function getOwnedSquare(
 
   if (!card || card.ownerId !== user.uid || card.status === "DRAFT") {
     return { ok: false, error: "Card not found." };
+  }
+
+  if (access === "write" && isCardArchived(card)) {
+    return { ok: false, error: ARCHIVED_CARD_ERROR };
   }
 
   const square = card.squares.find((square) => square.id === squareId);
@@ -260,7 +274,7 @@ export async function getSquareCompletionHistory(
   cardId: string,
   squareId: string,
 ): Promise<CompletionHistoryResult> {
-  const resolved = await getOwnedSquare(cardId, squareId, getUser);
+  const resolved = await getOwnedSquare(cardId, squareId, "read");
   if (!resolved.ok) return resolved;
 
   try {
@@ -425,4 +439,24 @@ export async function removeSquareCompletionPhoto(
     console.error("removeSquareCompletionPhoto: failed to remove photo", error);
     return { ok: false, error: "Something went wrong. Try again." };
   }
+}
+
+/**
+ * Unarchives a card the current user owns, making it playable again. Uses the
+ * read-only owner check, since the card is archived. Unarchiving a card that
+ * isn't archived is a harmless no-op.
+ */
+export async function unarchiveCard(cardId: string): Promise<UnarchiveCardResult> {
+  const resolved = await getOwnedCard(cardId);
+  if (!resolved.ok) return resolved;
+
+  try {
+    await unarchiveCardDoc(cardId, resolved.card.ownerId);
+  } catch (error) {
+    console.error("unarchiveCard: failed to unarchive card", error);
+    return { ok: false, error: "Something went wrong unarchiving your card. Try again." };
+  }
+
+  revalidatePath(`/dashboard/cards/${cardId}/play`);
+  return { ok: true };
 }

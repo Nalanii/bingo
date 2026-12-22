@@ -46,6 +46,11 @@ fill each square with a goal, and complete them to score BINGO. See `README.md` 
   `customFreeSpaceLabel` (string, `""` while the custom free space is on with no
   text yet, else null) and an empty `squares`; drafts are private and unplayable — friends, play, export
   and completions all refuse them server-side (`src/lib/cards/access.ts`).
+  `archivedAt` (Date or null; missing = not archived) makes a card view only:
+  no completion writes or card edits, enforced server-side in
+  `src/lib/cards/access.ts` and the play actions. Delete, export and history
+  still work, and friends still see it per `visibleToFriends`. Drafts can't be
+  archived.
 - Friends — `Profile.friendCode`, a `friendCodes/{code}` lookup, and mutual
   `profiles/{uid}/friends/{friendUid}` docs (see `src/lib/firestore/friends.ts`).
 - `Square` — `position` (fixed grid slot), `label`, `kind` (CHECK|COUNTER),

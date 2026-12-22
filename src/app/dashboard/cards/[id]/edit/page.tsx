@@ -1,15 +1,20 @@
+import { redirect } from "next/navigation";
 import { getOwnedCardOrNotFound } from "@/lib/cards/access";
 import { BackLink, BottomBackLink } from "@/components/back-link";
+import { isCardArchived } from "@/lib/cards/archive";
 import { isValidGridSize } from "@/lib/cards/grid";
 import { CardBuilder } from "../../_builder/card-builder";
 import type { PositionedSquareDraft } from "../../_builder/positions";
 import type { CardSettings } from "../../_builder/types";
-import { deleteCard, updateCard } from "./actions";
+import { archiveCard, deleteCard, updateCard } from "./actions";
+import { ArchiveCardButton } from "./archive-card-button";
 import { DeleteCardButton } from "./delete-card-button";
 
 export default async function EditCardPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const card = await getOwnedCardOrNotFound(id);
+  // Archived cards are view only, so there's nothing to edit.
+  if (isCardArchived(card)) redirect(`/dashboard/cards/${card.id}/play`);
 
   const initialSettings: CardSettings = {
     name: card.name,
@@ -40,7 +45,10 @@ export default async function EditCardPage({ params }: { params: Promise<{ id: s
         initialSquares={initialSquares}
         onSave={updateCard.bind(null, card.id)}
       />
-      <DeleteCardButton onDelete={deleteCard.bind(null, card.id)} />
+      <div className="flex flex-wrap items-start gap-3">
+        <ArchiveCardButton onArchive={archiveCard.bind(null, card.id)} />
+        <DeleteCardButton onDelete={deleteCard.bind(null, card.id)} />
+      </div>
       <BottomBackLink href="/dashboard" label="Back to your cards" />
     </div>
   );

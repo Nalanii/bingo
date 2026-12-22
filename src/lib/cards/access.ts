@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getUser, getUserCheckingRevocation } from "@/lib/auth";
 import { getCard, getDraft, type Card, type DraftCard } from "@/lib/firestore/cards";
+import { isCardArchived } from "@/lib/cards/archive";
 import { STALE_DRAFT_ERROR } from "@/lib/cards/drafts";
 import { areFriends } from "@/lib/firestore/friends";
 
@@ -101,13 +102,18 @@ export async function getFriendCardOrNotFound(friendUid: string, cardId: string)
 export type CardAccessResult = { ok: true; card: Card } | { ok: false; error: string };
 export type OwnedCardResult = CardAccessResult;
 
+/** The error every write to an archived (view-only) card returns. */
+export const ARCHIVED_CARD_ERROR = "This card is archived.";
+
 /**
  * Resolves the current user's owned card for a Server Action, or an error
- * the caller can branch on. Used by the Server Actions that write and by the
- * read-only export-image GET route, so it checks the session hasn't been
- * revoked (a Firebase Auth round trip, even for the route). The user lookup and `getCard`
- * don't depend on each other, so they run concurrently rather than as two
- * sequential round-trips.
+ * the caller can branch on. This is the read-only owner check (signed in,
+ * owns it, not a draft): archived cards pass. Used by the export-image GET
+ * route, `deleteCard` and `unarchiveCard`; writes that an archived card must
+ * refuse use `getOwnedWritableCard`. It checks the session hasn't been
+ * revoked (a Firebase Auth round trip, even for the route). The user lookup
+ * and `getCard` don't depend on each other, so they run concurrently rather
+ * than as two sequential round-trips.
  */
 export async function getOwnedCard(cardId: string): Promise<OwnedCardResult> {
   const [user, card] = await Promise.all([getUserCheckingRevocation(), getCard(cardId)]);
@@ -124,6 +130,18 @@ export async function getOwnedCard(cardId: string): Promise<OwnedCardResult> {
   }
 
   return { ok: true, card };
+}
+
+/**
+ * Like `getOwnedCard`, but also refuses an archived card, since archived
+ * cards are view only. Used by Server Actions that change a card.
+ */
+export async function getOwnedWritableCard(cardId: string): Promise<OwnedCardResult> {
+  const resolved = await getOwnedCard(cardId);
+  if (resolved.ok && isCardArchived(resolved.card)) {
+    return { ok: false, error: ARCHIVED_CARD_ERROR };
+  }
+  return resolved;
 }
 
 export type OwnedDraftResult = { ok: true; draft: DraftCard } | { ok: false; error: string };

@@ -26,7 +26,8 @@ interface CompletionHistoryViewModalProps {
 
 /**
  * Read-only modal listing a square's completion history, newest first. Used
- * for a friend's card, so it offers no way to edit, add, remove or undo.
+ * for a friend's card and for the owner's archived card, so it offers no way
+ * to edit, add, remove or undo.
  */
 export function CompletionHistoryViewModal({
   square,
