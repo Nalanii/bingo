@@ -1,7 +1,11 @@
 import { freeSpacePosition } from "@/lib/cards/grid";
 import type { CardSettings, SquareDraft } from "./types";
 
-export type PositionedSquareDraft = SquareDraft & { position: number };
+export type PositionedSquareDraft = SquareDraft & {
+  position: number;
+  /** The saved square's id, in edit mode only. Completions are keyed by it, so it stays with the content. */
+  id?: string;
+};
 
 function shuffled<T>(items: readonly T[]): T[] {
   const result = [...items];
@@ -55,4 +59,22 @@ export function attachExistingPositions(
     ...square,
     position: initialSquares[index].position,
   }));
+}
+
+/**
+ * Gives each edited square back its saved id, by index, whatever its position
+ * is now. Safe for the same reason as `attachExistingPositions`: edit mode
+ * never changes the square count or entry order.
+ */
+export function attachExistingIds(
+  squares: PositionedSquareDraft[],
+  initialSquares: PositionedSquareDraft[],
+): PositionedSquareDraft[] {
+  if (squares.length !== initialSquares.length) {
+    throw new Error("attachExistingIds: squares and initialSquares must be the same length");
+  }
+  return squares.map((square, index) => {
+    const { id } = initialSquares[index];
+    return id === undefined ? square : { ...square, id };
+  });
 }

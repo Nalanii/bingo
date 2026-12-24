@@ -11,6 +11,7 @@ import {
   LABEL_MAX_LENGTH,
   validateCustomFreeSpaceLabel,
   validateSquareKindAndGoal,
+  validateSquareVisibility,
   type CardSettings,
   type SquareDraft,
 } from "./types";
@@ -47,6 +48,10 @@ export function validateFinishedCard(
   }
   if (typeof settings.visibleToFriends !== "boolean") {
     return { ok: false, error: "Invalid friend visibility." };
+  }
+  const customVisibilityError = validateSquareVisibility(settings.customFreeSpaceHiddenFromFriends);
+  if (customVisibilityError) {
+    return { ok: false, error: customVisibilityError };
   }
   const customLabel = settings.customFreeSpaceLabel ?? null;
   if (customLabel !== null && typeof customLabel !== "string") {
@@ -94,9 +99,10 @@ export function validateFinishedCard(
     }
     seenPositions.add(square.position);
 
-    const kindError = validateSquareKindAndGoal(square);
-    if (kindError) {
-      return { ok: false, error: kindError };
+    const squareError =
+      validateSquareKindAndGoal(square) ?? validateSquareVisibility(square.hiddenFromFriends);
+    if (squareError) {
+      return { ok: false, error: squareError };
     }
   }
 
@@ -107,6 +113,7 @@ export function validateFinishedCard(
     kind: square.kind,
     goal: square.goal,
     isFreeSpace: false,
+    ...(square.hiddenFromFriends && { hiddenFromFriends: true }),
   }));
 
   if (settings.hasFreeSpace) {
@@ -120,6 +127,7 @@ export function validateFinishedCard(
             goal: 1,
             isFreeSpace: false,
             isCustomFreeSpace: true,
+            ...(settings.customFreeSpaceHiddenFromFriends && { hiddenFromFriends: true }),
           }
         : {
             id: "free-space",
@@ -169,6 +177,10 @@ export function validateDraft(
   if (typeof settings.visibleToFriends !== "boolean") {
     return { ok: false, error: "Invalid friend visibility." };
   }
+  const customVisibilityError = validateSquareVisibility(settings.customFreeSpaceHiddenFromFriends);
+  if (customVisibilityError) {
+    return { ok: false, error: customVisibilityError };
+  }
   const customLabel = settings.customFreeSpaceLabel ?? null;
   if (customLabel !== null && typeof customLabel !== "string") {
     return { ok: false, error: "Invalid custom free space." };
@@ -197,11 +209,17 @@ export function validateDraft(
     if (label.length > LABEL_MAX_LENGTH) {
       return { ok: false, error: "Square label is too long." };
     }
-    const kindError = validateSquareKindAndGoal(square);
-    if (kindError) {
-      return { ok: false, error: kindError };
+    const squareError =
+      validateSquareKindAndGoal(square) ?? validateSquareVisibility(square.hiddenFromFriends);
+    if (squareError) {
+      return { ok: false, error: squareError };
     }
-    cleaned.push({ label, kind: square.kind, goal: square.goal });
+    cleaned.push({
+      label,
+      kind: square.kind,
+      goal: square.goal,
+      ...(square.hiddenFromFriends && { hiddenFromFriends: true }),
+    });
   }
 
   return {
@@ -213,6 +231,8 @@ export function validateDraft(
       layout: settings.layout,
       visibleToFriends: settings.visibleToFriends,
       customFreeSpaceLabel: customLabel === null ? null : customLabel.trim(),
+      customFreeSpaceHiddenFromFriends:
+        customLabel !== null && settings.customFreeSpaceHiddenFromFriends === true,
       squares: cleaned,
     },
   };

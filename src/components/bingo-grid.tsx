@@ -18,6 +18,7 @@ import { formatCompletionDate, formatShortCompletionDate } from "@/lib/format-co
 import { CompletionHistoryModal } from "@/components/completion-history-modal";
 import { CompletionHistoryViewModal } from "@/components/completion-history-view-modal";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { HiddenSquareMarker } from "@/components/hidden-square-marker";
 import { LogCompletionDialog } from "@/components/log-completion-dialog";
 import { BingoCelebration } from "@/components/bingo-celebration";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -33,7 +34,8 @@ interface BingoGridProps {
    * Renders the board for looking only — a friend's card, or the owner's
    * archived one. No square can be logged or undone, and counters show their
    * count without +/−; goal squares open their full labels and read-only
-   * history. The server actions still check access.
+   * history, except those redacted for a friend, which show as obscured tiles
+   * with nothing to open. The server actions still check access.
    */
   readOnly?: boolean;
   /**
@@ -655,6 +657,54 @@ function BingoSquareCell({
     </span>
   );
 
+  // Glanceable progress toward the goal, drawn in the square's bottom padding
+  // so it takes no height from the content above. Sets an in-progress square
+  // apart from a finished one at a glance.
+  const partialBar = isPartial ? (
+    <div
+      aria-hidden="true"
+      className="bg-success/25 pointer-events-none absolute inset-x-1.5 bottom-px h-[3px] overflow-hidden rounded-full sm:inset-x-2.5 sm:bottom-0.5 sm:h-1"
+    >
+      <div
+        className="bg-success h-full rounded-full transition-[width] duration-300 ease-out"
+        style={{ width: `${Math.round((count / goal) * 100)}%` }}
+      />
+    </div>
+  ) : null;
+
+  // A friend's view of a square its owner hides: progress only, nothing to
+  // open. The focusable part sits inside the square's padding, so the grid's
+  // x-axis clip can't cut off its focus ring on the outer columns.
+  if (square.isRedacted) {
+    const status = isCounter ? `${count}/${goal}` : completed ? "completed" : "not completed yet";
+    return (
+      <div className={sharedClassName}>
+        {isDone && completionStamp}
+        <div
+          role="img"
+          tabIndex={0}
+          className="focus-visible:ring-ring focus-visible:ring-offset-background flex min-h-0 w-full flex-1 flex-col items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:gap-0.5"
+          aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: hidden square — ${status}`}
+        >
+          <span className="text-sm leading-none sm:text-xl">🙈</span>
+          <span className="text-[0.6rem] leading-tight font-bold sm:text-xs">Hidden</span>
+          {isCounter && (
+            <span className="text-[0.6rem] leading-tight font-bold sm:text-xs">
+              {count}/{goal}
+            </span>
+          )}
+        </div>
+        {partialBar}
+      </div>
+    );
+  }
+
+  // The owner's own hidden square: it reads as usual, plus a marker. Screen
+  // readers get it from the body button's name, or, on a counter without one,
+  // from text after the label.
+  const hiddenMarker = square.hiddenFromFriends ? <HiddenSquareMarker /> : null;
+  const hiddenSuffix = square.hiddenFromFriends ? ", hidden from friends" : "";
+
   if (isCounter) {
     return (
       <div
@@ -664,6 +714,7 @@ function BingoSquareCell({
         )}
         onAnimationEnd={() => setJustCompleted(false)}
       >
+        {hiddenMarker}
         {goalReached && completionStamp}
         {/* The label takes whatever height the footer leaves and centers in
             it, so the count row and date stay pinned to the bottom edge. 2
@@ -676,7 +727,7 @@ function BingoSquareCell({
           <button
             type="button"
             className="focus-visible:ring-ring focus-visible:ring-offset-background flex min-h-0 w-full flex-1 cursor-pointer items-center justify-center focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — ${count}/${goal}, tap to view`}
+            aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label}${hiddenSuffix} — ${count}/${goal}, tap to view`}
             onClick={() => onViewHistory(square)}
           >
             {renderLabel("line-clamp-2 sm:line-clamp-3", "text-[0.6rem] sm:text-xs")}
@@ -684,6 +735,7 @@ function BingoSquareCell({
         ) : (
           <div className="flex min-h-0 w-full flex-1 items-center justify-center">
             {renderLabel("line-clamp-2 sm:line-clamp-3", "text-[0.6rem] sm:text-xs")}
+            {square.hiddenFromFriends && <span className="sr-only">Hidden from friends</span>}
           </div>
         )}
         <div className="flex shrink-0 flex-col items-center gap-0.5">
@@ -722,20 +774,7 @@ function BingoSquareCell({
           </div>
           {count > 0 && historyDateButton("Last completed:", latestCompletionDate)}
         </div>
-        {isPartial && (
-          // Glanceable progress toward the goal, drawn in the square's bottom
-          // padding so it takes no height from the content above. Sets an
-          // in-progress square apart from a finished one at a glance.
-          <div
-            aria-hidden="true"
-            className="bg-success/25 pointer-events-none absolute inset-x-1.5 bottom-px h-[3px] overflow-hidden rounded-full sm:inset-x-2.5 sm:bottom-0.5 sm:h-1"
-          >
-            <div
-              className="bg-success h-full rounded-full transition-[width] duration-300 ease-out"
-              style={{ width: `${Math.round((count / goal) * 100)}%` }}
-            />
-          </div>
-        )}
+        {partialBar}
       </div>
     );
   }
@@ -761,11 +800,12 @@ function BingoSquareCell({
   if (readOnly) {
     return (
       <div className={sharedClassName}>
+        {hiddenMarker}
         {completed && completionStamp}
         <button
           type="button"
           className="focus-visible:ring-ring focus-visible:ring-offset-background flex w-full flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-          aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label} — ${completed ? "completed" : "not completed yet"}, tap to view`}
+          aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label}${hiddenSuffix} — ${completed ? "completed" : "not completed yet"}, tap to view`}
           onClick={() => onViewHistory(square)}
         >
           {content}
@@ -783,12 +823,13 @@ function BingoSquareCell({
       )}
       onAnimationEnd={() => setJustCompleted(false)}
     >
+      {hiddenMarker}
       {completed && completionStamp}
       <button
         type="button"
         className="focus-visible:ring-ring focus-visible:ring-offset-background flex w-full flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 aria-disabled:cursor-wait aria-disabled:opacity-70"
         aria-pressed={completed}
-        aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label}${square.isCustomFreeSpace ? ", center goal" : ""} — ${completed ? "completed, tap to view" : "not completed, tap to log"}`}
+        aria-label={`Row ${row} of ${gridSize}, column ${col} of ${gridSize}: ${label}${square.isCustomFreeSpace ? ", center goal" : ""}${hiddenSuffix} — ${completed ? "completed, tap to view" : "not completed, tap to log"}`}
         aria-disabled={pending}
         onClick={() => onCheckTap(square)}
       >

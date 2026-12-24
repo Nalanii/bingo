@@ -12,6 +12,8 @@ export type CardSettings = {
    * space (or no free space at all).
    */
   customFreeSpaceLabel: string | null;
+  /** Whether the custom center square is hidden from friends; missing means visible. */
+  customFreeSpaceHiddenFromFriends?: boolean;
 };
 
 /** Maximum length of a square label (and the custom free space text). */
@@ -21,6 +23,7 @@ export type SquareDraft = {
   label: string;
   kind: SquareKind;
   goal: number;
+  hiddenFromFriends?: boolean;
 };
 
 // Success is expressed by `redirect()` throwing, not by a return value — the
@@ -40,6 +43,15 @@ export function validateCustomFreeSpaceLabel(label: unknown): string | null {
     return "Custom free space text is too long.";
   }
   return null;
+}
+
+/**
+ * Validates a "hide from friends" flag (a square's, or the custom center's),
+ * shared by every action that saves one. Returns an error message, or null if
+ * the value is a boolean or omitted.
+ */
+export function validateSquareVisibility(hidden: unknown): string | null {
+  return hidden === undefined || typeof hidden === "boolean" ? null : "Invalid square visibility.";
 }
 
 /**

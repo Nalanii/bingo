@@ -27,6 +27,7 @@ describe("validateDraft", () => {
         layout: "SET",
         visibleToFriends: true,
         customFreeSpaceLabel: null,
+        customFreeSpaceHiddenFromFriends: false,
         squares: [],
       },
     });
@@ -243,5 +244,88 @@ describe("validateFinishedCard", () => {
       ok: false,
       error: "Duplicate square position.",
     });
+  });
+});
+
+describe("square visibility", () => {
+  const custom: CardSettings = { ...settings, customFreeSpaceLabel: "Me" };
+  const positioned: PositionedSquareDraft[] = [0, 1, 2, 3, 5, 6, 7, 8].map((position) => ({
+    position,
+    label: `Goal ${position}`,
+    kind: "CHECK",
+    goal: 1,
+    ...(position === 0 && { hiddenFromFriends: true }),
+  }));
+  const invalid = { ok: false, error: "Invalid square visibility." };
+
+  it("carries flags onto the finished squares, only when true", () => {
+    const result = validateFinishedCard({ ...custom, customFreeSpaceHiddenFromFriends: true }, [
+      positioned[0],
+      { ...positioned[1], hiddenFromFriends: false },
+      ...positioned.slice(2),
+    ]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const built = result.card.squares;
+    expect(built[0].hiddenFromFriends).toBe(true);
+    expect(built[1]).not.toHaveProperty("hiddenFromFriends");
+    expect(built[2]).not.toHaveProperty("hiddenFromFriends");
+    expect(built.find((s) => s.isCustomFreeSpace)?.hiddenFromFriends).toBe(true);
+  });
+
+  it("adds no flag to a visible custom center", () => {
+    const result = validateFinishedCard(custom, positioned);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.card.squares.at(-1)).not.toHaveProperty("hiddenFromFriends");
+  });
+
+  it("never hides the standard free space", () => {
+    const result = validateFinishedCard(
+      { ...settings, customFreeSpaceHiddenFromFriends: true },
+      positioned,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.card.squares.at(-1)).not.toHaveProperty("hiddenFromFriends");
+  });
+
+  it("carries flags onto draft fields", () => {
+    const result = validateDraft({ ...custom, customFreeSpaceHiddenFromFriends: true }, [
+      { ...draftSquare, hiddenFromFriends: true },
+      { ...draftSquare, hiddenFromFriends: false },
+      draftSquare,
+    ]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.fields.customFreeSpaceHiddenFromFriends).toBe(true);
+    expect(result.fields.squares[0].hiddenFromFriends).toBe(true);
+    expect(result.fields.squares[1]).not.toHaveProperty("hiddenFromFriends");
+    expect(result.fields.squares[2]).not.toHaveProperty("hiddenFromFriends");
+  });
+
+  it("drops the draft's custom flag while the custom free space is off", () => {
+    const result = validateDraft({ ...settings, customFreeSpaceHiddenFromFriends: true }, []);
+    expect(result).toMatchObject({
+      ok: true,
+      fields: { customFreeSpaceHiddenFromFriends: false },
+    });
+  });
+
+  it.each([["yes"], [1], [null]])("refuses a square flag of %j", (value) => {
+    const hiddenFromFriends = value as never;
+    expect(
+      validateFinishedCard(settings, [
+        { ...positioned[0], hiddenFromFriends },
+        ...positioned.slice(1),
+      ]),
+    ).toEqual(invalid);
+    expect(validateDraft(settings, [{ ...draftSquare, hiddenFromFriends }])).toEqual(invalid);
+  });
+
+  it.each([["yes"], [1], [null]])("refuses a custom center flag of %j", (value) => {
+    const bad = { ...custom, customFreeSpaceHiddenFromFriends: value as never };
+    expect(validateFinishedCard(bad, positioned)).toEqual(invalid);
+    expect(validateDraft(bad, [])).toEqual(invalid);
   });
 });

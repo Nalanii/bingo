@@ -16,7 +16,9 @@ export async function getFriendSquareCompletionHistory(
   const resolved = await getFriendCard(friendUid, cardId);
   if (!resolved.ok) return resolved;
 
-  if (!resolved.card.squares.some((square) => square.id === squareId)) {
+  // A redacted square's history (dates, notes, photos) is as private as its label.
+  const square = resolved.card.squares.find((candidate) => candidate.id === squareId);
+  if (!square || square.isRedacted) {
     return { ok: false, error: "Square not found." };
   }
 

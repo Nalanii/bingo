@@ -16,23 +16,27 @@ export default async function EditCardPage({ params }: { params: Promise<{ id: s
   // Archived cards are view only, so there's nothing to edit.
   if (isCardArchived(card)) redirect(`/dashboard/cards/${card.id}/play`);
 
+  const customSquare = card.squares.find((square) => square.isCustomFreeSpace);
   const initialSettings: CardSettings = {
     name: card.name,
     gridSize: isValidGridSize(card.gridSize) ? card.gridSize : 5,
     hasFreeSpace: card.hasFreeSpace,
     layout: card.layout,
     visibleToFriends: card.visibleToFriends,
-    customFreeSpaceLabel: card.squares.find((square) => square.isCustomFreeSpace)?.label ?? null,
+    customFreeSpaceLabel: customSquare?.label ?? null,
+    ...(customSquare?.hiddenFromFriends && { customFreeSpaceHiddenFromFriends: true }),
   };
 
   const initialSquares: PositionedSquareDraft[] = card.squares
     .filter((square) => !square.isFreeSpace && !square.isCustomFreeSpace)
     .sort((a, b) => a.position - b.position)
     .map((square) => ({
+      id: square.id,
       label: square.label,
       kind: square.kind,
       goal: square.goal,
       position: square.position,
+      ...(square.hiddenFromFriends && { hiddenFromFriends: true }),
     }));
 
   return (

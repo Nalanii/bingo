@@ -1,3 +1,4 @@
+import { HiddenSquareMarker } from "@/components/hidden-square-marker";
 import { cn } from "@/lib/utils";
 
 export type PreviewSquare =
@@ -9,6 +10,7 @@ export type PreviewSquare =
       kind: "CHECK" | "COUNTER";
       goal: number;
       isCustomFreeSpace?: boolean;
+      hiddenFromFriends?: boolean;
     };
 
 /**
@@ -54,6 +56,7 @@ function BingoPreviewCell({ square }: { square: PreviewSquare | undefined }) {
     square.isFreeSpace
       ? "border-accent bg-accent text-accent-foreground"
       : "border-control-border bg-card text-card-foreground",
+    !square.isFreeSpace && square.hiddenFromFriends && "relative",
   );
 
   if (square.isFreeSpace) {
@@ -71,6 +74,7 @@ function BingoPreviewCell({ square }: { square: PreviewSquare | undefined }) {
 
   return (
     <div className={sharedClassName}>
+      {square.hiddenFromFriends && <HiddenSquareMarker />}
       {square.isCustomFreeSpace && (
         <span aria-hidden="true" className="shrink-0 text-xs leading-none sm:text-sm">
           🌟
@@ -84,6 +88,7 @@ function BingoPreviewCell({ square }: { square: PreviewSquare | undefined }) {
       >
         {square.label}
       </span>
+      {square.hiddenFromFriends && <span className="sr-only">Hidden from friends</span>}
       {square.kind === "COUNTER" && (
         <span className="text-[0.6rem] font-bold sm:text-xs">to {square.goal}</span>
       )}

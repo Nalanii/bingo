@@ -2,6 +2,14 @@ import type { Square } from "@/lib/firestore/cards";
 import { cn } from "@/lib/utils";
 
 /**
+ * Stripes over a square hidden from the viewer, standing in for the 🙈 tile
+ * `BingoGrid` shows. Drawn in the text color, so each tile picks one that stands
+ * out on its progress color.
+ */
+const REDACTED_CLASS =
+  "bg-[repeating-linear-gradient(45deg,currentColor_0_1px,transparent_1px_3px)]";
+
+/**
  * A tiny, decorative snapshot of a card's board: one colored tile per square
  * (free space, done, partway, or not yet), in the same colors `BingoGrid`
  * uses, so a list of cards reads at a glance. Labels are left out — at this
@@ -52,6 +60,10 @@ export function CardThumbnail({
                     : isPartial
                       ? "bg-success/40"
                       : "bg-primary/15",
+              square?.isRedacted && [
+                REDACTED_CLASS,
+                isDone ? "text-success-foreground" : "text-foreground",
+              ],
             )}
           />
         );

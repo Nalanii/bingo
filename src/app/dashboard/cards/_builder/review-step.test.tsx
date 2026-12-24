@@ -147,3 +147,41 @@ describe("ReviewStep save draft", () => {
     expect(onBack).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("ReviewStep hidden squares", () => {
+  const settings: CardSettings = {
+    name: "Test card",
+    gridSize: 3,
+    hasFreeSpace: true,
+    layout: "SET",
+    visibleToFriends: true,
+    customFreeSpaceLabel: "Run a marathon",
+  };
+  const squares: PositionedSquareDraft[] = [
+    { label: "Secret", kind: "CHECK", goal: 1, position: 0, hiddenFromFriends: true },
+    { label: "Open", kind: "CHECK", goal: 1, position: 1 },
+  ];
+  const cell = (label: string) => screen.getByText(label).parentElement;
+
+  it("marks hidden squares and keeps their labels", () => {
+    render(<ReviewStep settings={settings} squares={squares} onBack={vi.fn()} onSave={vi.fn()} />);
+    expect(screen.getAllByText("Hidden from friends")).toHaveLength(1);
+    expect(cell("Secret")).toHaveTextContent("🙈");
+    expect(cell("Secret")).toHaveTextContent("Hidden from friends");
+    expect(cell("Open")).not.toHaveTextContent("🙈");
+    expect(cell("Run a marathon")).not.toHaveTextContent("🙈");
+  });
+
+  it("marks a hidden custom center square", () => {
+    render(
+      <ReviewStep
+        settings={{ ...settings, customFreeSpaceHiddenFromFriends: true }}
+        squares={[]}
+        onBack={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    expect(cell("Run a marathon")).toHaveTextContent("🙈");
+    expect(cell("Run a marathon")).toHaveTextContent("Hidden from friends");
+  });
+});

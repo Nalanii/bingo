@@ -276,3 +276,23 @@ describe("buildGridCompletionState latestCompletionDates", () => {
     expect(state.counts).toEqual({ b: 3 });
   });
 });
+
+describe("buildGridCompletionState with redacted squares", () => {
+  const squares = [
+    square({ id: "a", position: 0, label: "", isRedacted: true }),
+    square({ id: "b", position: 1, label: "", isRedacted: true, kind: "COUNTER", goal: 3 }),
+    square({ id: "c", position: 2 }),
+  ];
+
+  it("omits their dates but keeps their completion and counts", () => {
+    const completedAt = new Date("2026-03-01T00:00:00Z");
+    const state = buildGridCompletionState(
+      squares,
+      ["a", "b", "c"].map((squareId) => ({ id: `c-${squareId}`, squareId, completedAt })),
+    );
+
+    expect(state.latestCompletionDates).toEqual({ c: "2026-03-01T00:00:00.000Z" });
+    expect(state.completedSquareIds).toEqual(["a", "c"]);
+    expect(state.counts).toEqual({ a: 1, b: 1, c: 1 });
+  });
+});

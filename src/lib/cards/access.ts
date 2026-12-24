@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getUser, getUserCheckingRevocation } from "@/lib/auth";
-import { getCard, getDraft, type Card, type DraftCard } from "@/lib/firestore/cards";
+import { getCard, getDraft, type Card, type DraftCard, type Square } from "@/lib/firestore/cards";
 import { isCardArchived } from "@/lib/cards/archive";
 import { STALE_DRAFT_ERROR } from "@/lib/cards/drafts";
 import { areFriends } from "@/lib/firestore/friends";
@@ -63,6 +63,20 @@ export function canViewCard(
 }
 
 /**
+ * Strips what a friend mustn't see: each square hidden from friends loses its
+ * label and is marked `isRedacted`. Everything progress is computed from stays.
+ * Returns a copy; the input is left alone.
+ */
+export function redactCardForFriend<T extends { squares: Square[] }>(card: T): T {
+  return {
+    ...card,
+    squares: card.squares.map((square) =>
+      square.hiddenFromFriends ? { ...square, label: "", isRedacted: true } : square,
+    ),
+  };
+}
+
+/**
  * Reads the card and the viewer's friendship with `friendUid` together.
  * `friendUid` comes from the URL, so it's known before the card loads and the
  * two reads don't need to wait on each other. The friendship only counts if
@@ -85,7 +99,8 @@ function loadCardAndFriendship(
  * `friendUid` comes from the URL, so the card must actually belong to them.
  * A missing card, a card that isn't theirs, a non-friend, and a card hidden
  * from friends all 404 alike, so none of them leak that the card exists.
- * The owner is sent to their own (editable) play view instead.
+ * The owner is sent to their own (editable) play view instead, so the returned
+ * card is always redacted (see `redactCardForFriend`).
  */
 export async function getFriendCardOrNotFound(friendUid: string, cardId: string): Promise<Card> {
   const user = await getUser();
@@ -96,7 +111,7 @@ export async function getFriendCardOrNotFound(friendUid: string, cardId: string)
   if (card.ownerId === user.uid) redirect(`/dashboard/cards/${card.id}/play`);
   if (!canViewCard(card, user.uid, isFriend)) notFound();
 
-  return card;
+  return redactCardForFriend(card);
 }
 
 export type CardAccessResult = { ok: true; card: Card } | { ok: false; error: string };
@@ -169,7 +184,8 @@ export async function getOwnedDraft(cardId: string): Promise<OwnedDraftResult> {
  * caller can branch on. Every failure (signed out, missing card, card not
  * owned by `friendUid`, non-friend, hidden from friends) returns the same
  * generic error, so the action can't be used to probe whether a card exists.
- * The owner may call it on their own card; that's a harmless read.
+ * The owner may call it on their own card; that's a harmless read, and they
+ * get the full card. Anyone else gets it redacted (see `redactCardForFriend`).
  */
 export async function getFriendCard(friendUid: string, cardId: string): Promise<CardAccessResult> {
   const notFound = { ok: false, error: "Card not found." } as const;
@@ -181,5 +197,5 @@ export async function getFriendCard(friendUid: string, cardId: string): Promise<
   if (!card || card.ownerId !== friendUid) return notFound;
   if (!canViewCard(card, user.uid, isFriend)) return notFound;
 
-  return { ok: true, card };
+  return { ok: true, card: card.ownerId === user.uid ? card : redactCardForFriend(card) };
 }

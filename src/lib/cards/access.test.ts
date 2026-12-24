@@ -26,6 +26,7 @@ import {
   getOwnedDraft,
   getOwnedDraftOrNotFound,
   getOwnedWritableCard,
+  redactCardForFriend,
 } from "./access";
 
 const OWNER = "owner-1";
@@ -415,5 +416,76 @@ describe("getOwnedDraft", () => {
       ok: false,
       error: "This draft was already published or deleted. Head back to your cards.",
     });
+  });
+});
+
+const HIDDEN_LABEL = "Secret surprise party";
+
+const hiddenCard: Card = {
+  ...card,
+  squares: [
+    {
+      id: "sq-0",
+      position: 0,
+      label: HIDDEN_LABEL,
+      kind: "COUNTER",
+      goal: 3,
+      isFreeSpace: false,
+      isCustomFreeSpace: true,
+      hiddenFromFriends: true,
+    },
+    { id: "sq-1", position: 1, label: "Run", kind: "CHECK", goal: 1, isFreeSpace: false },
+  ],
+};
+
+const redactedSquares = [
+  { ...hiddenCard.squares[0], label: "", isRedacted: true },
+  hiddenCard.squares[1],
+];
+
+describe("redactCardForFriend", () => {
+  it("blanks hidden labels, marks them redacted and keeps everything else", () => {
+    const redacted = redactCardForFriend(hiddenCard);
+    expect(redacted).toEqual({ ...hiddenCard, squares: redactedSquares });
+    expect(JSON.stringify(redacted)).not.toContain(HIDDEN_LABEL);
+  });
+
+  it("doesn't mutate its input", () => {
+    const input = structuredClone(hiddenCard);
+    redactCardForFriend(input);
+    expect(input).toEqual(hiddenCard);
+  });
+
+  it("leaves squares without the flag untouched", () => {
+    const visible = { ...card, squares: [hiddenCard.squares[1]] };
+    const redacted = redactCardForFriend(visible);
+    expect(redacted).toStrictEqual(visible);
+    expect(redacted.squares[0]).not.toHaveProperty("isRedacted");
+  });
+});
+
+describe("hidden squares at the access boundary", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getUser).mockResolvedValue({ uid: VIEWER } as Awaited<ReturnType<typeof getUser>>);
+    vi.mocked(getCard).mockResolvedValue(hiddenCard);
+    vi.mocked(areFriends).mockResolvedValue(true);
+  });
+
+  it("redacts the friend page's card", async () => {
+    const result = await getFriendCardOrNotFound(OWNER, card.id);
+    expect(result.squares).toEqual(redactedSquares);
+    expect(JSON.stringify(result)).not.toContain(HIDDEN_LABEL);
+  });
+
+  it("redacts a friend's action read", async () => {
+    const result = await getFriendCard(OWNER, card.id);
+    expect(result).toEqual({ ok: true, card: { ...hiddenCard, squares: redactedSquares } });
+    expect(JSON.stringify(result)).not.toContain(HIDDEN_LABEL);
+  });
+
+  it("gives the owner the full card", async () => {
+    vi.mocked(getUser).mockResolvedValue({ uid: OWNER } as Awaited<ReturnType<typeof getUser>>);
+    await expect(getFriendCard(OWNER, card.id)).resolves.toEqual({ ok: true, card: hiddenCard });
   });
 });

@@ -237,6 +237,7 @@ describe("updateDraft", () => {
     const updated = db.cardRef.update.mock.calls[0][0];
     expect(Object.keys(updated).sort()).toEqual(
       [
+        "customFreeSpaceHiddenFromFriends",
         "customFreeSpaceLabel",
         "draftSquares",
         "gridSize",
@@ -287,6 +288,7 @@ describe("getDraft", () => {
       layout: "SET",
       visibleToFriends: true,
       customFreeSpaceLabel: null,
+      customFreeSpaceHiddenFromFriends: false,
       squares: [],
     });
   });
@@ -434,6 +436,7 @@ describe("publishDraft", () => {
       visibleToFriends: true,
       draftSquares: "__DELETE__",
       customFreeSpaceLabel: "__DELETE__",
+      customFreeSpaceHiddenFromFriends: "__DELETE__",
     });
     expect(updated.updatedAt).toBeInstanceOf(Date);
   });
@@ -469,5 +472,70 @@ describe("listing cards and drafts", () => {
   it("listCardsByOwner excludes drafts", async () => {
     const cards = await listCardsByOwner("u");
     expect(cards.map((c) => c.id)).toEqual(["c1", "c2"]);
+  });
+});
+
+describe("hidden square flags in storage", () => {
+  const hidden = { label: "a", kind: "CHECK" as const, goal: 1, hiddenFromFriends: true };
+  const stored = {
+    ownerId: "u1",
+    status: "DRAFT",
+    name: "n",
+    gridSize: 3,
+    hasFreeSpace: true,
+    layout: "SET",
+  };
+
+  beforeEach(() => {
+    db.cardRef.set.mockClear();
+    db.cardRef.update.mockClear();
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", stored));
+  });
+
+  it("stores draft flags and the custom center flag", async () => {
+    const fields = { ...draftFields, customFreeSpaceHiddenFromFriends: true, squares: [hidden] };
+
+    await createDraft("u1", fields);
+    await updateDraft("card1", "u1", fields);
+
+    for (const [written] of [db.cardRef.set.mock.calls[0], db.cardRef.update.mock.calls[0]]) {
+      expect(written).toMatchObject({
+        customFreeSpaceHiddenFromFriends: true,
+        draftSquares: [hidden],
+      });
+    }
+  });
+
+  it("writes an explicit false so a draft's custom center can be unhidden", async () => {
+    await updateDraft("card1", "u1", draftFields);
+
+    expect(db.cardRef.update.mock.calls[0][0].customFreeSpaceHiddenFromFriends).toBe(false);
+  });
+
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, false],
+  ])("reads a stored custom center flag of %s as %s", async (value, expected) => {
+    db.cardRef.get.mockResolvedValue(
+      fakeDoc("card1", { ...stored, customFreeSpaceHiddenFromFriends: value }),
+    );
+
+    expect((await getDraft("card1"))?.customFreeSpaceHiddenFromFriends).toBe(expected);
+  });
+
+  it("publishes squares with their flags", async () => {
+    const squares = [{ ...hidden, id: "s1", position: 0, isFreeSpace: false }];
+
+    await publishDraft("card1", "u1", {
+      name: "n",
+      gridSize: 3,
+      hasFreeSpace: true,
+      layout: "SET",
+      squares,
+      visibleToFriends: true,
+    });
+
+    expect(db.cardRef.update.mock.calls[0][0].squares).toEqual(squares);
   });
 });

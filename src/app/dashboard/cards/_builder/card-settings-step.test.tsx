@@ -173,3 +173,74 @@ describe("CardSettingsStep save draft", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
   });
 });
+
+describe("CardSettingsStep hide center square", () => {
+  const hideToggle = () => screen.getByRole("button", { name: "Hide center square from friends" });
+  const next = () => fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
+  const custom = { customFreeSpaceLabel: "Run a marathon" };
+
+  it("shows the toggle only while the custom free space is on", () => {
+    setup();
+    expect(
+      screen.queryByRole("button", { name: "Hide center square from friends" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(customSwitch());
+    expect(hideToggle()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it.each(["create", "edit"] as const)("sends the flag when hidden in %s mode", (mode) => {
+    const onComplete = setup(custom, mode);
+    fireEvent.click(hideToggle());
+    expect(hideToggle()).toHaveAttribute("aria-pressed", "true");
+    next();
+    expect(onComplete.mock.calls[0][0]).toStrictEqual({
+      ...base,
+      ...custom,
+      customFreeSpaceHiddenFromFriends: true,
+    });
+  });
+
+  it("omits the flag once unhidden", () => {
+    const onComplete = setup({ ...custom, customFreeSpaceHiddenFromFriends: true });
+    fireEvent.click(hideToggle());
+    next();
+    expect(onComplete.mock.calls[0][0]).toStrictEqual({ ...base, ...custom });
+  });
+
+  it.each(["Custom free space", "Free space in the center"])(
+    "omits the flag when %s is switched off",
+    (name) => {
+      const onComplete = setup({ ...custom, customFreeSpaceHiddenFromFriends: true });
+      fireEvent.click(screen.getByRole("switch", { name }));
+      next();
+      expect(onComplete.mock.calls[0][0]).not.toHaveProperty("customFreeSpaceHiddenFromFriends");
+    },
+  );
+
+  it("sends the flag with a saved draft", async () => {
+    const onSaveDraft = vi.fn().mockResolvedValue(undefined);
+    render(
+      <CardSettingsStep
+        defaultValues={{ ...base, ...custom }}
+        onComplete={vi.fn()}
+        onSaveDraft={onSaveDraft}
+      />,
+    );
+    fireEvent.click(hideToggle());
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
+    await waitFor(() =>
+      expect(onSaveDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ customFreeSpaceHiddenFromFriends: true }),
+      ),
+    );
+  });
+
+  it("notes that the toggle waits for sharing only while the card is hidden", () => {
+    setup(custom);
+    expect(screen.queryByText(/Your whole card is hidden/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch", { name: "Visible to friends" }));
+    expect(screen.getByText(/Your whole card is hidden from friends/)).toBeInTheDocument();
+    fireEvent.click(hideToggle());
+    expect(hideToggle()).toHaveAttribute("aria-pressed", "true");
+  });
+});

@@ -90,6 +90,7 @@ describe("saveDraft", () => {
       layout: "SET",
       visibleToFriends: true,
       customFreeSpaceLabel: null,
+      customFreeSpaceHiddenFromFriends: false,
       squares: [],
     });
     expect(getOwnedDraft).not.toHaveBeenCalled();

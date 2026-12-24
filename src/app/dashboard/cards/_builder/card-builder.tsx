@@ -2,7 +2,12 @@
 
 import * as React from "react";
 import { CardSettingsStep, type CardSettingsStepHandle } from "./card-settings-step";
-import { assignPositions, attachExistingPositions, type PositionedSquareDraft } from "./positions";
+import {
+  assignPositions,
+  attachExistingIds,
+  attachExistingPositions,
+  type PositionedSquareDraft,
+} from "./positions";
 import { ReviewStep } from "./review-step";
 import { SquareEntryStep, type SquareEntryStepHandle } from "./square-entry-step";
 import type { CardSettings, SaveCardResult, SquareDraft } from "./types";
@@ -19,7 +24,12 @@ const DEFAULT_SETTINGS: CardSettings = {
 };
 
 function toSquareDrafts(squares: PositionedSquareDraft[]): SquareDraft[] {
-  return squares.map(({ label, kind, goal }) => ({ label, kind, goal }));
+  return squares.map(({ label, kind, goal, hiddenFromFriends }) => ({
+    label,
+    kind,
+    goal,
+    ...(hiddenFromFriends && { hiddenFromFriends: true }),
+  }));
 }
 
 // Each step gets its own browser history entry, so browser back and forward
@@ -97,10 +107,16 @@ export function CardBuilder({
       throw new Error("CardBuilder: mode is 'edit' but initialSquares was not provided");
     }
     const layoutUnchanged = mode === "edit" && settings.layout === initialSettings?.layout;
-    setPositionedSquares(
+    const positioned =
       layoutUnchanged && initialSquares
         ? attachExistingPositions(nextSquares, initialSquares)
-        : assignPositions(nextSquares, settings),
+        : assignPositions(nextSquares, settings);
+    // Even when the squares move, each one keeps its id: its completions are
+    // stored under it.
+    setPositionedSquares(
+      mode === "edit" && initialSquares
+        ? attachExistingIds(positioned, initialSquares)
+        : positioned,
     );
   };
 

@@ -18,6 +18,8 @@ export default async function DraftCardPage({ params }: { params: Promise<{ id: 
     layout: draft.layout,
     visibleToFriends: draft.visibleToFriends,
     customFreeSpaceLabel: draft.hasFreeSpace ? draft.customFreeSpaceLabel : null,
+    ...(draft.hasFreeSpace &&
+      draft.customFreeSpaceHiddenFromFriends && { customFreeSpaceHiddenFromFriends: true }),
   };
 
   const step = firstDraftStep(draft);

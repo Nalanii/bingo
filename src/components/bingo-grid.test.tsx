@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type * as React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Square } from "@/lib/firestore/cards";
@@ -671,5 +672,150 @@ describe("BingoGrid custom free space", () => {
     expect(
       screen.getByRole("button", { name: /: Run a marathon, center goal — completed/ }),
     ).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("BingoGrid hidden squares", () => {
+  beforeAll(() => {
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  });
+
+  beforeEach(() => {
+    mockFriendHistory.mockReset();
+  });
+
+  function renderSquares(
+    gridSquares: Square[],
+    props: Partial<React.ComponentProps<typeof BingoGrid>> = {},
+  ) {
+    return render(
+      <BingoGrid
+        cardId={cardId}
+        gridSize={2}
+        squares={gridSquares}
+        initialCompletedSquareIds={[]}
+        initialCounts={{}}
+        initialLatestCompletionDates={{}}
+        {...props}
+      />,
+    );
+  }
+
+  describe("on the owner's board", () => {
+    const owned = squares.map((square) =>
+      square.id === "sq-check" || square.id === "sq-count"
+        ? { ...square, hiddenFromFriends: true }
+        : square,
+    );
+
+    it("marks hidden squares, keeps their labels and still opens the log form", () => {
+      renderSquares(owned);
+
+      expect(screen.getByText("Read a book")).toBeInTheDocument();
+      expect(screen.getByText("Run 3 times")).toBeInTheDocument();
+      expect(screen.getAllByText("🙈")).toHaveLength(2);
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Row 1 of 2, column 1 of 2: Read a book, hidden from friends — not completed, tap to log",
+        }),
+      );
+      expect(
+        screen.getByRole("dialog", { name: "Log completion for Read a book" }),
+      ).toBeInTheDocument();
+    });
+
+    it("says a counter is hidden once, as text rather than on each button", () => {
+      renderSquares(owned);
+
+      expect(screen.getAllByText("Hidden from friends")).toHaveLength(1);
+      expect(
+        screen.getByRole("button", {
+          name: "Row 1 of 2, column 2 of 2: Increase progress on Run 3 times",
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it("marks them on an archived board, where tapping still opens the history", async () => {
+      mockFriendHistory.mockResolvedValue({ ok: true, entries: [] });
+      renderSquares(owned, { readOnly: true, friendUid });
+
+      expect(screen.getAllByText("🙈")).toHaveLength(2);
+      expect(screen.queryByText("Hidden from friends")).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", {
+          name: "Row 1 of 2, column 1 of 2: Read a book, hidden from friends — not completed yet, tap to view",
+        }),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Row 1 of 2, column 2 of 2: Run 3 times, hidden from friends — 0/3, tap to view",
+        }),
+      );
+      await waitFor(() =>
+        expect(mockFriendHistory).toHaveBeenCalledWith(friendUid, cardId, "sq-count"),
+      );
+    });
+
+    it("adds nothing to squares that aren't hidden", () => {
+      const { container } = renderSquares(squares);
+      expect(container).not.toHaveTextContent("🙈");
+      expect(container).not.toHaveTextContent(/hidden from friends/i);
+    });
+  });
+
+  describe("on a friend's board", () => {
+    const redacted = squares.map((square) => ({
+      ...square,
+      label: "",
+      hiddenFromFriends: true,
+      isRedacted: true,
+    }));
+
+    it("shows obscured tiles that are announced and focusable but not tappable", () => {
+      renderSquares(redacted, {
+        readOnly: true,
+        friendUid,
+        initialCompletedSquareIds: ["sq-check"],
+        initialCounts: { "sq-check": 1, "sq-count": 2 },
+        // Never sent for a redacted square; the tile must not show one anyway.
+        initialLatestCompletionDates: { "sq-check": dec1, "sq-count": nov20 },
+      });
+
+      const tiles = screen.getAllByRole("img");
+      expect(tiles.map((tile) => tile.getAttribute("aria-label"))).toEqual([
+        "Row 1 of 2, column 1 of 2: hidden square — completed",
+        "Row 1 of 2, column 2 of 2: hidden square — 2/3",
+        "Row 2 of 2, column 1 of 2: hidden square — not completed yet",
+        "Row 2 of 2, column 2 of 2: hidden square — not completed yet",
+      ]);
+      for (const tile of tiles) {
+        expect(tile).toHaveAttribute("tabindex", "0");
+        expect(tile).toHaveTextContent("🙈");
+        expect(tile).toHaveTextContent("Hidden");
+        fireEvent.click(tile);
+      }
+      expect(tiles[1]).toHaveTextContent("2/3");
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByText(/2026/)).not.toBeInTheDocument();
+      expect(mockFriendHistory).not.toHaveBeenCalled();
+    });
+
+    it("still counts them toward bingo and progress", () => {
+      renderSquares(redacted, {
+        readOnly: true,
+        friendUid,
+        initialCompletedSquareIds: ["sq-check"],
+        initialCounts: { "sq-check": 1, "sq-count": 3 },
+      });
+
+      expect(screen.getByText("Bingo!")).toBeInTheDocument();
+      expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+    });
   });
 });

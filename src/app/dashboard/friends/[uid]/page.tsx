@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { BackLink, BottomBackLink } from "@/components/back-link";
+import { redactCardForFriend } from "@/lib/cards/access";
 import { splitArchivedCards } from "@/lib/cards/archive";
 import { computeCardProgressFromCounts, type CardProgress } from "@/lib/cards/progress";
 import { listCardsByOwner, type CardSummary } from "@/lib/firestore/cards";
@@ -36,7 +37,8 @@ export default async function FriendCardsPage({ params }: { params: Promise<{ ui
 
   const name = friendName(profile);
   // listCardsByOwner excludes drafts, so only published cards reach this page.
-  const cards = ownedCards.filter((card) => card.visibleToFriends);
+  // Hidden labels are stripped here, before anything below can render them.
+  const cards = ownedCards.filter((card) => card.visibleToFriends).map(redactCardForFriend);
   const { active, archived } = splitArchivedCards(cards);
   const withProgress = async (card: CardSummary): Promise<CardRow> => {
     const counts = await getCompletionCountsBySquare(card.id);

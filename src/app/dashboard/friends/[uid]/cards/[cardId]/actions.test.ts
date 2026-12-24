@@ -121,4 +121,31 @@ describe("getFriendSquareCompletionHistory", () => {
       expect.any(Error),
     );
   });
+
+  it("refuses a friend the history of a hidden square without reading it", async () => {
+    vi.mocked(getCard).mockResolvedValue({
+      ...card,
+      squares: [{ ...card.squares[0], hiddenFromFriends: true }],
+    });
+
+    await expect(getFriendSquareCompletionHistory(OWNER, card.id, "sq-1")).resolves.toEqual({
+      ok: false,
+      error: "Square not found.",
+    });
+    expect(getCompletionsForSquare).not.toHaveBeenCalled();
+    expect(getCompletionPhotoSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it("still lets the owner read a hidden square's history", async () => {
+    vi.mocked(getUser).mockResolvedValue({ uid: OWNER } as Awaited<ReturnType<typeof getUser>>);
+    vi.mocked(getCard).mockResolvedValue({
+      ...card,
+      squares: [{ ...card.squares[0], hiddenFromFriends: true }],
+      archivedAt: new Date("2026-12-01T00:00:00.000Z"),
+    });
+
+    const result = await getFriendSquareCompletionHistory(OWNER, card.id, "sq-1");
+
+    expect(result).toMatchObject({ ok: true, entries: [{ id: "c-1" }, { id: "c-2" }] });
+  });
 });

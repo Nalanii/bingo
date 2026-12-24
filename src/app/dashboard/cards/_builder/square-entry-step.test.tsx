@@ -169,3 +169,100 @@ describe("SquareEntryStep rows", () => {
     expect(onBack).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("SquareEntryStep hide from friends", () => {
+  const hideToggle = (number: number) =>
+    screen.getByRole("button", { name: `Hide square ${number} from friends` });
+  const filled: SquareDraft[] = Array.from({ length: 8 }, (_, index) => ({
+    label: `Goal ${index + 1}`,
+    kind: "CHECK",
+    goal: 1,
+  }));
+
+  function renderStep(overrides: Partial<CardSettings> = {}, defaultValues = filled) {
+    const handlers = {
+      onComplete: vi.fn(),
+      onBack: vi.fn(),
+      onSaveDraft: vi.fn().mockResolvedValue(undefined),
+    };
+    render(
+      <SquareEntryStep
+        settings={{ ...settings, ...overrides }}
+        defaultValues={defaultValues}
+        {...handlers}
+      />,
+    );
+    return handlers;
+  }
+
+  it("gives every row a toggle, off by default", () => {
+    renderStep();
+    const toggles = screen.getAllByRole("button", { name: /^Hide square \d from friends$/ });
+    expect(toggles).toHaveLength(8);
+    for (const toggle of toggles) {
+      expect(toggle).toHaveAttribute("aria-pressed", "false");
+      expect(toggle).toHaveAttribute("type", "button");
+    }
+    expect(screen.getAllByText("Hide from friends")).toHaveLength(8);
+  });
+
+  it("switches state and tooltip but keeps its name", () => {
+    renderStep();
+    fireEvent.click(hideToggle(2));
+    expect(hideToggle(2)).toHaveAttribute("aria-pressed", "true");
+    expect(hideToggle(1)).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Hidden from friends")).toBeInTheDocument();
+  });
+
+  it("hands the flag to Next, Back and Save draft, on hidden squares only", async () => {
+    const { onComplete, onBack, onSaveDraft } = renderStep();
+    fireEvent.click(hideToggle(2));
+    const expected = filled.map((square, index) =>
+      index === 1 ? { ...square, hiddenFromFriends: true } : square,
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
+    expect(onComplete.mock.calls[0][0]).toStrictEqual(expected);
+    fireEvent.click(screen.getAllByRole("button", { name: "← Back" })[0]);
+    expect(onBack.mock.calls[0][0]).toStrictEqual(expected);
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
+    await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
+    expect(onSaveDraft.mock.calls[0][0]).toStrictEqual(expected);
+  });
+
+  it("drops the flag again when a square is unhidden", () => {
+    const { onComplete } = renderStep({}, [
+      { ...filled[0], hiddenFromFriends: true },
+      ...filled.slice(1),
+    ]);
+    expect(hideToggle(1)).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(hideToggle(1));
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
+    expect(onComplete.mock.calls[0][0]).toStrictEqual(filled);
+  });
+
+  it("keeps the flag when the square's type changes", () => {
+    const { onComplete } = renderStep();
+    fireEvent.click(hideToggle(1));
+    fireEvent.click(screen.getAllByRole("radio", { name: "Counter" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
+    expect(onComplete.mock.calls[0][0][0]).toStrictEqual({
+      label: "Goal 1",
+      kind: "COUNTER",
+      goal: 2,
+      hiddenFromFriends: true,
+    });
+  });
+
+  it("notes that the toggles wait for sharing only while the card is hidden", () => {
+    renderStep({ visibleToFriends: false });
+    expect(screen.getByText(/Your whole card is hidden from friends/)).toBeInTheDocument();
+    fireEvent.click(hideToggle(1));
+    expect(hideToggle(1)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows no note while the card is visible", () => {
+    renderStep();
+    expect(screen.queryByText(/Your whole card is hidden/)).not.toBeInTheDocument();
+  });
+});

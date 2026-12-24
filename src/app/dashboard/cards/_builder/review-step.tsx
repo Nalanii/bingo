@@ -50,6 +50,7 @@ export function ReviewStep({
               kind: "CHECK",
               goal: 1,
               isCustomFreeSpace: true,
+              ...(settings.customFreeSpaceHiddenFromFriends && { hiddenFromFriends: true }),
             }
           : { position: centerPosition, label: "Free space", isFreeSpace: true },
       ];

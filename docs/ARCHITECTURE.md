@@ -132,7 +132,8 @@ user must type `DELETE`) → `deleteAccountAction` (`account-actions.ts`) →
     field, so sign-in stops overwriting it. Missing means `false`.
 - **`cards/{cardId}`** — `name`, `gridSize` (3 or 5), `hasFreeSpace`, `layout`
   (RANDOM|SET), and an embedded `squares` array (`id`, `position`, `label`,
-  `kind`, `goal`, `isFreeSpace`).
+  `kind`, `goal`, `isFreeSpace`, and optionally `isCustomFreeSpace` and
+  `hiddenFromFriends`, the latter stored only when true).
 - **`cards/{cardId}/completions/{completionId}`** — an append-only log of
   completion steps per square, each with an editable `completedAt`.
 - **`cards/{cardId}.visibleToFriends`** — whether the owner's friends may
@@ -142,7 +143,8 @@ user must type `DELETE`) → `deleteAccountAction` (`account-actions.ts`) →
   `ACTIVE`. A draft stores its in-progress squares as `draftSquares` (no
   positions, so they can be partly filled) and leaves `squares` empty. It also
   stores `customFreeSpaceLabel` (a string, `""` while the custom free space is
-  on with no text yet, else null). Drafts
+  on with no text yet, else null) and `customFreeSpaceHiddenFromFriends` (that
+  square's hide flag). Drafts
   are private to the owner and unplayable: the card access helpers in
   `src/lib/cards/access.ts` refuse them for friends, play, export and
   completions. Finishing a draft assigns positions and flips it to `ACTIVE`.
@@ -214,6 +216,13 @@ The one exception to "owner only" is the read-only friend view
 `src/lib/cards/access.ts` allows it only when the viewer is the owner's
 friend and the card is visible to friends; anything else 404s. Every
 mutation (logging, undo, edits) and the image export stay owner-only.
+
+Owners can also hide individual squares from friends. Redaction happens once, at
+the access boundary: `redactCardForFriend` (also in `access.ts`) blanks each
+hidden square's label and marks it `isRedacted`, and every path that hands a
+card to a friend goes through it, including the friend's card list. A friend
+can't read a redacted square's history, and its completion date is left out of
+the board. Done state, counter progress, BINGO and blackout still count it.
 
 Archived cards are view only even for their owner, enforced server-side
 rather than by hidden buttons: every completion write (log, undo, decrement,

@@ -88,6 +88,7 @@ const settings: CardSettings = {
 };
 
 const drafts: PositionedSquareDraft[] = regularSquares.map((square) => ({
+  id: square.id,
   position: square.position,
   label: `${square.label} edited`,
   kind: "CHECK",
@@ -251,5 +252,114 @@ describe("archiveCard", () => {
       ok: false,
       error: "Something went wrong archiving your card. Try again.",
     });
+  });
+});
+
+describe("updateCard square visibility", () => {
+  const hiddenCenter: Square = { ...customCenter, hiddenFromFriends: true };
+  const hiddenDrafts = [{ ...drafts[0], hiddenFromFriends: true }, ...drafts.slice(1)];
+
+  it("saves flags from the submitted squares and settings", async () => {
+    useCard(makeCard(customCenter));
+
+    const overrides = {
+      customFreeSpaceLabel: "Climb",
+      customFreeSpaceHiddenFromFriends: true,
+    };
+    expect(await update(overrides, hiddenDrafts)).toBe("redirected");
+
+    const saved = savedSquares();
+    expect(saved[0].hiddenFromFriends).toBe(true);
+    expect(saved[1]).not.toHaveProperty("hiddenFromFriends");
+    expect(saved.find((s) => s.isCustomFreeSpace)?.hiddenFromFriends).toBe(true);
+  });
+
+  it.each([
+    ["omitted", undefined],
+    ["false", false],
+  ])("unhides regular and custom squares when the flag is %s", async (_name, flag) => {
+    const card = makeCard(hiddenCenter);
+    card.squares = card.squares.map((square) => ({ ...square, hiddenFromFriends: true }));
+    useCard(card);
+
+    const squares = drafts.map((draft) => ({ ...draft, hiddenFromFriends: flag }));
+    const overrides = {
+      customFreeSpaceLabel: "Climb",
+      customFreeSpaceHiddenFromFriends: flag,
+    };
+    expect(await update(overrides, squares)).toBe("redirected");
+
+    for (const square of savedSquares()) {
+      expect(square).not.toHaveProperty("hiddenFromFriends");
+    }
+  });
+
+  it.each([
+    ["square", { customFreeSpaceLabel: "Climb" }, "yes"],
+    [
+      "custom center",
+      { customFreeSpaceLabel: "Climb", customFreeSpaceHiddenFromFriends: 1 },
+      false,
+    ],
+  ])("refuses an invalid %s flag", async (_name, overrides, flag) => {
+    useCard(makeCard(customCenter));
+
+    const squares = [{ ...drafts[0], hiddenFromFriends: flag as never }, ...drafts.slice(1)];
+    expect(await update(overrides as Partial<CardSettings>, squares)).toEqual({
+      ok: false,
+      error: "Invalid square visibility.",
+    });
+    expect(updateCardDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateCard square ids", () => {
+  beforeEach(() => useCard(makeCard(customCenter)));
+
+  const overrides = { customFreeSpaceLabel: "Run a marathon" };
+
+  it("keeps each id with its content when positions change", async () => {
+    // Completions are keyed by id, so a hidden square's must not end up on a visible one.
+    const swapped = [
+      { ...drafts[0], position: drafts[1].position, hiddenFromFriends: true },
+      { ...drafts[1], position: drafts[0].position },
+      ...drafts.slice(2),
+    ];
+    expect(await update({ ...overrides, layout: "RANDOM" }, swapped)).toBe("redirected");
+
+    const saved = savedSquares();
+    expect(saved.find((square) => square.id === "sq-0")).toStrictEqual({
+      id: "sq-0",
+      position: 1,
+      label: "Goal 0 edited",
+      kind: "CHECK",
+      goal: 1,
+      isFreeSpace: false,
+      hiddenFromFriends: true,
+    });
+    expect(saved.find((square) => square.id === "sq-1")).toStrictEqual({
+      id: "sq-1",
+      position: 0,
+      label: "Goal 1 edited",
+      kind: "CHECK",
+      goal: 1,
+      isFreeSpace: false,
+    });
+  });
+
+  it.each([
+    ["missing", undefined, customCenter],
+    ["unknown", "sq-99", customCenter],
+    ["duplicate", "sq-1", customCenter],
+    ["custom center", "free-space", customCenter],
+    ["free space", "free-space", standardFree],
+  ])("refuses a %s id", async (_name, id, center) => {
+    useCard(makeCard(center));
+    const squares = [{ ...drafts[0], id }, ...drafts.slice(1)];
+    expect(await update(center === customCenter ? overrides : {}, squares)).toEqual({
+      ok: false,
+      error: "Square layout doesn't match this card.",
+    });
+    expect(updateCardDoc).not.toHaveBeenCalled();
   });
 });

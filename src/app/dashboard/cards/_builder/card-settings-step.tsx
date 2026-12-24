@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { isValidGridSize } from "@/lib/cards/grid";
+import { HiddenCardNote, HideFromFriendsToggle } from "./hide-from-friends-toggle";
 import { scrollToCenter, StepNav } from "./step-nav";
 import { LABEL_MAX_LENGTH, type CardSettings, type SaveCardResult } from "./types";
 
@@ -42,6 +43,9 @@ export function CardSettingsStep({
   const [visibleToFriends, setVisibleToFriends] = React.useState(defaultValues.visibleToFriends);
   const [customOn, setCustomOn] = React.useState(defaultValues.customFreeSpaceLabel !== null);
   const [customLabel, setCustomLabel] = React.useState(defaultValues.customFreeSpaceLabel ?? "");
+  const [customHidden, setCustomHidden] = React.useState(
+    defaultValues.customFreeSpaceHiddenFromFriends === true,
+  );
   const [nameError, setNameError] = React.useState<string | null>(null);
   const [customError, setCustomError] = React.useState<string | null>(null);
 
@@ -71,6 +75,7 @@ export function CardSettingsStep({
       layout,
       visibleToFriends,
       customFreeSpaceLabel: customActive ? trimmedLabel : null,
+      ...(customActive && customHidden && { customFreeSpaceHiddenFromFriends: true }),
     };
   };
 
@@ -100,6 +105,7 @@ export function CardSettingsStep({
         layout,
         visibleToFriends,
         customFreeSpaceLabel: customActive ? trimmedLabel : null,
+        ...(customActive && customHidden && { customFreeSpaceHiddenFromFriends: true }),
       });
       if (result && !result.ok) setDraftError(result.error);
     });
@@ -242,22 +248,33 @@ export function CardSettingsStep({
                 <label htmlFor="custom-free-space-label" className="text-sm font-semibold">
                   Center square
                 </label>
-                <Input
-                  id="custom-free-space-label"
-                  ref={customLabelRef}
-                  value={customLabel}
-                  maxLength={LABEL_MAX_LENGTH}
-                  placeholder="Run a marathon"
-                  onChange={(event) => {
-                    setCustomLabel(event.target.value);
-                    if (customError) setCustomError(null);
-                  }}
-                />
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="custom-free-space-label"
+                    ref={customLabelRef}
+                    value={customLabel}
+                    maxLength={LABEL_MAX_LENGTH}
+                    placeholder="Run a marathon"
+                    className="min-w-0 flex-1"
+                    onChange={(event) => {
+                      setCustomLabel(event.target.value);
+                      if (customError) setCustomError(null);
+                    }}
+                  />
+                  <HideFromFriendsToggle
+                    label="Hide center square from friends"
+                    hidden={customHidden}
+                    onChange={setCustomHidden}
+                  />
+                </div>
                 {customError ? (
                   <p role="alert" className="text-destructive text-sm">
                     {customError}
                   </p>
                 ) : null}
+                {visibleToFriends ? null : (
+                  <HiddenCardNote>hide button only matters once you share it.</HiddenCardNote>
+                )}
               </div>
             ) : null}
           </div>

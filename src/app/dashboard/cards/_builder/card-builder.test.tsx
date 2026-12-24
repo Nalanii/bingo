@@ -334,3 +334,144 @@ describe("CardBuilder step bars", () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "smooth" });
   });
 });
+
+describe("CardBuilder hidden squares", () => {
+  const filledSquares: SquareDraft[] = Array.from({ length: 8 }, (_, i) => ({
+    label: `Goal ${i + 1}`,
+    kind: "CHECK",
+    goal: 1,
+  }));
+  const customSettings: CardSettings = { ...settings, customFreeSpaceLabel: "Run a marathon" };
+  const hiddenSettings = { ...customSettings, customFreeSpaceHiddenFromFriends: true };
+  const hiddenSquares = filledSquares.map((square, i) =>
+    i === 0 ? { ...square, hiddenFromFriends: true } : square,
+  );
+  const positioned = (squares: SquareDraft[]): PositionedSquareDraft[] =>
+    squares.map((square, i) => ({ ...square, position: i < 4 ? i : i + 1 }));
+  const press = (name: string) => fireEvent.click(screen.getAllByRole("button", { name })[0]);
+  const hideSquare = () => screen.getByRole("button", { name: "Hide square 1 from friends" });
+  const hideCenter = () => screen.getByRole("button", { name: "Hide center square from friends" });
+
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/dashboard/cards/new");
+  });
+
+  it("carries both flags from the toggles to a saved draft and to publishing", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const onSaveDraft = vi.fn().mockResolvedValue(undefined);
+    render(
+      <CardBuilder
+        mode="create"
+        initialSettings={customSettings}
+        draft={{ squares: filledSquares, step: 1 }}
+        onSave={onSave}
+        onSaveDraft={onSaveDraft}
+      />,
+    );
+    fireEvent.click(hideCenter());
+    press("Next");
+    fireEvent.click(hideSquare());
+    press("Next");
+
+    press("Save draft");
+    await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
+    expect(onSaveDraft.mock.calls[0]).toStrictEqual([hiddenSettings, hiddenSquares]);
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Publish card" })[0]).toBeEnabled(),
+    );
+    press("Publish card");
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0]).toStrictEqual([hiddenSettings, positioned(hiddenSquares)]);
+  });
+
+  it("keeps stored flags through an edit, including browser back", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <CardBuilder
+        mode="edit"
+        initialSettings={hiddenSettings}
+        initialSquares={positioned(hiddenSquares)}
+        onSave={onSave}
+      />,
+    );
+    await waitFor(() => expect(window.history.state?.cardBuilder).toBeTruthy());
+    expect(hideCenter()).toHaveAttribute("aria-pressed", "true");
+    press("Next");
+    expect(hideSquare()).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Hide square 2 from friends" }));
+
+    await act(() => window.history.back());
+    await waitFor(() => expect(hideCenter()).toHaveAttribute("aria-pressed", "true"));
+    press("Next");
+    press("Next");
+    press("Save changes");
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0]).toStrictEqual([
+      hiddenSettings,
+      positioned(
+        hiddenSquares.map((square, i) =>
+          i === 1 ? { ...square, hiddenFromFriends: true } : square,
+        ),
+      ),
+    ]);
+  });
+});
+
+describe("CardBuilder square ids in edit mode", () => {
+  const setSettings: CardSettings = { ...settings, layout: "SET" };
+  const saved: PositionedSquareDraft[] = Array.from({ length: 8 }, (_, i) => ({
+    id: `sq-${i}`,
+    label: `Goal ${i + 1}`,
+    kind: "CHECK",
+    goal: 1,
+    position: i < 4 ? i : i + 1,
+    ...(i === 0 && { hiddenFromFriends: true }),
+  }));
+  const press = (name: string) => fireEvent.click(screen.getAllByRole("button", { name })[0]);
+
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/dashboard/cards/card-1/edit");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function save(changeSettings?: () => void) {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <CardBuilder
+        mode="edit"
+        initialSettings={setSettings}
+        initialSquares={saved}
+        onSave={onSave}
+      />,
+    );
+    changeSettings?.();
+    press("Next");
+    press("Next");
+    press("Save changes");
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    return onSave.mock.calls[0][1] as PositionedSquareDraft[];
+  }
+
+  it("sends each square's id when the order is unchanged", async () => {
+    expect(await save()).toStrictEqual(saved);
+  });
+
+  it("keeps each id with its label and flag when switching to random order", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.1);
+    const submitted = await save(() =>
+      fireEvent.click(screen.getByRole("radio", { name: "Random" })),
+    );
+
+    expect(submitted.map((square) => square.position)).not.toEqual(
+      saved.map((square) => square.position),
+    );
+    const withoutPosition = (squares: PositionedSquareDraft[]) =>
+      squares.map((square) => ({ ...square, position: null }));
+    expect(withoutPosition(submitted)).toStrictEqual(withoutPosition(saved));
+  });
+});

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { squareCount } from "@/lib/cards/grid";
+import { HiddenCardNote, HideFromFriendsToggle } from "./hide-from-friends-toggle";
 import { scrollToCenter, StepNav } from "./step-nav";
 import {
   LABEL_MAX_LENGTH,
@@ -61,6 +62,19 @@ export function SquareEntryStep({
     if (errorIndex === index) setErrorIndex(null);
   };
 
+  // Visible squares carry no flag at all, so unhiding removes the key.
+  const setHidden = (index: number, hidden: boolean) => {
+    setSquares((prev) =>
+      prev.map((square, i) => {
+        if (i !== index) return square;
+        const next = { ...square };
+        if (hidden) next.hiddenFromFriends = true;
+        else delete next.hiddenFromFriends;
+        return next;
+      }),
+    );
+  };
+
   const handleKindChange = (index: number, value: string) => {
     if (value === "COUNTER") {
       updateSquare(index, { kind: "COUNTER", goal: DEFAULT_GOAL });
@@ -88,23 +102,24 @@ export function SquareEntryStep({
 
   // Squares past the current grid's count (kept from a larger grid) ride along
   // on Back and Save draft so growing the grid again doesn't lose them.
-  const withHiddenSquares = (visible: SquareDraft[]): SquareDraft[] => [
+  const withKeptSquares = (visible: SquareDraft[]): SquareDraft[] => [
     ...visible,
     ...defaultValues.slice(squares.length),
   ];
 
-  React.useImperativeHandle(ref, () => ({ complete, draft: () => withHiddenSquares(squares) }));
+  React.useImperativeHandle(ref, () => ({ complete, draft: () => withKeptSquares(squares) }));
 
   const handleSaveDraft = () => {
     if (!onSaveDraft) return;
     setDraftError(null);
     startTransition(async () => {
       const result = await onSaveDraft(
-        withHiddenSquares(
+        withKeptSquares(
           squares.map((square) => ({
             label: square.label.trim(),
             kind: square.kind,
             goal: square.kind === "COUNTER" ? Math.max(2, square.goal || 2) : 1,
+            ...(square.hiddenFromFriends && { hiddenFromFriends: true }),
           })),
         ),
       );
@@ -123,7 +138,7 @@ export function SquareEntryStep({
     <StepNav
       step={2}
       position={position}
-      onBack={() => onBack(withHiddenSquares(squares))}
+      onBack={() => onBack(withKeptSquares(squares))}
       backDisabled={isPending}
     >
       {onSaveDraft ? (
@@ -151,6 +166,9 @@ export function SquareEntryStep({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {renderNav("top")}
+        {settings.visibleToFriends ? null : (
+          <HiddenCardNote>hide buttons only matter once you share it.</HiddenCardNote>
+        )}
         <div className="flex flex-col gap-3">
           {squares.map((square, index) => (
             <div
@@ -176,7 +194,12 @@ export function SquareEntryStep({
                   className="min-w-0 flex-1 basis-0"
                   onChange={(event) => updateSquare(index, { label: event.target.value })}
                 />
-                <div className="flex basis-full flex-wrap items-center gap-2 pl-9 sm:basis-auto sm:pl-0">
+                <div className="flex basis-full flex-wrap items-center gap-2 sm:basis-auto sm:flex-nowrap">
+                  <HideFromFriendsToggle
+                    label={`Hide square ${index + 1} from friends`}
+                    hidden={square.hiddenFromFriends === true}
+                    onChange={(hidden) => setHidden(index, hidden)}
+                  />
                   <SegmentedControl
                     aria-label={`Square ${index + 1} type`}
                     value={square.kind}
@@ -192,7 +215,7 @@ export function SquareEntryStep({
                       min={2}
                       value={square.goal}
                       aria-label={`Square ${index + 1} goal`}
-                      className="w-20"
+                      className="w-16 px-3 sm:w-20 sm:px-4"
                       onChange={(event) =>
                         updateSquare(index, {
                           goal: Number(event.target.value) || 0,

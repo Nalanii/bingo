@@ -18,6 +18,13 @@ export interface Square {
    * CHECK square (not auto-done); missing means a standard square or free space.
    */
   isCustomFreeSpace?: boolean;
+  /** The owner keeps this square's label and completion details from friends; missing means visible. */
+  hiddenFromFriends?: boolean;
+  /**
+   * View-only marker on a square whose label was stripped for a friend (see
+   * `redactCardForFriend`). Never stored.
+   */
+  isRedacted?: boolean;
 }
 
 export type CardStatus = "DRAFT" | "ACTIVE";
@@ -27,6 +34,7 @@ export interface DraftSquare {
   label: string;
   kind: SquareKind;
   goal: number;
+  hiddenFromFriends?: boolean;
 }
 
 /** The editable contents of a draft. */
@@ -38,6 +46,8 @@ export interface DraftFields {
   visibleToFriends: boolean;
   /** Center-square text when the custom free space is on (may be ""), else null. */
   customFreeSpaceLabel: string | null;
+  /** Whether the custom center square is hidden from friends; missing means visible. */
+  customFreeSpaceHiddenFromFriends?: boolean;
   squares: DraftSquare[];
 }
 
@@ -114,6 +124,7 @@ interface StoredCardFields {
   status?: CardStatus;
   draftSquares?: DraftSquare[];
   customFreeSpaceLabel?: string | null;
+  customFreeSpaceHiddenFromFriends?: boolean;
   archivedAt?: Timestamp | null;
 }
 
@@ -126,6 +137,8 @@ function draftFieldsToStored(fields: DraftFields) {
     layout: fields.layout,
     visibleToFriends: fields.visibleToFriends,
     customFreeSpaceLabel: fields.customFreeSpaceLabel,
+    // Always written: an update leaves omitted fields alone, so unhiding needs an explicit false.
+    customFreeSpaceHiddenFromFriends: fields.customFreeSpaceHiddenFromFriends === true,
     draftSquares: fields.squares,
   };
 }
@@ -140,6 +153,7 @@ function toDraftSummary(id: string, data: StoredCardFields): DraftSummary {
     layout: data.layout,
     visibleToFriends: data.visibleToFriends !== false,
     customFreeSpaceLabel: data.customFreeSpaceLabel ?? null,
+    customFreeSpaceHiddenFromFriends: data.customFreeSpaceHiddenFromFriends === true,
     squares: data.draftSquares ?? [],
   };
 }
@@ -317,6 +331,7 @@ export async function publishDraft(
     visibleToFriends: input.visibleToFriends,
     draftSquares: FieldValue.delete(),
     customFreeSpaceLabel: FieldValue.delete(),
+    customFreeSpaceHiddenFromFriends: FieldValue.delete(),
     updatedAt: new Date(),
   });
 }

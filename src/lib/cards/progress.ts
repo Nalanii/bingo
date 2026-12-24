@@ -72,7 +72,10 @@ export interface GridCompletionState {
   /** CHECK squares with at least one completion. */
   completedSquareIds: string[];
   counts: Record<string, number>;
-  /** Each square's most recent dated `completedAt`, as an ISO 8601 string; squares with no dated completion are omitted. */
+  /**
+   * Each square's most recent dated `completedAt`, as an ISO 8601 string;
+   * squares with no dated completion, and redacted squares, are omitted.
+   */
   latestCompletionDates: Record<string, string>;
 }
 
@@ -91,8 +94,13 @@ export function buildGridCompletionState(
   for (const completion of completions) {
     (completionsBySquareId[completion.squareId] ??= []).push(completion);
   }
+  // These dates reach the browser, so a friend gets none for a hidden square.
+  const redactedSquareIds = new Set(
+    squares.filter((square) => square.isRedacted).map((square) => square.id),
+  );
   const latestCompletionDates: Record<string, string> = {};
   for (const [squareId, squareCompletions] of Object.entries(completionsBySquareId)) {
+    if (redactedSquareIds.has(squareId)) continue;
     const latest = latestCompletedAt(squareCompletions);
     if (latest) latestCompletionDates[squareId] = latest;
   }
