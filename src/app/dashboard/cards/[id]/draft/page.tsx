@@ -42,7 +42,7 @@ export default async function DraftCardPage({ params }: { params: Promise<{ id: 
         onSave={publishDraft.bind(null, draft.id)}
         onSaveDraft={saveDraft.bind(null, draft.id)}
       />
-      <BottomBackLink href="/dashboard" label="Back to your cards" />
+      <BottomBackLink href="/dashboard" label="Back to your cards" separated />
     </div>
   );
 }

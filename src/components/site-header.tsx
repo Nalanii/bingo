@@ -3,6 +3,7 @@ import { Grid3x3, Users } from "lucide-react";
 import { getUser } from "@/lib/auth";
 import { getOwnProfile, type OwnProfile } from "@/lib/firestore/profiles";
 import { FriendAvatar, friendName } from "@/components/friend-avatar";
+import { GuardedLink } from "@/components/guarded-link";
 import { NavLink } from "@/components/nav-link";
 import { SignOutButton } from "@/components/sign-out-button";
 import { buttonVariants } from "@/components/ui/button";
@@ -33,7 +34,7 @@ export async function SiteHeader() {
         aria-label="Main"
         className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-3"
       >
-        <Link
+        <GuardedLink
           href={user ? "/dashboard" : "/"}
           className="font-display flex shrink-0 items-center gap-2 text-xl font-bold"
         >
@@ -46,7 +47,7 @@ export async function SiteHeader() {
             <span className="text-accent-on-surface">o</span>
             al
           </span>
-        </Link>
+        </GuardedLink>
         <div className="flex min-w-0 items-center gap-1 sm:gap-3">
           {user ? (
             <>

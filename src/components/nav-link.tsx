@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { GuardedLink } from "@/components/guarded-link";
 import { cn } from "@/lib/utils";
 
 function matchesPrefix(pathname: string, prefix: string) {
@@ -30,13 +30,13 @@ export function NavLink({
   const active = exact || activePrefixes.some((p) => matchesPrefix(pathname, p));
 
   return (
-    <Link
+    <GuardedLink
       href={href}
       // "page" on the exact route, "true" when inside the section.
       aria-current={exact ? "page" : active ? "true" : undefined}
       className={cn(className, active && "bg-muted text-primary-on-surface")}
     >
       {children}
-    </Link>
+    </GuardedLink>
   );
 }

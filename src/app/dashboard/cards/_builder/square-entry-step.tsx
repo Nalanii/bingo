@@ -38,6 +38,7 @@ export function SquareEntryStep({
   onComplete,
   onBack,
   onSaveDraft,
+  onValuesChange,
   ref,
 }: {
   settings: CardSettings;
@@ -46,6 +47,8 @@ export function SquareEntryStep({
   onBack: (squares: SquareDraft[]) => void;
   /** Provided in create mode only; shows a Save draft button. */
   onSaveDraft?: (squares: SquareDraft[]) => Promise<SaveCardResult>;
+  /** Told the squares as typed so far, on mount and after every change. */
+  onValuesChange?: (squares: SquareDraft[]) => void;
   /** Lets the builder keep or finish this step on browser back and forward. */
   ref?: React.Ref<SquareEntryStepHandle>;
 }) {
@@ -108,6 +111,11 @@ export function SquareEntryStep({
   ];
 
   React.useImperativeHandle(ref, () => ({ complete, draft: () => withKeptSquares(squares) }));
+
+  const reportValues = React.useEffectEvent((typed: SquareDraft[]) =>
+    onValuesChange?.(withKeptSquares(typed)),
+  );
+  React.useEffect(() => reportValues(squares), [squares]);
 
   const handleSaveDraft = () => {
     if (!onSaveDraft) return;

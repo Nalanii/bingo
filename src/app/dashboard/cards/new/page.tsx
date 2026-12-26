@@ -16,7 +16,7 @@ export default async function NewCardPage() {
       <h1 className="sr-only">Build a new card</h1>
       <BackLink href="/dashboard" label="Back to your cards" />
       <CardBuilder mode="create" onSave={saveCard} onSaveDraft={saveDraft.bind(null, null)} />
-      <BottomBackLink href="/dashboard" label="Back to your cards" />
+      <BottomBackLink href="/dashboard" label="Back to your cards" separated />
     </div>
   );
 }

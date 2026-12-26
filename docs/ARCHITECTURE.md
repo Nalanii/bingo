@@ -230,6 +230,30 @@ date/note/photo edits) and every card edit is refused with "This card is
 archived." Reading completion history, exporting the image, deleting the card
 and unarchiving stay allowed.
 
+## Unsaved changes
+
+`UnsavedChangesProvider`, in the root layout, keeps the set of forms that are
+dirty right now. A form joins it with `useUnsavedChanges(isDirty)`; exits
+(`GuardedLink`, Sign out, the card builder) ask before leaving. While the set is
+non-empty it also blocks `beforeunload`, so a refresh or a closed tab gets the
+browser's own prompt. A clean or just-saved form leaves without one, and a
+failed save stays guarded.
+
+- **What's guarded:** the card builder, the profile name, the log completion
+  dialog (a note or photo; a date alone is one tap to redo) and the notes in
+  the completion history modal, until the server has accepted them.
+- **Not guarded:** the add-friend form, on purpose. A half-typed 8-character
+  code is quicker to retype than a prompt is to dismiss. Archiving a card keeps
+  its own confirm, which mentions unsaved edits when there are some, and "Sign in
+  again" in the delete-account dialog doesn't ask.
+- **Browser back and forward:** only the card builder asks. A `popstate` can't
+  be cancelled, so when one would leave a dirty builder, the builder stops
+  Next.js from seeing it, pushes its own history entry back and asks; Discard
+  takes the guard off and goes back again. Moving between its steps never asks.
+  Browsers run `popstate` listeners in the order they were added, so
+  `src/instrumentation-client.ts` adds ours before Next.js starts
+  (`src/lib/leave-popstate.ts`).
+
 ## Environments
 
 `.env.example` documents all variables. `NEXT_PUBLIC_FIREBASE_*` config the

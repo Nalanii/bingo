@@ -4,6 +4,7 @@ import "./globals.css";
 import { BackgroundOrbs } from "@/components/background-orbs";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { UnsavedChangesProvider } from "@/components/unsaved-changes-provider";
 
 const display = Fredoka({
   variable: "--font-display",
@@ -63,8 +64,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         </a>
         <BackgroundOrbs />
         <div className="relative z-0 flex min-h-full flex-1 flex-col">
-          <SiteHeader />
-          {children}
+          <UnsavedChangesProvider>
+            <SiteHeader />
+            {children}
+          </UnsavedChangesProvider>
           <SiteFooter />
         </div>
       </body>

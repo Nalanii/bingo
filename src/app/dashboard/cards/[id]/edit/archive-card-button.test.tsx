@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { UnsavedChangesProvider } from "@/components/unsaved-changes-provider";
+import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { ArchiveCardButton } from "./archive-card-button";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const MESSAGE = "Archive this card? It becomes view only. You can unarchive it anytime.";
 
@@ -19,6 +23,25 @@ describe("ArchiveCardButton", () => {
 
     expect(dialog).toHaveTextContent(MESSAGE);
     expect(screen.getByRole("button", { name: "Yes, archive it" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, `${MESSAGE} Your unsaved changes will be lost.`],
+    [false, MESSAGE],
+  ])("mentions unsaved edits only when there are some (dirty: %s)", (dirty, message) => {
+    function Form() {
+      useUnsavedChanges(dirty);
+      return null;
+    }
+    render(
+      <UnsavedChangesProvider>
+        <Form />
+        <ArchiveCardButton onArchive={vi.fn()} />
+      </UnsavedChangesProvider>,
+    );
+
+    expect(openDialog().querySelector("p")).toHaveTextContent(message);
+    expect(screen.queryAllByText(/unsaved changes will be lost/)).toHaveLength(dirty ? 1 : 0);
   });
 
   it("closes on Cancel without archiving", async () => {

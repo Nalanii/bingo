@@ -17,6 +17,7 @@ import {
 import { photoTypeError, preparePhotoForUpload } from "@/lib/prepare-photo";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
+import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { DATE_CHIP_CLASS, DATE_CLEAR_BUTTON_CLASS } from "@/components/ui/date-chip";
@@ -104,6 +105,8 @@ export function LogCompletionDialog({
   // Counter stays hidden until the note is most of the way to the limit.
   const showCounter = note.length >= MAX_NOTE_LENGTH * 0.8;
   const busy = pending || state === "closing";
+  // It only closes with input in it once that is saved or the discard is confirmed.
+  useUnsavedChanges(isDirty && state !== "closing");
 
   /** Closes the dialog directly if nothing was entered, otherwise asks for confirmation first. */
   function attemptClose() {

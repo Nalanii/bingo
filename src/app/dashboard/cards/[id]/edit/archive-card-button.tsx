@@ -4,11 +4,15 @@ import * as React from "react";
 import { Archive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useLeaveGuard } from "@/lib/use-unsaved-changes";
 import type { SaveCardResult } from "../../_builder/types";
 
 /** Archives the card (view only, reversible) after a confirm prompt. */
 export function ArchiveCardButton({ onArchive }: { onArchive: () => Promise<SaveCardResult> }) {
   const [confirming, setConfirming] = React.useState(false);
+  // Archiving leaves the page, so the prompt also covers unsaved card edits.
+  const [losesEdits, setLosesEdits] = React.useState(false);
+  const { isDirty } = useLeaveGuard();
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
 
@@ -32,7 +36,10 @@ export function ArchiveCardButton({ onArchive }: { onArchive: () => Promise<Save
         loading={isPending}
         // Keeps focus on the button (where the closing dialog returns it) while archiving.
         focusableWhenDisabled
-        onClick={() => setConfirming(true)}
+        onClick={() => {
+          setLosesEdits(isDirty());
+          setConfirming(true);
+        }}
       >
         {isPending ? null : <Archive aria-hidden="true" className="size-4" />}
         {isPending ? "Archiving…" : "Archive card"}
@@ -45,7 +52,9 @@ export function ArchiveCardButton({ onArchive }: { onArchive: () => Promise<Save
       {confirming ? (
         <ConfirmDialog
           ariaLabel="Archive card"
-          message="Archive this card? It becomes view only. You can unarchive it anytime."
+          message={`Archive this card? It becomes view only. You can unarchive it anytime.${
+            losesEdits ? " Your unsaved changes will be lost." : ""
+          }`}
           confirmLabel="Yes, archive it"
           confirmTone="primary"
           onCancel={() => setConfirming(false)}

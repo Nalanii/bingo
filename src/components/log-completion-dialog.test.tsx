@@ -10,6 +10,9 @@ import { MAX_PHOTO_SIZE_BYTES } from "@/lib/completion-photos";
 import { compressPhotoToFit } from "@/lib/compress-photo";
 import { todayDateInputValue } from "@/lib/date-input";
 import { LogCompletionDialog } from "./log-completion-dialog";
+import { UnsavedChangesProvider } from "./unsaved-changes-provider";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 vi.mock("@/app/dashboard/cards/[id]/play/actions", () => ({
   logSquareCompletion: vi.fn(),
@@ -49,8 +52,15 @@ function renderDialog() {
   const onLogged = vi.fn();
   render(
     <LogCompletionDialog cardId={cardId} square={square} onClose={onClose} onLogged={onLogged} />,
+    { wrapper: UnsavedChangesProvider },
   );
   return { onClose, onLogged };
+}
+
+function unloadPrevented() {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
 }
 
 /** Picks `file` through the dialog's "Add photo" button and hidden file input. */
@@ -313,6 +323,57 @@ describe("LogCompletionDialog", () => {
     await Promise.resolve();
 
     expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  describe("unsaved changes", () => {
+    const typeNote = () =>
+      fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Did it" } });
+    const add = () => fireEvent.click(screen.getByRole("button", { name: "Add Completion" }));
+
+    it("guards an unload only once a note or photo is entered", () => {
+      renderDialog();
+      fireEvent.click(screen.getByRole("button", { name: "Today" }));
+      expect(unloadPrevented()).toBe(false);
+
+      typeNote();
+      expect(unloadPrevented()).toBe(true);
+    });
+
+    it("stops guarding while it closes after a successful save", async () => {
+      const { onLogged, onClose } = renderDialog();
+      typeNote();
+
+      add();
+
+      await waitFor(() => expect(onLogged).toHaveBeenCalled());
+      await waitFor(() => expect(unloadPrevented()).toBe(false));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      // The parent mock leaves the dialog mounted, so it must stay released.
+      expect(unloadPrevented()).toBe(false);
+    });
+
+    it("keeps guarding when logging fails", async () => {
+      mockLog.mockResolvedValue({ ok: false, error: "Nope." });
+      renderDialog();
+      typeNote();
+
+      add();
+      await screen.findByText("Nope.");
+
+      expect(unloadPrevented()).toBe(true);
+    });
+
+    it("stops guarding once a discard is confirmed", async () => {
+      const { onClose } = renderDialog();
+      typeNote();
+
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(unloadPrevented()).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(unloadPrevented()).toBe(false);
+    });
   });
 
   it("closes immediately when nothing was entered", async () => {

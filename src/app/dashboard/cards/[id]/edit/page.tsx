@@ -53,7 +53,7 @@ export default async function EditCardPage({ params }: { params: Promise<{ id: s
         <ArchiveCardButton onArchive={archiveCard.bind(null, card.id)} />
         <DeleteCardButton onDelete={deleteCard.bind(null, card.id)} />
       </div>
-      <BottomBackLink href="/dashboard" label="Back to your cards" />
+      <BottomBackLink href="/dashboard" label="Back to your cards" separated />
     </div>
   );
 }

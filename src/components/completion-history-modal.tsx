@@ -26,6 +26,7 @@ import { NO_DATE_LABEL, formatCompletionDate } from "@/lib/format-completion-dat
 import { photoTypeError, preparePhotoForUpload } from "@/lib/prepare-photo";
 import { useDialogA11y } from "@/lib/use-dialog-a11y";
 import { useExitAnimation } from "@/lib/use-exit-animation";
+import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PhotoLightbox } from "@/components/photo-lightbox";
 import { DATE_CHIP_CLASS, DATE_CLEAR_BUTTON_CLASS } from "@/components/ui/date-chip";
@@ -209,6 +210,14 @@ export function CompletionHistoryModal({
   // `onEntriesChange` hands the grid); this is just a display-order copy,
   // oldest first, for the list below.
   const entriesAscending = entries ? [...entries].sort(compareCompletionsOldestFirst) : null;
+
+  // A note counts as unsaved from the first keystroke until the server accepts
+  // it, so this covers the typing pause, a save in flight and a failed one.
+  useUnsavedChanges(
+    entries?.some(
+      (entry) => (draftNotes[entry.id] ?? entry.note ?? "").trim() !== (entry.note ?? "").trim(),
+    ) ?? false,
+  );
 
   /**
    * Closes the modal, first finishing any note save that is still waiting on

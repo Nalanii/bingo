@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GuardedLink } from "@/components/guarded-link";
+import { UnsavedChangesProvider } from "@/components/unsaved-changes-provider";
 import { removeProfilePhoto, updateDisplayName, uploadProfilePhoto } from "./actions";
 import { ProfileForm } from "./profile-form";
 
@@ -11,7 +14,8 @@ vi.mock("./actions", () => ({
 }));
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
 
 const mockUpdateName = vi.mocked(updateDisplayName);
 const mockUpload = vi.mocked(uploadProfilePhoto);
@@ -23,7 +27,15 @@ function renderForm({
   displayName = "Ada",
   avatarUrl = photoUrl,
 }: { displayName?: string | null; avatarUrl?: string | null } = {}) {
-  return render(<ProfileForm initialDisplayName={displayName} initialAvatarUrl={avatarUrl} />);
+  return render(<ProfileForm initialDisplayName={displayName} initialAvatarUrl={avatarUrl} />, {
+    wrapper: UnsavedChangesProvider,
+  });
+}
+
+function unloadPrevented() {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
 }
 
 describe("ProfileForm", () => {
@@ -320,5 +332,73 @@ describe("ProfileForm", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Photo must be a");
     expect(mockUpload).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProfileForm unsaved changes", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const typeName = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value } });
+
+  it("guards an unload only while the name differs from the saved one", () => {
+    renderForm();
+    expect(unloadPrevented()).toBe(false);
+
+    typeName("Grace");
+    expect(unloadPrevented()).toBe(true);
+
+    typeName("  Ada  ");
+    expect(unloadPrevented()).toBe(false);
+  });
+
+  it("stops guarding once the name is saved", async () => {
+    mockUpdateName.mockResolvedValue({ ok: true, displayName: "Grace" });
+    renderForm();
+    typeName("Grace");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await screen.findByText("Saved! Friends now see you as Grace.");
+
+    expect(unloadPrevented()).toBe(false);
+  });
+
+  it("keeps guarding when the save fails", async () => {
+    mockUpdateName.mockResolvedValue({ ok: false, error: "Nope." });
+    renderForm();
+    typeName("Grace");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await screen.findByText("Nope.");
+
+    expect(unloadPrevented()).toBe(true);
+  });
+
+  it("asks before an in-app link leaves a changed name", () => {
+    // The real `Link` only handles clicks when a router is mounted.
+    const linkRouter = {
+      push: () => Promise.resolve(true),
+      prefetch: () => Promise.resolve(),
+      asPath: "/",
+      isLocaleDomain: false,
+    };
+    render(
+      <RouterContext.Provider value={linkRouter as never}>
+        <UnsavedChangesProvider>
+          <ProfileForm initialDisplayName="Ada" initialAvatarUrl={null} />
+          <GuardedLink href="/dashboard/friends">Friends</GuardedLink>
+        </UnsavedChangesProvider>
+      </RouterContext.Provider>,
+    );
+    typeName("Grace");
+
+    fireEvent.click(screen.getByRole("link", { name: "Friends" }));
+
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      "Leave without saving? Your changes will be lost.",
+    );
+    expect(push).not.toHaveBeenCalled();
   });
 });

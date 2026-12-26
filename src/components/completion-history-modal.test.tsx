@@ -14,6 +14,9 @@ import { MAX_NOTE_LENGTH } from "@/lib/completion-notes";
 import { MAX_PHOTO_SIZE_BYTES } from "@/lib/completion-photos";
 import { compressPhotoToFit } from "@/lib/compress-photo";
 import { CompletionHistoryModal, NOTE_AUTOSAVE_DELAY_MS } from "./completion-history-modal";
+import { UnsavedChangesProvider } from "./unsaved-changes-provider";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 vi.mock("@/app/dashboard/cards/[id]/play/actions", () => ({
   getSquareCompletionHistory: vi.fn(),
@@ -69,8 +72,15 @@ function renderModal(props: Partial<Parameters<typeof CompletionHistoryModal>[0]
       onClose={onClose}
       onEntriesChange={onEntriesChange}
     />,
+    { wrapper: UnsavedChangesProvider },
   );
   return { onClose, onEntriesChange };
+}
+
+function unloadPrevented() {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
 }
 
 /** Waits for the loaded row's controls, since they only exist after the initial fetch resolves. */
@@ -436,6 +446,60 @@ describe("CompletionHistoryModal", () => {
     expect(
       screen.getByRole("dialog", { name: `Completion history for ${square.label}` }),
     ).toBeInTheDocument();
+  });
+
+  describe("unsaved changes", () => {
+    const typeNote = (noteTextarea: HTMLElement, value: string) =>
+      fireEvent.change(noteTextarea, { target: { value } });
+
+    it("does not guard an unload when no note was edited", async () => {
+      renderModal();
+      await getControls();
+
+      expect(unloadPrevented()).toBe(false);
+    });
+
+    it("guards from the first keystroke until the note is saved", async () => {
+      let finishSave: () => void = () => {};
+      mockUpdateNote.mockReturnValue(
+        new Promise((resolve) => (finishSave = () => resolve({ ok: true }))),
+      );
+      renderModal();
+      const { noteTextarea } = await getControls();
+
+      typeNote(noteTextarea, "Updated note");
+      // Still inside the typing pause.
+      expect(mockUpdateNote).not.toHaveBeenCalled();
+      expect(unloadPrevented()).toBe(true);
+
+      fireEvent.blur(noteTextarea);
+      await waitFor(() => expect(mockUpdateNote).toHaveBeenCalled());
+      expect(unloadPrevented()).toBe(true);
+
+      await act(async () => finishSave());
+      expect(unloadPrevented()).toBe(false);
+    });
+
+    it("ignores surrounding whitespace", async () => {
+      renderModal();
+      const { noteTextarea } = await getControls();
+
+      typeNote(noteTextarea, `  ${initialNote}\n`);
+
+      expect(unloadPrevented()).toBe(false);
+    });
+
+    it("keeps guarding when a note save fails", async () => {
+      mockUpdateNote.mockResolvedValue({ ok: false, error: "Bad note." });
+      renderModal();
+      const { noteTextarea } = await getControls();
+
+      typeNote(noteTextarea, "Updated note");
+      fireEvent.blur(noteTextarea);
+      await screen.findByText("Bad note.");
+
+      expect(unloadPrevented()).toBe(true);
+    });
   });
 
   it("shows a date error under the date input, not the note textarea", async () => {

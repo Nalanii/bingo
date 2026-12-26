@@ -24,6 +24,7 @@ export function CardSettingsStep({
   defaultValues,
   onComplete,
   onSaveDraft,
+  onValuesChange,
   ref,
 }: {
   mode?: "create" | "edit";
@@ -31,6 +32,8 @@ export function CardSettingsStep({
   onComplete: (settings: CardSettings) => void;
   /** Provided in create mode only; shows a Save draft button. */
   onSaveDraft?: (settings: CardSettings) => Promise<SaveCardResult>;
+  /** Told the settings as typed so far, on mount and after every change. */
+  onValuesChange?: (settings: CardSettings) => void;
   /** Lets the builder finish this step from browser forward. */
   ref?: React.Ref<CardSettingsStepHandle>;
 }) {
@@ -52,6 +55,31 @@ export function CardSettingsStep({
   const locked = mode === "edit";
   const customActive = hasFreeSpace && customOn;
 
+  const typed = React.useMemo<CardSettings>(
+    () => ({
+      name,
+      gridSize,
+      hasFreeSpace,
+      layout,
+      visibleToFriends,
+      customFreeSpaceLabel: customActive ? customLabel : null,
+      ...(customActive && customHidden && { customFreeSpaceHiddenFromFriends: true }),
+    }),
+    [
+      name,
+      gridSize,
+      hasFreeSpace,
+      layout,
+      visibleToFriends,
+      customActive,
+      customLabel,
+      customHidden,
+    ],
+  );
+
+  const reportValues = React.useEffectEvent((values: CardSettings) => onValuesChange?.(values));
+  React.useEffect(() => reportValues(typed), [typed]);
+
   const nameRef = React.useRef<HTMLInputElement>(null);
   const customLabelRef = React.useRef<HTMLInputElement>(null);
 
@@ -69,13 +97,9 @@ export function CardSettingsStep({
       return null;
     }
     return {
+      ...typed,
       name: trimmedName,
-      gridSize,
-      hasFreeSpace,
-      layout,
-      visibleToFriends,
       customFreeSpaceLabel: customActive ? trimmedLabel : null,
-      ...(customActive && customHidden && { customFreeSpaceHiddenFromFriends: true }),
     };
   };
 
@@ -99,13 +123,9 @@ export function CardSettingsStep({
     setDraftError(null);
     startTransition(async () => {
       const result = await onSaveDraft({
+        ...typed,
         name: trimmedName,
-        gridSize,
-        hasFreeSpace,
-        layout,
-        visibleToFriends,
         customFreeSpaceLabel: customActive ? trimmedLabel : null,
-        ...(customActive && customHidden && { customFreeSpaceHiddenFromFriends: true }),
       });
       if (result && !result.ok) setDraftError(result.error);
     });

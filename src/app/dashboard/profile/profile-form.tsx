@@ -6,6 +6,7 @@ import { Camera, ImagePlus, Trash2 } from "lucide-react";
 import { ALLOWED_PHOTO_TYPES, ALLOWED_PHOTO_TYPES_LABEL } from "@/lib/completion-photos";
 import { photoTypeError, preparePhotoForUpload } from "@/lib/prepare-photo";
 import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/profile";
+import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FriendAvatar, friendName } from "@/components/friend-avatar";
@@ -150,6 +151,7 @@ export function ProfileForm({
   }, [savingName, savedName]);
 
   const nameUnchanged = nameValue.trim() === (savedName ?? "");
+  useUnsavedChanges(!nameUnchanged);
 
   async function saveName(raw: string, { focusNameOnSuccess = false } = {}) {
     setSavingName(true);
