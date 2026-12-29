@@ -1,6 +1,14 @@
-import { FieldValue, type Timestamp } from "firebase-admin/firestore";
+import {
+  FieldValue,
+  type DocumentSnapshot,
+  type Timestamp,
+  type Transaction,
+} from "firebase-admin/firestore";
 import { db } from "@/lib/firebase/admin";
+import { deleteInvitesForCard } from "@/lib/firestore/card-invites";
 import { getCompletions } from "@/lib/firestore/completions";
+import { listFriendUids } from "@/lib/firestore/friends";
+import { FIRESTORE_BATCH_LIMIT } from "@/lib/firestore/shared";
 import { deleteAllCompletionPhotos } from "@/lib/firebase/storage";
 
 export type SquareKind = "CHECK" | "COUNTER";
@@ -173,12 +181,15 @@ function toCardSummary(id: string, data: StoredCardFields): CardSummary {
   };
 }
 
-/** Creates a new card doc and returns its generated id. */
-export async function createCard(input: CreateCardInput): Promise<string> {
+/** Creates a new card doc and returns its generated id. With a transaction, the write joins it. */
+export async function createCard(
+  input: CreateCardInput,
+  transaction?: Transaction,
+): Promise<string> {
   const now = new Date();
   const ref = db.collection("cards").doc();
 
-  await ref.set({
+  const data = {
     ownerId: input.ownerId,
     name: input.name,
     gridSize: input.gridSize,
@@ -188,14 +199,15 @@ export async function createCard(input: CreateCardInput): Promise<string> {
     visibleToFriends: input.visibleToFriends,
     createdAt: now,
     updatedAt: now,
-  });
+  };
+  if (transaction) transaction.create(ref, data);
+  else await ref.set(data);
 
   return ref.id;
 }
 
-/** Fetches a full card doc by id, or null if it doesn't exist. */
-export async function getCard(cardId: string): Promise<Card | null> {
-  const doc = await db.collection("cards").doc(cardId).get();
+/** Maps a card doc snapshot to a `Card`, or null if the doc doesn't exist. */
+export function toCard(doc: DocumentSnapshot): Card | null {
   if (!doc.exists) return null;
 
   const data = doc.data() as StoredCardFields & { ownerId: string };
@@ -204,6 +216,11 @@ export async function getCard(cardId: string): Promise<Card | null> {
     ownerId: data.ownerId,
     status: data.status === "DRAFT" ? "DRAFT" : "ACTIVE",
   };
+}
+
+/** Fetches a full card doc by id, or null if it doesn't exist. */
+export async function getCard(cardId: string): Promise<Card | null> {
+  return toCard(await db.collection("cards").doc(cardId).get());
 }
 
 /** Updates a card's editable fields (name, layout, squares, friend visibility) and bumps updatedAt. */
@@ -217,8 +234,7 @@ export async function updateCard(cardId: string, input: UpdateCardInput): Promis
   });
 }
 
-/** Firestore rejects a write batch with more than this many operations. */
-export const FIRESTORE_BATCH_LIMIT = 500;
+export { FIRESTORE_BATCH_LIMIT };
 
 /**
  * Deletes a card doc along with its completions subcollection, since Firestore
@@ -226,8 +242,9 @@ export const FIRESTORE_BATCH_LIMIT = 500;
  * completion-photo folder in Storage is deleted first — including any file no
  * completion references any more — so nothing leaks once the docs are gone.
  * Completion docs are then deleted in batches of at most
- * `FIRESTORE_BATCH_LIMIT`, and the card doc goes last, only once every batch
- * has committed, so a rerun after a partial failure simply finishes the job.
+ * `FIRESTORE_BATCH_LIMIT`, then the pending invitations to copy the card are
+ * removed. The card doc goes last, only once all of that has committed, so a
+ * rerun after a partial failure simply finishes the job.
  */
 export async function deleteCard(cardId: string): Promise<void> {
   const completions = await getCompletions(cardId);
@@ -243,22 +260,34 @@ export async function deleteCard(cardId: string): Promise<void> {
     await batch.commit();
   }
 
+  const card = await cardRef.get();
+  if (card.exists) {
+    const { ownerId } = card.data() as { ownerId: string };
+    await deleteInvitesForCard(cardId, await listFriendUids(ownerId));
+  }
+
   await cardRef.delete();
 }
 
-/** Creates a new draft card doc and returns its generated id. */
-export async function createDraft(ownerId: string, fields: DraftFields): Promise<string> {
+/** Creates a new draft card doc and returns its generated id. With a transaction, the write joins it. */
+export async function createDraft(
+  ownerId: string,
+  fields: DraftFields,
+  transaction?: Transaction,
+): Promise<string> {
   const now = new Date();
   const ref = db.collection("cards").doc();
 
-  await ref.set({
+  const data = {
     ownerId,
     status: "DRAFT",
     ...draftFieldsToStored(fields),
     squares: [],
     createdAt: now,
     updatedAt: now,
-  });
+  };
+  if (transaction) transaction.create(ref, data);
+  else await ref.set(data);
 
   return ref.id;
 }

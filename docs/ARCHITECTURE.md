@@ -100,6 +100,10 @@ user must type `DELETE`) → `deleteAccountAction` (`account-actions.ts`) →
   before the friendships so nobody can add the user as a friend mid-deletion;
   and the Auth user goes last so a failed run leaves the user able to retry.
   Every step is safe to rerun, and a missing Auth user counts as success.
+- **Card invitations** need no step of their own. `deleteCard` removes a card's
+  pending invitations, removing a friendship removes the ones between the two
+  users, and deleting the `profiles/{uid}` doc recursively removes the ones the
+  user received.
 - **Recent sign-in.** The action refuses unless the session's `auth_time`
   (`authTime` on `getUser()`) is within 5 minutes (`isRecentSignIn`). The dialog
   checks the same rule on open — against the server's clock, using the offset
@@ -167,6 +171,13 @@ user must type `DELETE`) → `deleteAccountAction` (`account-actions.ts`) →
 - **`profiles/{uid}/friends/{friendUid}`** (`since`) — friendships, NYT
   Games-style: adding someone's code is instantly mutual (no pending
   request), so both sides' docs are written together and removed together.
+- **`profiles/{uid}/cardInvites/{cardId}`** (`fromUid`, `createdAt`) — a
+  pending offer of a copy of `fromUid`'s card, waiting on the recipient's
+  dashboard. Keyed by card, so sharing a card again replaces the invitation.
+  It is removed when accepted or declined, when the card is deleted, when the
+  two stop being friends, and when an accept is refused because the card is no
+  longer available. Archiving the source only hides a pending invitation; it
+  shows again if the card is unarchived.
 
 ### Key design choices
 
@@ -211,11 +222,14 @@ user's `uid` via `getUser()`. Firestore security rules deny all direct client
 access as defense-in-depth (the Admin SDK bypasses rules; see
 `firestore.rules`).
 
-The one exception to "owner only" is the read-only friend view
-(`/dashboard/friends/[uid]/cards/[cardId]`): `canViewCard` in
+There are two exceptions to "owner only". The first is the read-only friend
+view (`/dashboard/friends/[uid]/cards/[cardId]`): `canViewCard` in
 `src/lib/cards/access.ts` allows it only when the viewer is the owner's
-friend and the card is visible to friends; anything else 404s. Every
-mutation (logging, undo, edits) and the image export stay owner-only.
+friend and the card is visible to friends; anything else 404s. The second is
+accepting an invitation, which copies the owner's card into the friend's
+account, even when the card isn't visible to friends (see the sharing
+paragraph below). Every mutation of the owner's card (logging, undo, edits)
+and the image export stay owner-only.
 
 Owners can also hide individual squares from friends. Redaction happens once, at
 the access boundary: `redactCardForFriend` (also in `access.ts`) blanks each
@@ -223,6 +237,19 @@ hidden square's label and marks it `isRedacted`, and every path that hands a
 card to a friend goes through it, including the friend's card list. A friend
 can't read a redacted square's history, and its completion date is left out of
 the board. Done state, counter progress, BINGO and blackout still count it.
+
+Sharing a copy is checked on the server, inside a transaction, at both ends
+(`src/lib/firestore/card-sharing.ts`). Only the owner can share, only a
+finished, unarchived card, and only with current friends; if one recipient
+isn't a friend, nothing is written. Accepting needs an invitation addressed to
+the signed-in user, a card that is still shareable and owned by the sender, and
+a friendship that still exists. The copy is made from the card as it is then,
+and creating it and removing the invitation happen in the same transaction, so
+a double tap can't make two copies. It goes through `redactCardForFriend`
+first, so a hidden square's label never reaches the friend: that square is
+blank, and the copy is a draft for them to fill in. Completions, dates, notes,
+photos, archive state and hidden flags are not copied. `visibleToFriends`
+doesn't affect sharing and isn't changed by it.
 
 Archived cards are view only even for their owner, enforced server-side
 rather than by hidden buttons: every completion write (log, undo, decrement,

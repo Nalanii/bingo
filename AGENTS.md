@@ -57,6 +57,12 @@ fill each square with a goal, and complete them to score BINGO. See `README.md` 
   archived.
 - Friends — `Profile.friendCode`, a `friendCodes/{code}` lookup, and mutual
   `profiles/{uid}/friends/{friendUid}` docs (see `src/lib/firestore/friends.ts`).
+- `cardInvites` — `profiles/{recipientUid}/cardInvites/{cardId}` (`fromUid`,
+  `createdAt`): an owner's offer of a copy of a finished, unarchived card to a
+  friend. Accepting it creates the friend's own card with the squares shuffled
+  (the center stays put) and no completions, notes, photos or dates; hidden
+  square labels are never copied, and any hidden square makes the copy a draft
+  to fill in (`src/lib/cards/copy.ts`, `src/lib/firestore/card-sharing.ts`).
 - `Square` — `id` (completions are keyed by it, so an edit keeps it with its
   content even when positions change), `position` (fixed grid slot), `label`,
   `kind` (CHECK|COUNTER),

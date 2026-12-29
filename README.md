@@ -42,6 +42,8 @@ challenge, a year of adventures, a chore chart — not just games.
   then one page per note ("(cont.)" past 9 entries), with a toggle to drop the
   notes/photos. Download each image, or Save all (a share sheet on phones,
   individual downloads on desktop).
+- 💌 **Share a copy** — send a finished card to friends; each one who accepts
+  gets their own shuffled copy to play, with your hidden squares left blank.
 - ✏️ **Full card management** — edit, archive (view only, reversible) or delete a card at any time.
 - 📱 **Mobile & desktop friendly** — built responsive from the first pixel.
 

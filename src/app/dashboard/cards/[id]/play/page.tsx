@@ -10,6 +10,7 @@ import { BingoGrid } from "@/components/bingo-grid";
 import { deleteCard } from "../edit/actions";
 import { DeleteCardButton } from "../edit/delete-card-button";
 import { unarchiveCard } from "./actions";
+import { ShareCardButton } from "./share-card-button";
 import { UnarchiveCardButton } from "./unarchive-card-button";
 import { UnarchivedNotice } from "./unarchived-notice";
 
@@ -34,7 +35,9 @@ export default async function CardGridPage({
     <div className="page-column flex flex-col gap-3">
       <div className="flex items-center gap-1">
         <BackLink href="/dashboard" label="Back to your cards" />
-        <h1 className="font-display flex-1 text-2xl font-bold sm:text-3xl">{card.name}</h1>
+        <h1 className="font-display min-w-0 flex-1 text-2xl font-bold wrap-anywhere sm:text-3xl">
+          {card.name}
+        </h1>
         <div className="ml-1 flex shrink-0 items-center gap-2">
           <Link
             href={`/dashboard/cards/${card.id}/export-image`}
@@ -45,6 +48,13 @@ export default async function CardGridPage({
               <ImageDown aria-hidden="true" className="size-5" />
             </PendingLinkLabel>
           </Link>
+          {archived ? null : (
+            <ShareCardButton
+              cardId={card.id}
+              cardName={card.name}
+              hiddenSquareCount={card.squares.filter((square) => square.hiddenFromFriends).length}
+            />
+          )}
           {archived ? null : (
             <Link
               href={`/dashboard/cards/${card.id}/edit`}

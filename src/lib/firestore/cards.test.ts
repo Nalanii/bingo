@@ -1,7 +1,15 @@
 // @vitest-environment node
+import type { DocumentSnapshot, Transaction } from "firebase-admin/firestore";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { db, events, getCompletions, deleteAllCompletionPhotos } = vi.hoisted(() => {
+const {
+  db,
+  events,
+  getCompletions,
+  deleteAllCompletionPhotos,
+  deleteInvitesForCard,
+  listFriendUids,
+} = vi.hoisted(() => {
   const events: string[] = [];
   const completionRef = (id: string) => ({ path: `completion/${id}` });
   const cardRef = {
@@ -32,12 +40,16 @@ const { db, events, getCompletions, deleteAllCompletionPhotos } = vi.hoisted(() 
     events,
     getCompletions: vi.fn(),
     deleteAllCompletionPhotos: vi.fn(),
+    deleteInvitesForCard: vi.fn(),
+    listFriendUids: vi.fn(),
   };
 });
 
 vi.mock("@/lib/firebase/admin", () => ({ db }));
 vi.mock("@/lib/firestore/completions", () => ({ getCompletions }));
 vi.mock("@/lib/firebase/storage", () => ({ deleteAllCompletionPhotos }));
+vi.mock("@/lib/firestore/card-invites", () => ({ deleteInvitesForCard }));
+vi.mock("@/lib/firestore/friends", () => ({ listFriendUids }));
 vi.mock("firebase-admin/firestore", () => ({
   FieldValue: { delete: () => "__DELETE__" },
 }));
@@ -45,6 +57,7 @@ vi.mock("firebase-admin/firestore", () => ({
 import {
   archiveCard,
   CardNotFoundError,
+  createCard,
   createDraft,
   deleteCard,
   DraftNotFoundError,
@@ -54,6 +67,7 @@ import {
   listCardsAndDraftsByOwner,
   listCardsByOwner,
   publishDraft,
+  toCard,
   unarchiveCard,
   updateDraft,
   type DraftFields,
@@ -82,6 +96,9 @@ beforeEach(() => {
   deleteAllCompletionPhotos.mockImplementation(async (cardId: string) => {
     events.push(`photos:${cardId}`);
   });
+  db.cardRef.get.mockResolvedValue(fakeDoc("card1", { ownerId: "u1" }));
+  listFriendUids.mockResolvedValue(["f1", "f2"]);
+  deleteInvitesForCard.mockImplementation(async () => void events.push("invites"));
   db.batch.mockImplementation(() => {
     let size = 0;
     return {
@@ -108,7 +125,7 @@ describe("deleteCard", () => {
 
     expect(deleteAllCompletionPhotos).toHaveBeenCalledTimes(1);
     expect(deleteAllCompletionPhotos).toHaveBeenCalledWith("card1");
-    expect(events).toEqual(["photos:card1", "batch:2", "card:delete"]);
+    expect(events).toEqual(["photos:card1", "batch:2", "invites", "card:delete"]);
   });
 
   it("sweeps the photo folder even when no completion references a photo", async () => {
@@ -144,7 +161,14 @@ describe("deleteCard", () => {
 
     await deleteCard("card1");
 
-    expect(events).toEqual(["photos:card1", "batch:500", "batch:500", "batch:201", "card:delete"]);
+    expect(events).toEqual([
+      "photos:card1",
+      "batch:500",
+      "batch:500",
+      "batch:201",
+      "invites",
+      "card:delete",
+    ]);
   });
 
   it("just deletes the card when it has no completions", async () => {
@@ -153,7 +177,36 @@ describe("deleteCard", () => {
     await deleteCard("card1");
 
     expect(db.batch).not.toHaveBeenCalled();
-    expect(events).toEqual(["photos:card1", "card:delete"]);
+    expect(events).toEqual(["photos:card1", "invites", "card:delete"]);
+  });
+
+  it("removes the invitations the owner's friends hold, before the card doc", async () => {
+    getCompletions.mockResolvedValue([]);
+
+    await deleteCard("card1");
+
+    expect(listFriendUids).toHaveBeenCalledWith("u1");
+    expect(deleteInvitesForCard).toHaveBeenCalledWith("card1", ["f1", "f2"]);
+    expect(events.indexOf("invites")).toBeLessThan(events.indexOf("card:delete"));
+  });
+
+  it("keeps the card doc when removing invitations fails, so a rerun can finish", async () => {
+    getCompletions.mockResolvedValue([]);
+    deleteInvitesForCard.mockRejectedValue(new Error("boom"));
+
+    await expect(deleteCard("card1")).rejects.toThrow("boom");
+    expect(events).not.toContain("card:delete");
+  });
+
+  it("skips the invitations when the card doc is already gone", async () => {
+    getCompletions.mockResolvedValue([]);
+    db.cardRef.get.mockResolvedValue(fakeDoc("card1", undefined));
+
+    await deleteCard("card1");
+
+    expect(listFriendUids).not.toHaveBeenCalled();
+    expect(deleteInvitesForCard).not.toHaveBeenCalled();
+    expect(events).toContain("card:delete");
   });
 
   it("does not delete the card doc when a completion batch fails", async () => {
@@ -537,5 +590,37 @@ describe("hidden square flags in storage", () => {
     });
 
     expect(db.cardRef.update.mock.calls[0][0].squares).toEqual(squares);
+  });
+});
+
+describe("creating inside a transaction", () => {
+  it("has createCard and createDraft create through the transaction, not the ref", async () => {
+    const transaction = { create: vi.fn() };
+
+    await createCard(
+      {
+        ownerId: "u1",
+        name: "n",
+        gridSize: 3,
+        hasFreeSpace: false,
+        layout: "SET",
+        squares: [],
+        visibleToFriends: true,
+      },
+      transaction as unknown as Transaction,
+    );
+    await createDraft("u1", draftFields, transaction as unknown as Transaction);
+
+    expect(db.cardRef.set).not.toHaveBeenCalled();
+    expect(transaction.create.mock.calls.map(([, data]) => data.status)).toEqual([
+      undefined,
+      "DRAFT",
+    ]);
+  });
+});
+
+describe("toCard", () => {
+  it("returns null for a missing doc", () => {
+    expect(toCard(fakeDoc("card1", undefined) as unknown as DocumentSnapshot)).toBeNull();
   });
 });

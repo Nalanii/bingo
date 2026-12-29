@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { DocumentData, Timestamp } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase/admin";
+import { cardInvitesRef } from "@/lib/firestore/card-invites";
 import { generateFriendCode } from "@/lib/friends/code";
 import { resolveAvatarUrl } from "@/lib/firestore/profiles";
 
@@ -21,11 +22,11 @@ const MAX_CODE_ATTEMPTS = 5;
 /** Transaction result meaning "no profile doc", as distinct from null, which means "code taken, retry". */
 const NO_PROFILE = Symbol("no-profile");
 
-function profileRef(uid: string) {
+export function profileRef(uid: string) {
   return db.collection("profiles").doc(uid);
 }
 
-function friendRef(uid: string, friendUid: string) {
+export function friendRef(uid: string, friendUid: string) {
   return profileRef(uid).collection("friends").doc(friendUid);
 }
 
@@ -78,7 +79,7 @@ export async function getUidForFriendCode(code: string): Promise<string | null> 
   return typeof uid === "string" ? uid : null;
 }
 
-async function toPublicProfile(
+export async function toPublicProfile(
   uid: string,
   data: DocumentData | undefined,
 ): Promise<PublicProfile> {
@@ -119,12 +120,20 @@ export async function addFriendship(uid: string, otherUid: string): Promise<bool
   });
 }
 
-/** Ends a friendship on both sides at once. */
+/**
+ * Ends a friendship on both sides at once, along with any pending card
+ * invitations between the two, so none can outlive it.
+ */
 export async function removeFriendship(uid: string, otherUid: string): Promise<void> {
-  const batch = db.batch();
-  batch.delete(friendRef(uid, otherUid));
-  batch.delete(friendRef(otherUid, uid));
-  await batch.commit();
+  await db.runTransaction(async (transaction) => {
+    const [received, sent] = await Promise.all([
+      transaction.get(cardInvitesRef(uid).where("fromUid", "==", otherUid)),
+      transaction.get(cardInvitesRef(otherUid).where("fromUid", "==", uid)),
+    ]);
+    for (const invite of [...received.docs, ...sent.docs]) transaction.delete(invite.ref);
+    transaction.delete(friendRef(uid, otherUid));
+    transaction.delete(friendRef(otherUid, uid));
+  });
 }
 
 /** Lists the uids of a user's friends — no profile reads, unlike `listFriends`. */

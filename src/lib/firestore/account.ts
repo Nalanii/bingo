@@ -32,6 +32,10 @@ async function ignoreUserNotFound(call: () => Promise<unknown>): Promise<void> {
  * the Auth user. Each step is awaited before the next, and the Auth user goes
  * last so a failure part-way leaves the user able to sign in and retry. Safe to
  * rerun after a partial failure.
+ *
+ * Card invitations need no step of their own: `deleteCard` and
+ * `removeFriendship` clear the ones the user sent, and the recursive profile
+ * delete clears the ones they received.
  */
 export async function deleteAccount(uid: string): Promise<void> {
   if (!uid || uid.includes("/")) {

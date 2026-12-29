@@ -1,4 +1,5 @@
 import { freeSpacePosition } from "@/lib/cards/grid";
+import { shuffled } from "@/lib/cards/shuffle";
 import type { CardSettings, SquareDraft } from "./types";
 
 export type PositionedSquareDraft = SquareDraft & {
@@ -6,15 +7,6 @@ export type PositionedSquareDraft = SquareDraft & {
   /** The saved square's id, in edit mode only. Completions are keyed by it, so it stays with the content. */
   id?: string;
 };
-
-function shuffled<T>(items: readonly T[]): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
 
 /**
  * Assigns each square a grid position, once. RANDOM cards get a shuffled

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { db, profileDoc, codeDoc, transaction } = vi.hoisted(() => {
   const profileDoc = { get: vi.fn() };
@@ -16,7 +16,8 @@ const { db, profileDoc, codeDoc, transaction } = vi.hoisted(() => {
 vi.mock("@/lib/firebase/admin", () => ({ db }));
 vi.mock("@/lib/firebase/storage", () => ({ getProfilePhotoSignedUrl: vi.fn() }));
 
-import { ensureFriendCode } from "./friends";
+import { createFakeFirestore } from "@/test/fake-firestore";
+import { ensureFriendCode, removeFriendship } from "./friends";
 
 /** A snapshot stub exposing just what `ensureFriendCode` reads. */
 function snapshot(exists: boolean, data: Record<string, unknown> = {}) {
@@ -61,5 +62,47 @@ describe("ensureFriendCode", () => {
       { friendCode: code },
       { merge: true },
     );
+  });
+});
+
+describe("removeFriendship", () => {
+  const fake = createFakeFirestore();
+  const collection = db.collection.getMockImplementation()!;
+  const runTransaction = db.runTransaction.getMockImplementation()!;
+
+  // These run against the in-memory fake rather than the stubs above.
+  beforeEach(() => {
+    fake.reset();
+    db.collection.mockImplementation(fake.db.collection as unknown as typeof collection);
+    db.runTransaction.mockImplementation(
+      fake.db.runTransaction as unknown as typeof runTransaction,
+    );
+  });
+
+  afterEach(() => {
+    db.collection.mockImplementation(collection);
+    db.runTransaction.mockImplementation(runTransaction);
+  });
+
+  it("removes both friend docs and the invitations between the two, and nothing else", async () => {
+    const gone = [
+      "profiles/a/friends/b",
+      "profiles/b/friends/a",
+      "profiles/a/cardInvites/from-b",
+      "profiles/b/cardInvites/from-a",
+    ];
+    const kept = [
+      "profiles/a/friends/c",
+      "profiles/a/cardInvites/from-c",
+      "profiles/b/cardInvites/from-c-too",
+    ];
+    for (const path of [...gone, ...kept]) {
+      const fromUid = path.split("from-")[1]?.[0];
+      fake.docs.set(path, fromUid ? { fromUid } : { since: new Date() });
+    }
+
+    await removeFriendship("a", "b");
+
+    expect([...fake.docs.keys()].sort()).toEqual(kept.sort());
   });
 });

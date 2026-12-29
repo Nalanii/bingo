@@ -5,6 +5,8 @@ import { listCardsAndDraftsByOwner, type CardSummary } from "@/lib/firestore/car
 import { draftProgress } from "@/lib/cards/drafts";
 import { splitArchivedCards } from "@/lib/cards/archive";
 import { DeleteDraftButton } from "./delete-draft-button";
+import { CardInvites, InviteGoneNotice } from "./card-invites";
+import { listCardInvites } from "@/lib/firestore/card-sharing";
 import { deleteDraft } from "./cards/drafts/actions";
 import { getCompletionCountsBySquare } from "@/lib/firestore/completions";
 import { computeCardProgressFromCounts, type CardProgress } from "@/lib/cards/progress";
@@ -28,16 +30,20 @@ const ACCENT_CLASSES = ["before:bg-primary", "before:bg-accent", "before:bg-succ
 const META_ICON_CLASS =
   "inline-flex items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
-/** A one-off status line shown after a redirect back here (draft saved, card archived). */
+/** A one-off status line shown after a redirect back here (draft saved, card archived, …). */
 const NOTICE_CLASS =
   "border-border bg-card text-card-foreground rounded-[var(--radius-md)] border-2 px-4 py-3 text-sm font-semibold shadow-[0_4px_0_0_rgba(0,0,0,0.15)]";
 
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ draftSaved?: string | string[]; archived?: string | string[] }>;
+  searchParams: Promise<{
+    draftSaved?: string | string[];
+    archived?: string | string[];
+    inviteGone?: string | string[];
+  }>;
 }) {
-  const [user, { draftSaved, archived: archivedNotice }] = await Promise.all([
+  const [user, { draftSaved, archived: archivedNotice, inviteGone }] = await Promise.all([
     getUser(),
     searchParams,
   ]);
@@ -45,7 +51,14 @@ export default async function DashboardPage({
   // check: an invalid or expired cookie gets here and is sent back to sign in.
   if (!user) redirect("/");
 
-  const { cards, drafts } = await listCardsAndDraftsByOwner(user.uid);
+  const [{ cards, drafts }, invites] = await Promise.all([
+    listCardsAndDraftsByOwner(user.uid),
+    // Invitations are extra: the user's own cards still show if they can't load.
+    listCardInvites(user.uid).catch((error: unknown) => {
+      console.error("DashboardPage: failed to list card invitations", error);
+      return [];
+    }),
+  ]);
   const { active, archived } = splitArchivedCards(cards);
   const progressByCardId = Object.fromEntries(
     await Promise.all(
@@ -79,6 +92,10 @@ export default async function DashboardPage({
           Card archived. Find it under Archived below. <span aria-hidden="true">📦</span>
         </p>
       ) : null}
+
+      {inviteGone === "1" ? <InviteGoneNotice className={NOTICE_CLASS} /> : null}
+
+      <CardInvites invites={invites} />
 
       {active.length === 0 ? (
         <Card className="[animation:fade-in_300ms_ease-out] border-dashed">
