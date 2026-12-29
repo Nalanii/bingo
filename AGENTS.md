@@ -25,6 +25,10 @@ fill each square with a goal, and complete them to score BINGO. See `README.md` 
 
 - **Next.js 16 App Router + TypeScript.** Prefer Server Components; add
   `"use client"` only when you need interactivity or browser APIs.
+- **TypeScript 7 and 6 are installed side by side.** `tsc` (`npm run typecheck`)
+  is TypeScript 7, from `@typescript/native`. The `typescript` package is the
+  TypeScript 6 API, which ESLint still needs; `next build` type-checks with it
+  too. Code has to pass both.
 - **Data mutations go through Server Actions or Route Handlers**, never directly
   from the client. Always authorize against the current user (`getUser()` in
   `src/lib/auth.ts`) before reading/writing another user's data.

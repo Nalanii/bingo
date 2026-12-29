@@ -15,9 +15,11 @@ updates:
       prefix: chore
       include: scope
     ignore:
-      # typescript-eslint (via eslint-config-next) only supports
-      # typescript <6.1.0, so newer majors break `npm install` with ERESOLVE.
-      # Remove once eslint-config-next widens its typescript peer range.
+      # TypeScript 7 is installed as @typescript/native. The `typescript`
+      # package stays on the TypeScript 6 API because typescript-eslint (via
+      # eslint-config-next) only supports typescript <6.1.0. Remove once
+      # typescript-eslint works with only TypeScript 7 installed
+      # (typescript-eslint/typescript-eslint#13496).
       - dependency-name: typescript
         versions: [">=6.1.0"]
       # firebase-admin 14 pulls in jwks-rsa 4, which require()s the ESM-only
