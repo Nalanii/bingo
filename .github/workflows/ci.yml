@@ -68,6 +68,21 @@ jobs:
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps chromium
 
+      # The Firebase emulators need Java 25+, newer than the runner's default.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Cache Firebase emulators
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('package-lock.json') }}
+          restore-keys: firebase-emulators-
+
+      # Starts the emulators and rebuilds the app against them. The Playwright
+      # config replaces the placeholder Firebase values above with demo ones.
       - name: E2E tests
         run: npm run test:e2e
 

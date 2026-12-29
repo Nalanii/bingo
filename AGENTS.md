@@ -93,6 +93,26 @@ npm run build
 Fix formatting with `npm run format`. Close the matching GitHub Issue when you
 finish a tracked task.
 
+### E2E tests
+
+`npm run test:e2e` needs **Java 25+** on your `PATH` and Playwright's browser
+(`npx playwright install chromium`). It starts the Firebase emulators (Auth,
+Firestore, Storage), then builds the app and serves it on port 3101 for
+Playwright. See "End-to-end tests" in `README.md`.
+
+- Signed-out specs go in `e2e/`, signed-in ones in `e2e/signed-in/`. Signed-in
+  specs start with the session saved by `e2e/auth.setup.ts`, which uses the
+  app's real session route. Never add a test-only sign-in to the app.
+- Seed data through `e2e/support/admin.ts`, with a new card id per test
+  (completion counts are cached by card id), and remove it afterwards: all
+  signed-in specs share one user.
+- The suite must never reach a real project. Keep the `demo-` project id and
+  `reuseExistingServer: false`, and never put the `*_EMULATOR_HOST` variables
+  in an env file or a deployment: with them set, the Admin SDK accepts unsigned
+  tokens.
+- When you add a variable to `.env.example`, also add it to `emulatorAppEnv()`
+  in `e2e/support/emulators.ts`, or a local run picks up the real value.
+
 ## Commit style — Conventional Commits
 
 ```

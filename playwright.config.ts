@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { APP_URL, emulatorAppEnv, STORAGE_STATE_PATH } from "./e2e/support/emulators";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -8,24 +9,38 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
-    // If a dev server is already running on :3001 locally, reuseExistingServer
-    // below will silently test against that instead of a fresh production build.
-    baseURL: "http://localhost:3001",
+    baseURL: APP_URL,
     trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
   },
   // Chromium only for now — fast CI; add more browsers if cross-browser bugs show up.
   projects: [
     {
-      name: "chromium",
+      name: "setup",
+      testMatch: "auth.setup.ts",
+    },
+    {
+      name: "signed-out",
+      testIgnore: "signed-in/**",
       use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "signed-in",
+      testMatch: "signed-in/**/*.spec.ts",
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"], storageState: STORAGE_STATE_PATH },
     },
   ],
   webServer: {
-    // CI already builds the app in a prior step, so just start it there;
-    // locally there's no prior build step, so build first.
-    command: process.env.CI ? "npm run start" : "npm run build && npm run start",
-    url: "http://localhost:3001",
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    // Always builds, even in CI: NEXT_PUBLIC_* values are fixed at build time,
+    // so an earlier build could point the browser at another project.
+    command: `npm run build && npx next start -p ${new URL(APP_URL).port}`,
+    url: APP_URL,
+    // Throws unless the emulators are running, which stops the whole run
+    // before anything starts.
+    env: emulatorAppEnv(),
+    // Never test against a server this config didn't start: it could be
+    // connected to a real Firebase project.
+    reuseExistingServer: false,
+    timeout: 240_000,
   },
 });

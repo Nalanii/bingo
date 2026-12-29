@@ -15,8 +15,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui",
+    "test:e2e": "firebase emulators:exec --project demo-bingoal --only auth,firestore,storage \"playwright test\"",
+    "test:e2e:ui": "firebase emulators:exec --project demo-bingoal --only auth,firestore,storage \"playwright test --ui\"",
     "prepare": "husky"
   },
   "dependencies": {
@@ -41,6 +41,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "firebase-tools": "^16.0.1",
     "husky": "^9.1.7",
     "jsdom": "^31.3.0",
     "lint-staged": "^17.7.1",

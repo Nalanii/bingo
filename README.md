@@ -163,16 +163,46 @@ UptimeRobot or Better Stack):
 
 ## Scripts
 
-| Script              | Does                          |
-| ------------------- | ----------------------------- |
-| `npm run dev`       | Start the dev server          |
-| `npm run build`     | Production build              |
-| `npm run start`     | Run the production build      |
-| `npm run lint`      | ESLint                        |
-| `npm run typecheck` | TypeScript, no emit           |
-| `npm run format`    | Prettier write                |
-| `npm test`          | Unit tests (Vitest)           |
-| `npm run test:e2e`  | End-to-end tests (Playwright) |
+| Script                | Does                                                 |
+| --------------------- | ---------------------------------------------------- |
+| `npm run dev`         | Start the dev server                                 |
+| `npm run build`       | Production build                                     |
+| `npm run start`       | Run the production build                             |
+| `npm run lint`        | ESLint                                               |
+| `npm run typecheck`   | TypeScript, no emit                                  |
+| `npm run format`      | Prettier write                                       |
+| `npm test`            | Unit tests (Vitest)                                  |
+| `npm run test:e2e`    | End-to-end tests (Playwright, on Firebase emulators) |
+| `npm run test:e2e:ui` | The same, in Playwright's UI mode                    |
+
+### End-to-end tests
+
+The Playwright suite runs against local [Firebase
+emulators](https://firebase.google.com/docs/emulator-suite), so it needs no
+Firebase project or credentials. You need:
+
+- **Java 25 or newer** on your `PATH` (check with `java -version`)
+- Playwright's browser: `npx playwright install chromium`
+
+```bash
+npm run test:e2e
+```
+
+This starts the emulators (downloaded on first use), builds the app, serves it
+on port 3101 and runs the signed-out and signed-in specs, then shuts everything
+down. A dev server on port 3001 is left alone. Ports 3101, 8080, 9099 and 9199
+must be free.
+
+To run one spec:
+
+```bash
+npx firebase emulators:exec --project demo-bingoal --only auth,firestore,storage "playwright test e2e/landing.spec.ts"
+```
+
+The run always overrides the Firebase values in your `.env.local` with ones for
+an offline `demo-` project, and stops before the first test if the emulators
+aren't there. It leaves that build in `.next`, so run `npm run build` again
+before `npm run start`.
 
 ## Project Structure
 
@@ -188,8 +218,8 @@ src/
     firestore/                # profiles.ts, cards.ts — Admin SDK data access
     auth.ts                   # getUser() helper (verifies the session cookie)
 firestore.rules               # denies all direct client access
-firebase.json                 # points the Firebase CLI at firestore.rules
-e2e/                           # Playwright end-to-end specs
+firebase.json                 # Firebase CLI config: rules, indexes, emulators
+e2e/                           # Playwright end-to-end specs (signed-in/ needs a session)
 docs/
   ARCHITECTURE.md           # how it fits together + the data model
 ```
