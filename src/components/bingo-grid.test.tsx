@@ -298,7 +298,7 @@ describe("BingoGrid", () => {
       fireEvent.keyDown(document, { key: "Escape" });
 
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-      expect(opener).toHaveFocus();
+      await waitFor(() => expect(opener).toHaveFocus());
     });
   });
 
@@ -509,7 +509,7 @@ describe("BingoGrid", () => {
       expect(
         screen.getByRole("button", { name: "Last completed: December 1, 2026" }),
       ).toBeInTheDocument();
-      expect(decreaseButton()).toHaveFocus();
+      await waitFor(() => expect(decreaseButton()).toHaveFocus());
     });
 
     it("leaves the count alone when dismissed with Escape", async () => {

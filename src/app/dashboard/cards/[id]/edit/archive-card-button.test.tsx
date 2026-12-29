@@ -77,7 +77,7 @@ describe("ArchiveCardButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yes, archive it" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
-    expect(screen.getByRole("button", { name: "Archive card" })).not.toHaveAttribute(
+    expect(await screen.findByRole("button", { name: "Archive card" })).not.toHaveAttribute(
       "aria-disabled",
     );
   });

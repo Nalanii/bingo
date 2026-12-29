@@ -882,7 +882,7 @@ describe("CompletionHistoryModal", () => {
       expect(mockRemovePhoto).not.toHaveBeenCalled();
       expect(screen.getByAltText("Photo for entry 1")).toBeInTheDocument();
       expect(screen.getByRole("dialog")).toBeInTheDocument();
-      expect(removeButton).toHaveFocus();
+      await waitFor(() => expect(removeButton).toHaveFocus());
     });
 
     it("keeps the photo and returns focus to Remove on Escape", async () => {
@@ -894,7 +894,7 @@ describe("CompletionHistoryModal", () => {
       expect(mockRemovePhoto).not.toHaveBeenCalled();
       expect(screen.getByAltText("Photo for entry 1")).toBeInTheDocument();
       expect(screen.getByRole("dialog")).toBeInTheDocument();
-      expect(removeButton).toHaveFocus();
+      await waitFor(() => expect(removeButton).toHaveFocus());
     });
 
     it("returns focus to Remove when the removal fails", async () => {
